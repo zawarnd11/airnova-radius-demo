@@ -1603,6 +1603,10 @@
         </form>
       `;
     } else if (type === "addNas") {
+      const catalog = (window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.nasVendorModels) || {};
+      const brands = Object.keys(catalog);
+      const defBrand = brands[0] || "MikroTik";
+      const defModels = catalog[defBrand] || [];
       html = `
         <div class="panel-header"><h3>ADD NAS ROUTER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitAddNas(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
@@ -1611,11 +1615,39 @@
             <div><label class="form-label">IP Address *</label><input id="nasIp" class="form-ctrl" required placeholder="103.255.4.55" /></div>
           </div>
           <div class="two-col">
-            <div><label class="form-label">Vendor / Model</label><input id="nasVendor" class="form-ctrl" value="MikroTik CCR2004" /></div>
-            <div><label class="form-label">CoA Port</label><input id="nasCoaPort" type="number" class="form-ctrl" value="3799" required /></div>
+            <div>
+              <label class="form-label">Router Vendor / Brand *</label>
+              <select id="nasBrand" class="form-ctrl" onchange="AN.onNasBrandChange('nas')">
+                ${brands.map(b => `<option value="${b}">${b}</option>`).join("")}
+                <option value="Other">Other / Custom</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Router Model *</label>
+              <select id="nasModel" class="form-ctrl" onchange="AN.onNasModelChange('nas')">
+                ${defModels.map(m => `<option value="${m}">${m}</option>`).join("")}
+                <option value="__custom__">-- Custom Model --</option>
+              </select>
+            </div>
+          </div>
+          <div id="nasCustomWrap" style="display:none;">
+            <label class="form-label">Custom Vendor / Model Name *</label>
+            <input id="nasCustomModel" class="form-ctrl" placeholder="e.g. MikroTik CCR2004 / Custom Router" />
           </div>
           <div class="two-col">
+            <div><label class="form-label">CoA Port</label><input id="nasCoaPort" type="number" class="form-ctrl" value="3799" required /></div>
             <div><label class="form-label">RADIUS Secret</label><input id="nasSecret" class="form-ctrl" value="airnova_radius_secret" required /></div>
+          </div>
+          <div class="two-col">
+            <div>
+              <label class="form-label">Connection / NAS Type</label>
+              <select id="nasType" class="form-ctrl">
+                <option value="Radius PPPoE">Radius PPPoE</option>
+                <option value="Hotspot">Hotspot</option>
+                <option value="IPoE / DHCP">IPoE / DHCP</option>
+                <option value="BNG / BRAS">BNG / BRAS</option>
+              </select>
+            </div>
             <div>
               <label class="form-label">Status</label>
               <select id="nasStatus" class="form-ctrl"><option value="Online">Online</option><option value="Offline">Offline</option></select>
@@ -1628,6 +1660,18 @@
       const n = state.nasList.find(x => x.id === param);
       if (!n) return;
       const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      const catalog = (window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.nasVendorModels) || {};
+      const brands = Object.keys(catalog);
+      const curVendor = String(n.vendor || "");
+      let selBrand = n.brand && catalog[n.brand] ? n.brand : "";
+      if (!selBrand) {
+        selBrand = brands.find(b => (catalog[b] || []).includes(curVendor))
+          || brands.find(b => curVendor.toLowerCase().includes(b.split(" ")[0].toLowerCase()))
+          || "Other";
+      }
+      const brandModels = catalog[selBrand] || [];
+      const exactModel = brandModels.includes(curVendor) ? curVendor : "__custom__";
+      const showCustom = selBrand === "Other" || exactModel === "__custom__";
       html = `
         <div class="panel-header"><h3>EDIT NAS ROUTER — ${escAttr(n.name)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitEditNas(event, '${n.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
@@ -1636,11 +1680,36 @@
             <div><label class="form-label">IP Address *</label><input id="editNasIp" class="form-ctrl" value="${escAttr(n.ip)}" required /></div>
           </div>
           <div class="two-col">
-            <div><label class="form-label">Vendor / Model</label><input id="editNasVendor" class="form-ctrl" value="${escAttr(n.vendor)}" /></div>
-            <div><label class="form-label">CoA Port</label><input id="editNasCoaPort" type="number" class="form-ctrl" value="${n.coaPort || 3799}" required /></div>
+            <div>
+              <label class="form-label">Router Vendor / Brand *</label>
+              <select id="editNasBrand" class="form-ctrl" onchange="AN.onNasBrandChange('editNas')">
+                ${brands.map(b => `<option value="${b}" ${selBrand === b ? "selected" : ""}>${b}</option>`).join("")}
+                <option value="Other" ${selBrand === "Other" ? "selected" : ""}>Other / Custom</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Router Model *</label>
+              <select id="editNasModel" class="form-ctrl" onchange="AN.onNasModelChange('editNas')">
+                ${brandModels.map(m => `<option value="${escAttr(m)}" ${exactModel === m ? "selected" : ""}>${m}</option>`).join("")}
+                <option value="__custom__" ${exactModel === "__custom__" ? "selected" : ""}>-- Custom Model --</option>
+              </select>
+            </div>
+          </div>
+          <div id="editNasCustomWrap" style="display:${showCustom ? "block" : "none"};">
+            <label class="form-label">Custom Vendor / Model Name *</label>
+            <input id="editNasCustomModel" class="form-ctrl" value="${escAttr(curVendor)}" placeholder="Enter custom router model" />
           </div>
           <div class="two-col">
+            <div><label class="form-label">CoA Port</label><input id="editNasCoaPort" type="number" class="form-ctrl" value="${n.coaPort || 3799}" required /></div>
             <div><label class="form-label">RADIUS Secret</label><input id="editNasSecret" class="form-ctrl" value="${escAttr(n.secret || "airnova_radius_secret")}" required /></div>
+          </div>
+          <div class="two-col">
+            <div>
+              <label class="form-label">Connection / NAS Type</label>
+              <select id="editNasType" class="form-ctrl">
+                ${["Radius PPPoE","Hotspot","IPoE / DHCP","BNG / BRAS"].map(t => `<option value="${t}" ${(n.type || "Radius PPPoE") === t ? "selected" : ""}>${t}</option>`).join("")}
+              </select>
+            </div>
             <div>
               <label class="form-label">Status</label>
               <select id="editNasStatus" class="form-ctrl">
@@ -2060,30 +2129,58 @@
       state.staff.push({ id: "ST-" + (state.staff.length + 1), name: document.getElementById("stName").value, role: document.getElementById("stRole").value, phone: document.getElementById("stPhone").value, area: document.getElementById("stArea").value, collectionsToday: 0, status: "Active" });
       closeModal(); this.navigate("hrm"); toast("Staff added");
     },
+    onNasBrandChange(prefix) {
+      const brandEl = document.getElementById(prefix + "Brand");
+      const modelEl = document.getElementById(prefix + "Model");
+      const customWrap = document.getElementById(prefix + "CustomWrap");
+      if (!brandEl || !modelEl) return;
+      const catalog = (window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.nasVendorModels) || {};
+      const brand = brandEl.value;
+      const models = catalog[brand] || [];
+      modelEl.innerHTML = models.map(m => `<option value="${String(m).replace(/"/g, "&quot;")}">${m}</option>`).join("")
+        + `<option value="__custom__" ${models.length === 0 ? "selected" : ""}>-- Custom Model --</option>`;
+      if (customWrap) customWrap.style.display = (brand === "Other" || modelEl.value === "__custom__") ? "block" : "none";
+    },
+    onNasModelChange(prefix) {
+      const modelEl = document.getElementById(prefix + "Model");
+      const customWrap = document.getElementById(prefix + "CustomWrap");
+      if (modelEl && customWrap) {
+        customWrap.style.display = modelEl.value === "__custom__" ? "block" : "none";
+      }
+    },
     submitAddNas(e) {
       e.preventDefault();
       const nextNum = Math.max(0, ...state.nasList.map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
       const name = document.getElementById("nasName").value.trim();
       const ip = document.getElementById("nasIp").value.trim();
-      const vendor = document.getElementById("nasVendor").value.trim() || "MikroTik";
+      const brand = document.getElementById("nasBrand").value;
+      const modelVal = document.getElementById("nasModel").value;
+      const customVal = (document.getElementById("nasCustomModel") ? document.getElementById("nasCustomModel").value.trim() : "");
+      const vendor = (brand === "Other" || modelVal === "__custom__") ? (customVal || "Custom NAS Router") : modelVal;
       const coaPort = Number(document.getElementById("nasCoaPort").value) || 3799;
       const secret = document.getElementById("nasSecret").value.trim() || "airnova_radius_secret";
+      const type = document.getElementById("nasType").value || "Radius PPPoE";
       const status = document.getElementById("nasStatus").value || "Online";
-      state.nasList.push({ id: "NAS-" + nextNum, name, ip, vendor, coaPort, secret, type: "Radius PPPoE", onlineSessions: 0, status });
-      logActivity("NAS Routers", `Added NAS router ${name} (${ip})`);
-      closeModal(); renderMain(); toast(`NAS router ${name} added`);
+      state.nasList.push({ id: "NAS-" + nextNum, name, ip, brand, vendor, coaPort, secret, type, onlineSessions: 0, status });
+      logActivity("NAS Routers", `Added NAS router ${name} (${vendor} — ${ip})`);
+      closeModal(); renderMain(); toast(`NAS router ${name} (${vendor}) added`);
     },
     submitEditNas(e, nasId) {
       e.preventDefault();
       const n = state.nasList.find(x => x.id === nasId);
       if (!n) return;
+      const brand = document.getElementById("editNasBrand").value;
+      const modelVal = document.getElementById("editNasModel").value;
+      const customVal = (document.getElementById("editNasCustomModel") ? document.getElementById("editNasCustomModel").value.trim() : "");
       n.name = document.getElementById("editNasName").value.trim();
       n.ip = document.getElementById("editNasIp").value.trim();
-      n.vendor = document.getElementById("editNasVendor").value.trim() || "MikroTik";
+      n.brand = brand;
+      n.vendor = (brand === "Other" || modelVal === "__custom__") ? (customVal || "Custom NAS Router") : modelVal;
       n.coaPort = Number(document.getElementById("editNasCoaPort").value) || 3799;
       n.secret = document.getElementById("editNasSecret").value.trim() || "airnova_radius_secret";
+      n.type = document.getElementById("editNasType").value || "Radius PPPoE";
       n.status = document.getElementById("editNasStatus").value || "Online";
-      logActivity("NAS Routers", `Updated NAS router ${n.name} (${n.ip})`);
+      logActivity("NAS Routers", `Updated NAS router ${n.name} (${n.vendor} — ${n.ip})`);
       closeModal(); renderMain(); toast(`NAS router ${n.name} updated`);
     },
     deleteNas(nasId) {
