@@ -28,9 +28,10 @@
       selectedCustomerId: 1,
       dealerBalance: cfg.initialDealerBalance,
       chartsLoaded: { paymentSales: false, paymentData: false, saleData: false, revenue: false },
-      expandedMenus: { customer: true, hrm: false, bulk: false, accounting: false },
+      expandedMenus: { customer: true, hrm: false, bulk: false, accounting: false, settings: true },
       expandedRows: {},
       selectedIds: [],
+      settingsTab: { superadmin: "general", dealer: "profile", subdealer: "profile" },
       profileAccordions: { iptv: true, ledger: true, conn: false, activity: false, docs: false },
       showPass: false,
       filters: {
@@ -43,6 +44,9 @@
       iptvConfig: cfg.iptv,
       packages: cfg.packages,
       nasList: cfg.nasList,
+      superAdminSettings: cfg.superAdminSettings,
+      dealerSettings: cfg.dealerSettings,
+      subDealerSettings: cfg.subDealerSettings,
       subDealers: seed.subDealers,
       staff: seed.staff,
       customers: seed.customers,
@@ -60,8 +64,24 @@
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
+        const cfg = window.AIRNOVA_CONFIG || {};
         if (!parsed.invalidLogins && window.AIRNOVA_SEED_DATA) {
           parsed.invalidLogins = deepClone(window.AIRNOVA_SEED_DATA.invalidLogins || []);
+        }
+        if (!parsed.superAdminSettings && cfg.superAdminSettings) {
+          parsed.superAdminSettings = deepClone(cfg.superAdminSettings);
+        }
+        if (!parsed.dealerSettings && cfg.dealerSettings) {
+          parsed.dealerSettings = deepClone(cfg.dealerSettings);
+        }
+        if (!parsed.subDealerSettings && cfg.subDealerSettings) {
+          parsed.subDealerSettings = deepClone(cfg.subDealerSettings);
+        }
+        if (!parsed.settingsTab) {
+          parsed.settingsTab = { superadmin: "general", dealer: "profile", subdealer: "profile" };
+        }
+        if (parsed.expandedMenus && parsed.expandedMenus.settings === undefined) {
+          parsed.expandedMenus.settings = true;
         }
         return parsed;
       }
@@ -101,11 +121,23 @@
     const d = new Date();
     d.setDate(d.getDate() + 30);
     const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
-    return `${String(d.getDate()).padStart(2,"0")} ${months[d.getMonth()]} ${d.getFullYear()} 12:00`;
+    const slotMap = { Morning: "09:00", Afternoon: "12:00", Evening: "18:00", Midnight: "00:00" };
+    const slot = (state && state.superAdminSettings && state.superAdminSettings.defaultExpirySlot) || "Afternoon";
+    return `${String(d.getDate()).padStart(2,"0")} ${months[d.getMonth()]} ${d.getFullYear()} ${slotMap[slot] || "12:00"}`;
+  }
+
+  function getActiveSubDealerObj() {
+    const sid = (state.subDealerSettings && state.subDealerSettings.activeSubDealerId) || "SD-1";
+    return state.subDealers.find(x => x.id === sid) || state.subDealers[0];
   }
 
   function actorName() {
-    return state.role === "admin" ? state.brand.adminName : state.brand.dealerName;
+    if (state.role === "admin") return state.brand.adminName;
+    if (state.role === "subdealer") {
+      const sd = getActiveSubDealerObj();
+      return (state.subDealerSettings && state.subDealerSettings.shopName) || (sd ? sd.name : "Sub-Dealer");
+    }
+    return (state.dealerSettings && state.dealerSettings.ownerName) || state.brand.dealerName;
   }
 
   function toast(msg, type) {
@@ -126,8 +158,16 @@
     state.iptvSyncLogs.unshift({ time: nowStr() + ":01", event, customer, detail, status: status || "Success" });
   }
 
+  function getScopedCustomers() {
+    if (state.role === "subdealer") {
+      const sd = getActiveSubDealerObj();
+      if (sd) return state.customers.filter(c => c.subDealer === sd.name);
+    }
+    return state.customers;
+  }
+
   function getStats() {
-    const c = state.customers;
+    const c = getScopedCustomers();
     return {
       total: c.length,
       active: c.filter(x => x.profileStatus === "ACTIVE").length,
@@ -163,19 +203,29 @@
     applyBrandTheme();
     document.getElementById("brandNameEl").textContent = state.brand.name;
     document.getElementById("brandTaglineEl").textContent = state.brand.tagline;
-    document.getElementById("headerBalance").textContent = cur(state.dealerBalance);
+    const sd = getActiveSubDealerObj();
+    const balVal = state.role === "subdealer" && sd ? sd.balance : state.dealerBalance;
+    document.getElementById("headerBalance").textContent = cur(balVal);
     document.getElementById("userDisplayName").textContent = actorName();
-    document.getElementById("userRoleLabel").textContent = state.role === "admin" ? "Super Admin" : "Dealer";
+    const roleLabel = state.role === "admin" ? "Super Admin" : state.role === "subdealer" ? "Sub-Dealer" : "Dealer";
+    document.getElementById("userRoleLabel").textContent = roleLabel;
     document.getElementById("userAvatar").textContent = actorName().split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase();
-    document.getElementById("roleDealerBtn").className = state.role === "dealer" ? "active" : "";
-    document.getElementById("roleAdminBtn").className = state.role === "admin" ? "active" : "";
+    const bAdmin = document.getElementById("roleAdminBtn");
+    const bDealer = document.getElementById("roleDealerBtn");
+    const bSub = document.getElementById("roleSubDealerBtn");
+    if (bAdmin) bAdmin.className = state.role === "admin" ? "active" : "";
+    if (bDealer) bDealer.className = state.role === "dealer" ? "active" : "";
+    if (bSub) bSub.className = state.role === "subdealer" ? "active" : "";
     document.getElementById("appVerEl").textContent = state.brand.appVersion;
   }
 
   function renderSidebar() {
     const nav = document.getElementById("sidebarNav");
     const menuIcon = `<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>`;
+    const gearIcon = `<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>`;
     const chev = (open) => `<span style="font-size:11px;opacity:0.7;">${open ? "▾" : "▸"}</span>`;
+    const isSub = state.role === "subdealer";
+    const ds = state.dealerSettings || {};
 
     let html = `
       <button onclick="AN.navigate('dashboard')" class="nav-btn ${state.view === "dashboard" ? "active" : ""}">
@@ -185,19 +235,21 @@
         </span>
       </button>
 
-      <button onclick="AN.toggleMenu('hrm')" class="nav-btn ${state.view === "hrm" ? "active" : ""}">
-        <span class="nav-btn-left">${menuIcon} HRM</span>
-        ${chev(state.expandedMenus.hrm)}
-      </button>
-      ${state.expandedMenus.hrm ? `
-        <div class="sub-nav">
-          <button onclick="AN.navigate('hrm')" class="${state.view === "hrm" ? "active" : ""}">Staff & Recovery Team</button>
-          <button onclick="AN.openModal('addStaff')">+ Add Staff Member</button>
-        </div>` : ""}
+      ${!isSub ? `
+        <button onclick="AN.toggleMenu('hrm')" class="nav-btn ${state.view === "hrm" ? "active" : ""}">
+          <span class="nav-btn-left">${menuIcon} HRM</span>
+          ${chev(state.expandedMenus.hrm)}
+        </button>
+        ${state.expandedMenus.hrm ? `
+          <div class="sub-nav">
+            <button onclick="AN.navigate('hrm')" class="${state.view === "hrm" ? "active" : ""}">Staff & Recovery Team</button>
+            <button onclick="AN.openModal('addStaff')">+ Add Staff Member</button>
+          </div>` : ""}
 
-      <button onclick="AN.navigate('subdealers')" class="nav-btn ${state.view === "subdealers" ? "active" : ""}">
-        <span class="nav-btn-left">${menuIcon} Sub-Dealer</span>
-      </button>
+        <button onclick="AN.navigate('subdealers')" class="nav-btn ${state.view === "subdealers" ? "active" : ""}">
+          <span class="nav-btn-left">${menuIcon} Sub-Dealer</span>
+        </button>
+      ` : ""}
 
       <button onclick="AN.toggleMenu('customer')" class="nav-btn ${["customers","profile","invalidLogins","connectionDetails","distributionReport"].includes(state.view) ? "active" : ""}">
         <span class="nav-btn-left">${menuIcon} Customer</span>
@@ -205,7 +257,7 @@
       </button>
       ${state.expandedMenus.customer ? `
         <div class="sub-nav">
-          <button onclick="AN.openModal('addCustomer')">Create Customer</button>
+          ${(!isSub || ds.subCanCreateCustomers) ? `<button onclick="AN.openModal('addCustomer')">Create Customer</button>` : ""}
           <button onclick="AN.quickFilter('All Customers')" class="${state.view === "customers" && state.filters.reportType === "All Customers" ? "active" : ""}">All Customers</button>
           <button onclick="AN.quickFilter('Online')" class="${state.view === "customers" && state.filters.reportType === "Online" ? "active" : ""}">Online Customers (Radius)</button>
           <button onclick="AN.quickFilter('Expired')" class="${state.view === "customers" && state.filters.reportType === "Expired" ? "active" : ""}">Expired Customers</button>
@@ -216,15 +268,17 @@
           <button onclick="AN.navigate('distributionReport')" class="${state.view === "distributionReport" ? "active" : ""}">Distribution Report</button>
         </div>` : ""}
 
-      <button onclick="AN.toggleMenu('bulk')" class="nav-btn ${state.view === "bulk" ? "active" : ""}">
-        <span class="nav-btn-left">${menuIcon} Bulk Operations</span>
-        ${chev(state.expandedMenus.bulk)}
-      </button>
-      ${state.expandedMenus.bulk ? `
-        <div class="sub-nav">
-          <button onclick="AN.navigate('bulk')" class="${state.view === "bulk" ? "active" : ""}">Bulk Renew & IPTV Sync</button>
-          <button onclick="AN.openModal('bulkCreate')">Bulk Customer Creation</button>
-        </div>` : ""}
+      ${(!isSub || ds.subCanBulkOperations) ? `
+        <button onclick="AN.toggleMenu('bulk')" class="nav-btn ${state.view === "bulk" ? "active" : ""}">
+          <span class="nav-btn-left">${menuIcon} Bulk Operations</span>
+          ${chev(state.expandedMenus.bulk)}
+        </button>
+        ${state.expandedMenus.bulk ? `
+          <div class="sub-nav">
+            <button onclick="AN.navigate('bulk')" class="${state.view === "bulk" ? "active" : ""}">Bulk Renew & IPTV Sync</button>
+            <button onclick="AN.openModal('bulkCreate')">Bulk Customer Creation</button>
+          </div>` : ""}
+      ` : ""}
 
       <button onclick="AN.toggleMenu('accounting')" class="nav-btn ${state.view === "accounting" ? "active" : ""}">
         <span class="nav-btn-left">${menuIcon} Accounting</span>
@@ -233,12 +287,25 @@
       ${state.expandedMenus.accounting ? `
         <div class="sub-nav">
           <button onclick="AN.navigate('accounting')" class="${state.view === "accounting" ? "active" : ""}">Wallet Ledger & Sales</button>
-          <button onclick="AN.openModal('deposit')">+ Add Wallet Deposit</button>
+          ${!isSub ? `<button onclick="AN.openModal('deposit')">+ Add Wallet Deposit</button>` : ""}
         </div>` : ""}
 
       <button onclick="AN.navigate('logs')" class="nav-btn ${state.view === "logs" ? "active" : ""}">
         <span class="nav-btn-left">${menuIcon} Activity Logs</span>
       </button>
+
+      <!-- 3-Tier Settings Menu -->
+      <div class="nav-section-label">Settings (3-Tier)</div>
+      <button onclick="AN.toggleMenu('settings')" class="nav-btn ${["settingsSuperAdmin","settingsDealer","settingsSubDealer"].includes(state.view) ? "active" : ""}">
+        <span class="nav-btn-left">${gearIcon} System Settings</span>
+        ${chev(state.expandedMenus.settings)}
+      </button>
+      ${state.expandedMenus.settings ? `
+        <div class="sub-nav">
+          ${state.role === "admin" ? `<button onclick="AN.navigate('settingsSuperAdmin')" class="${state.view === "settingsSuperAdmin" ? "active" : ""}">1. Super Admin Settings</button>` : ""}
+          ${(state.role === "admin" || state.role === "dealer") ? `<button onclick="AN.navigate('settingsDealer')" class="${state.view === "settingsDealer" ? "active" : ""}">2. Dealer Settings</button>` : ""}
+          <button onclick="AN.navigate('settingsSubDealer')" class="${state.view === "settingsSubDealer" ? "active" : ""}">3. Sub-Dealer Settings</button>
+        </div>` : ""}
 
       <div class="nav-section-label">IPTV Integration</div>
       <button onclick="AN.navigate('iptv')" class="nav-btn ${state.view === "iptv" ? "active" : ""}">
@@ -442,7 +509,7 @@
 
   function getFilteredCustomers() {
     const f = state.filters;
-    return state.customers.filter(c => {
+    return getScopedCustomers().filter(c => {
       if (f.reportType === "Active" && c.profileStatus !== "ACTIVE") return false;
       if (f.reportType === "Online" && c.networkStatus !== "Online") return false;
       if (f.reportType === "Offline" && c.networkStatus !== "Offline") return false;
@@ -1169,7 +1236,10 @@
       accounting: viewAccounting,
       logs: viewLogs,
       nas: viewNas,
-      packages: viewPackages
+      packages: viewPackages,
+      settingsSuperAdmin: () => window.AIRNOVA_SETTINGS_VIEWS.renderSuperAdmin(state, cur),
+      settingsDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderDealer(state, cur),
+      settingsSubDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderSubDealer(state, cur)
     };
     main.innerHTML = (map[state.view] || viewDashboard)() + `<div class="footer-credit">${state.brand.footerText}</div>`;
     if (state.view === "dashboard") {
@@ -1481,9 +1551,18 @@
     },
     setRole(r) {
       state.role = r;
-      if (r === "dealer" && (state.view === "nas" || state.view === "packages")) state.view = "dashboard";
+      if (r === "dealer") {
+        if (state.view === "nas" || state.view === "packages") state.view = "dashboard";
+        if (state.view === "settingsSuperAdmin") state.view = "settingsDealer";
+      } else if (r === "subdealer") {
+        if (["nas","packages","subdealers","hrm"].includes(state.view)) state.view = "dashboard";
+        if (state.view === "settingsSuperAdmin" || state.view === "settingsDealer") state.view = "settingsSubDealer";
+      } else if (r === "admin") {
+        if (state.view === "settingsDealer" || state.view === "settingsSubDealer") state.view = "settingsSuperAdmin";
+      }
       renderHeader(); renderSidebar(); renderMain();
-      toast(`Switched to ${r === "admin" ? "Super Admin" : "Dealer"} view`);
+      const lbl = r === "admin" ? "Super Admin" : r === "subdealer" ? "Sub-Dealer" : "Dealer";
+      toast(`Switched to ${lbl} Portal View`);
     },
     toggleMenu(k) { state.expandedMenus[k] = !state.expandedMenus[k]; renderSidebar(); },
     navigate(v, custId) {
@@ -1899,6 +1978,183 @@
       logActivity("RADIUS", "Refreshed Invalid Logins (radpostauth)");
       renderMain();
       toast("RADIUS Invalid Logins refreshed");
+    },
+    setSettingsTab(tier, tabId) {
+      if (!state.settingsTab) state.settingsTab = { superadmin: "general", dealer: "profile", subdealer: "profile" };
+      state.settingsTab[tier] = tabId;
+      renderMain();
+    },
+    saveSuperAdminSettings(e, tab) {
+      e.preventDefault();
+      const s = state.superAdminSettings;
+      if (tab === "general") {
+        state.brand.name = document.getElementById("sa_brandName").value.trim() || "AirNova ISP";
+        state.brand.tagline = document.getElementById("sa_tagline").value.trim();
+        state.brand.currency = document.getElementById("sa_currency").value.trim() || "Rs.";
+        state.brand.primaryColor = document.getElementById("sa_color").value;
+        state.brand.footerText = document.getElementById("sa_footer").value.trim();
+        s.portalDomain = document.getElementById("sa_domain").value.trim();
+        s.timezone = document.getElementById("sa_tz").value.trim();
+        s.supportHelpline = document.getElementById("sa_helpline").value.trim();
+        s.supportEmail = document.getElementById("sa_email").value.trim();
+        s.allowDealerWhiteLabel = document.getElementById("sa_allowWL").checked;
+        s.maintenanceMode = document.getElementById("sa_maint").checked;
+      } else if (tab === "radius") {
+        s.radiusServerIp = document.getElementById("sa_radIp").value.trim();
+        s.radiusAuthPort = Number(document.getElementById("sa_authPort").value);
+        s.radiusAcctPort = Number(document.getElementById("sa_acctPort").value);
+        s.radiusCoaPort = Number(document.getElementById("sa_coaPort").value);
+        s.interimUpdateSec = Number(document.getElementById("sa_interim").value);
+        s.defaultSimultaneousUse = Number(document.getElementById("sa_simUse").value);
+        s.defaultConnectionType = document.getElementById("sa_connType").value;
+        s.expiredRedirectPool = document.getElementById("sa_expPool").value.trim();
+        s.autoBindMacOnFirstLogin = document.getElementById("sa_autoMac").checked;
+        s.rejectOnMacMismatch = document.getElementById("sa_rejMac").checked;
+      } else if (tab === "billing") {
+        s.defaultExpirySlot = document.getElementById("sa_expSlot").value;
+        s.gracePeriodDays = Number(document.getElementById("sa_grace").value);
+        s.invoicePrefix = document.getElementById("sa_invPref").value.trim();
+        s.taxLabel = document.getElementById("sa_taxLbl").value.trim();
+        s.taxPercent = Number(document.getElementById("sa_taxPct").value);
+        s.minDealerDeposit = Number(document.getElementById("sa_minDep").value);
+        s.autoDisconnectOnExpiry = document.getElementById("sa_autoDisc").checked;
+        s.taxEnabled = document.getElementById("sa_taxEn").checked;
+        s.allowNegativeCustomerBalance = document.getElementById("sa_negBal").checked;
+      } else if (tab === "iptv") {
+        state.iptvConfig.serverUrl = document.getElementById("sa_iptvUrl").value.trim();
+        s.iptvSyncMode = document.getElementById("sa_iptvMode").value;
+        s.iptvApiSecret = document.getElementById("sa_iptvSec").value;
+        s.iptvWebhookRetryCount = Number(document.getElementById("sa_iptvRetry").value);
+        state.iptvConfig.defaultMaxScreens = Number(document.getElementById("sa_iptvScr").value);
+        state.iptvConfig.autoCreateOnRecharge = document.getElementById("sa_iptvCreate").checked;
+        state.iptvConfig.autoSuspendOnExpiry = document.getElementById("sa_iptvSusp").checked;
+        state.iptvConfig.syncPasswordWithRadius = document.getElementById("sa_iptvPass").checked;
+      } else if (tab === "notify") {
+        s.whatsappGatewayUrl = document.getElementById("sa_waUrl").value.trim();
+        s.whatsappSender = document.getElementById("sa_waNum").value.trim();
+        s.smsProvider = document.getElementById("sa_smsProv").value.trim();
+        s.smsSenderId = document.getElementById("sa_smsId").value.trim();
+        s.whatsappEnabled = document.getElementById("sa_waEn").checked;
+        s.smsEnabled = document.getElementById("sa_smsEn").checked;
+        s.remindBefore3Days = document.getElementById("sa_rem3").checked;
+        s.remindBefore1Day = document.getElementById("sa_rem1").checked;
+        s.remindOnExpiry = document.getElementById("sa_rem0").checked;
+        s.sendWhatsappReceipt = document.getElementById("sa_waRec").checked;
+      } else if (tab === "policy") {
+        s.maxSubDealersPerDealer = Number(document.getElementById("sa_maxSd").value);
+        s.ubuntuBackupSchedule = document.getElementById("sa_bkp").value.trim();
+        s.backupRetentionDays = Number(document.getElementById("sa_bkpDays").value);
+        s.allowDealersCreateSubDealers = document.getElementById("sa_dSub").checked;
+        s.dealerAllowImmediatePkgChange = document.getElementById("sa_dImm").checked;
+        s.dealerAllowNextBillingPkgChange = document.getElementById("sa_dNext").checked;
+        s.dealerAllowCustomDatePkgChange = document.getElementById("sa_dCust").checked;
+        s.requireCnicKycBeforeActivate = document.getElementById("sa_kyc").checked;
+      }
+      logActivity("Super Admin Settings", `Saved Super Admin settings (${tab})`);
+      renderHeader(); renderSidebar(); renderMain();
+      toast(`Super Admin (${tab}) settings saved!`);
+    },
+    saveDealerSettings(e, tab) {
+      e.preventDefault();
+      const d = state.dealerSettings;
+      if (tab === "profile") {
+        d.businessName = document.getElementById("dl_biz").value.trim();
+        d.ownerName = document.getElementById("dl_owner").value.trim();
+        state.brand.dealerName = d.ownerName;
+        d.helpline = document.getElementById("dl_phone").value.trim();
+        d.city = document.getElementById("dl_city").value.trim();
+        d.officeAddress = document.getElementById("dl_addr").value.trim();
+        d.receiptHeader = document.getElementById("dl_rHdr").value.trim();
+        d.receiptFooter = document.getElementById("dl_rFtr").value.trim();
+      } else if (tab === "subdealers") {
+        d.defaultSubDealerMarginPct = Number(document.getElementById("dl_margin").value);
+        d.subDealerLowBalanceAlert = Number(document.getElementById("dl_sdLow").value);
+        d.subDealerMaxCreditLimit = Number(document.getElementById("dl_sdCred").value);
+        d.subCanCreateCustomers = document.getElementById("dl_pCreate").checked;
+        d.subCanRecharge = document.getElementById("dl_pRech").checked;
+        d.subCanImmediatePkgChange = document.getElementById("dl_pImm").checked;
+        d.subCanNextBillingPkgChange = document.getElementById("dl_pNext").checked;
+        d.subCanCustomDatePkgChange = document.getElementById("dl_pCust").checked;
+        d.subCanClearMac = document.getElementById("dl_pMac").checked;
+        d.subCanDisconnectCoa = document.getElementById("dl_pDisc").checked;
+        d.subCanSyncIptv = document.getElementById("dl_pIptv").checked;
+        d.subCanBulkOperations = document.getElementById("dl_pBulk").checked;
+      } else if (tab === "billing") {
+        d.defaultNewCustomerPkg = document.getElementById("dl_defPkg").value;
+        d.defaultExpirySlot = document.getElementById("dl_expSlot").value;
+        d.recoveryDailyCashLimit = Number(document.getElementById("dl_recLim").value);
+        d.allowPartialCashPayment = document.getElementById("dl_partial").checked;
+        d.autoSendWhatsappReceipt = document.getElementById("dl_waRec").checked;
+        d.requireCnicOnRegister = document.getElementById("dl_cnicReq").checked;
+      } else if (tab === "security") {
+        const np = document.getElementById("dl_newPass").value;
+        const cp = document.getElementById("dl_confPass").value;
+        if (np && np !== cp) { toast("Passwords do not match", "error"); return; }
+        d.iptvSupportWhatsapp = document.getElementById("dl_tvWa").value.trim();
+        d.lowWalletAlertThreshold = Number(document.getElementById("dl_lowBal").value);
+        d.autoEnableIptvOnBundles = document.getElementById("dl_autoTv").checked;
+        d.twoFactorOtpEnabled = document.getElementById("dl_2fa").checked;
+      }
+      logActivity("Dealer Settings", `Saved Dealer settings (${tab})`);
+      renderHeader(); renderSidebar(); renderMain();
+      toast(`Dealer (${tab}) settings saved!`);
+    },
+    switchActiveSubDealer(sdId) {
+      state.subDealerSettings.activeSubDealerId = sdId;
+      const sd = state.subDealers.find(x => x.id === sdId);
+      if (sd) {
+        state.subDealerSettings.shopName = sd.name;
+        state.subDealerSettings.area = sd.area;
+      }
+      renderHeader(); renderSidebar(); renderMain();
+      toast(`Active Sub-Dealer switched to ${sd ? sd.name : sdId}`);
+    },
+    saveSubDealerSettings(e, tab) {
+      e.preventDefault();
+      const s = state.subDealerSettings;
+      if (tab === "profile") {
+        s.activeSubDealerId = document.getElementById("sd_activeId").value;
+        s.shopName = document.getElementById("sd_shop").value.trim();
+        s.contactPerson = document.getElementById("sd_contact").value.trim();
+        s.helpline = document.getElementById("sd_phone").value.trim();
+        s.area = document.getElementById("sd_area").value.trim();
+        s.city = document.getElementById("sd_city").value.trim();
+        s.receiptFooter = document.getElementById("sd_rFtr").value.trim();
+        s.showParentBrandOnReceipt = document.getElementById("sd_pBrand").checked;
+        const sdObj = state.subDealers.find(x => x.id === s.activeSubDealerId);
+        if (sdObj) { sdObj.name = s.shopName; sdObj.area = s.area; }
+      } else if (tab === "defaults") {
+        s.defaultStarterPkg = document.getElementById("sd_defPkg").value;
+        s.defaultPaymentMethod = document.getElementById("sd_payMeth").value;
+        s.showUdhaarOnReceipt = document.getElementById("sd_udhaar").checked;
+        s.autoPrintThermalReceipt = document.getElementById("sd_print").checked;
+      } else if (tab === "security") {
+        const np = document.getElementById("sd_newPass").value;
+        const cp = document.getElementById("sd_confPass").value;
+        if (np && np !== cp) { toast("Passwords do not match", "error"); return; }
+        s.whatsappExpiryReminder = document.getElementById("sd_waRem").checked;
+        s.lowBalanceSmsAlert = document.getElementById("sd_lowSms").checked;
+        s.twoFactorOtpEnabled = document.getElementById("sd_2fa").checked;
+      }
+      logActivity("Sub-Dealer Settings", `Saved Sub-Dealer settings (${tab})`);
+      renderHeader(); renderSidebar(); renderMain();
+      toast(`Sub-Dealer (${tab}) settings saved!`);
+    },
+    exportSettingsJson() {
+      const payload = {
+        brand: state.brand,
+        iptvConfig: state.iptvConfig,
+        superAdminSettings: state.superAdminSettings,
+        dealerSettings: state.dealerSettings,
+        subDealerSettings: state.subDealerSettings,
+        packages: state.packages,
+        nasList: state.nasList
+      };
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
+      a.download = "airnova_full_settings.json";
+      a.click();
+      toast("Exported airnova_full_settings.json");
     }
   };
 
