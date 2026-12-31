@@ -1,0 +1,1590 @@
+/* ============================================================================
+   AirNova ISP — RADIUS + IPTV Reseller Portal Application Logic
+   Zero external dependencies — works offline directly from index.html
+   ============================================================================ */
+(function () {
+  const STORAGE_KEY = "airnova_radius_demo_v2";
+
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function buildInitialState() {
+    const cfg = deepClone(window.AIRNOVA_CONFIG);
+    const seed = deepClone(window.AIRNOVA_SEED_DATA);
+    return {
+      brand: {
+        name: cfg.brandName,
+        tagline: cfg.brandTagline,
+        footerText: cfg.footerText,
+        appVersion: cfg.appVersion,
+        currency: cfg.currency,
+        primaryColor: "#5b6be1",
+        dealerName: cfg.dealerName,
+        adminName: cfg.adminName
+      },
+      role: "dealer", // 'dealer' | 'admin'
+      view: "dashboard",
+      selectedCustomerId: 1,
+      dealerBalance: cfg.initialDealerBalance,
+      chartsLoaded: { paymentSales: false, paymentData: false, saleData: false, revenue: false },
+      expandedMenus: { customer: true, hrm: false, bulk: false, accounting: false },
+      expandedRows: {},
+      selectedIds: [],
+      profileAccordions: { iptv: true, ledger: true, conn: false, activity: false, docs: false },
+      showPass: false,
+      filters: {
+        reportType: "All Customers",
+        pkg: "All",
+        subDealer: "All",
+        activationDate: "",
+        colSearch: { username: "", name: "", network: "", status: "", pkg: "", address: "", city: "", mobile: "", cnic: "" }
+      },
+      iptvConfig: cfg.iptv,
+      packages: cfg.packages,
+      nasList: cfg.nasList,
+      subDealers: seed.subDealers,
+      staff: seed.staff,
+      customers: seed.customers,
+      accountingLedger: seed.accountingLedger,
+      iptvSyncLogs: seed.iptvSyncLogs,
+      activityLogs: seed.activityLogs
+    };
+  }
+
+  let state = loadState();
+
+  function loadState() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return buildInitialState();
+  }
+
+  function saveState() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (e) {}
+  }
+
+  function applyBrandTheme() {
+    document.documentElement.style.setProperty("--an-primary", state.brand.primaryColor || "#5b6be1");
+    document.title = `${state.brand.name} — ${state.brand.tagline} Portal`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Utilities
+  // ---------------------------------------------------------------------------
+  function fmtRs(n) {
+    return Number(n || 0).toLocaleString("en-PK");
+  }
+
+  function cur(n) {
+    return `${state.brand.currency} ${fmtRs(n)}`;
+  }
+
+  function nowStr() {
+    const d = new Date();
+    const months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    return `${String(d.getDate()).padStart(2,"0")}-${months[d.getMonth()]}-${d.getFullYear()} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`;
+  }
+
+  function futureExpiry30() {
+    const d = new Date();
+    d.setDate(d.getDate() + 30);
+    const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+    return `${String(d.getDate()).padStart(2,"0")} ${months[d.getMonth()]} ${d.getFullYear()} 12:00`;
+  }
+
+  function actorName() {
+    return state.role === "admin" ? state.brand.adminName : state.brand.dealerName;
+  }
+
+  function toast(msg, type) {
+    const box = document.getElementById("toastContainer");
+    if (!box) return;
+    const el = document.createElement("div");
+    el.className = "toast" + (type ? " " + type : "");
+    el.textContent = msg;
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 3400);
+  }
+
+  function logActivity(module, action) {
+    state.activityLogs.unshift({ time: nowStr(), actor: actorName(), module, action, ip: "182.176.44.10" });
+  }
+
+  function logIptvSync(event, customer, detail, status) {
+    state.iptvSyncLogs.unshift({ time: nowStr() + ":01", event, customer, detail, status: status || "Success" });
+  }
+
+  function getStats() {
+    const c = state.customers;
+    return {
+      total: c.length,
+      active: c.filter(x => x.profileStatus === "ACTIVE").length,
+      online: c.filter(x => x.networkStatus === "Online").length,
+      offline: c.filter(x => x.networkStatus === "Offline").length,
+      expired: c.filter(x => x.profileStatus === "EXPIRED").length,
+      expiringSoon: c.filter(x => x.profileStatus === "ACTIVE" && x.expirySoon).length,
+      pending: c.filter(x => x.profileStatus === "REGISTERED").length,
+      disabled: c.filter(x => x.profileStatus === "DISABLED").length,
+      iptvActive: c.filter(x => x.iptv && x.iptv.status === "ACTIVE").length,
+      iptvStreams: c.reduce((s, x) => s + (x.iptv ? x.iptv.activeStreams || 0 : 0), 0)
+    };
+  }
+
+  function statusBadge(st) {
+    if (st === "ACTIVE") return `<span class="badge badge-active">ACTIVE</span>`;
+    if (st === "REGISTERED") return `<span class="badge badge-registered">REGISTERED</span>`;
+    if (st === "EXPIRED") return `<span class="badge badge-expired">EXPIRED</span>`;
+    return `<span class="badge badge-disabled">${st}</span>`;
+  }
+
+  function iptvBadge(iptv) {
+    if (!iptv || !iptv.enabled) return `<span class="badge badge-disabled">No IPTV</span>`;
+    if (iptv.status === "ACTIVE") return `<span class="badge badge-info">TV Active (${iptv.screens}S)</span>`;
+    if (iptv.status === "EXPIRED") return `<span class="badge badge-expired">TV Expired</span>`;
+    return `<span class="badge badge-warning">TV ${iptv.status}</span>`;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Header & Sidebar
+  // ---------------------------------------------------------------------------
+  function renderHeader() {
+    applyBrandTheme();
+    document.getElementById("brandNameEl").textContent = state.brand.name;
+    document.getElementById("brandTaglineEl").textContent = state.brand.tagline;
+    document.getElementById("headerBalance").textContent = cur(state.dealerBalance);
+    document.getElementById("userDisplayName").textContent = actorName();
+    document.getElementById("userRoleLabel").textContent = state.role === "admin" ? "Super Admin" : "Dealer";
+    document.getElementById("userAvatar").textContent = actorName().split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase();
+    document.getElementById("roleDealerBtn").className = state.role === "dealer" ? "active" : "";
+    document.getElementById("roleAdminBtn").className = state.role === "admin" ? "active" : "";
+    document.getElementById("appVerEl").textContent = state.brand.appVersion;
+  }
+
+  function renderSidebar() {
+    const nav = document.getElementById("sidebarNav");
+    const menuIcon = `<svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>`;
+    const chev = (open) => `<span style="font-size:11px;opacity:0.7;">${open ? "▾" : "▸"}</span>`;
+
+    let html = `
+      <button onclick="AN.navigate('dashboard')" class="nav-btn ${state.view === "dashboard" ? "active" : ""}">
+        <span class="nav-btn-left">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          Dashboard
+        </span>
+      </button>
+
+      <button onclick="AN.toggleMenu('hrm')" class="nav-btn ${state.view === "hrm" ? "active" : ""}">
+        <span class="nav-btn-left">${menuIcon} HRM</span>
+        ${chev(state.expandedMenus.hrm)}
+      </button>
+      ${state.expandedMenus.hrm ? `
+        <div class="sub-nav">
+          <button onclick="AN.navigate('hrm')" class="${state.view === "hrm" ? "active" : ""}">Staff & Recovery Team</button>
+          <button onclick="AN.openModal('addStaff')">+ Add Staff Member</button>
+        </div>` : ""}
+
+      <button onclick="AN.navigate('subdealers')" class="nav-btn ${state.view === "subdealers" ? "active" : ""}">
+        <span class="nav-btn-left">${menuIcon} Sub-Dealer</span>
+      </button>
+
+      <button onclick="AN.toggleMenu('customer')" class="nav-btn ${state.view === "customers" || state.view === "profile" ? "active" : ""}">
+        <span class="nav-btn-left">${menuIcon} Customer</span>
+        ${chev(state.expandedMenus.customer)}
+      </button>
+      ${state.expandedMenus.customer ? `
+        <div class="sub-nav">
+          <button onclick="AN.quickFilter('All Customers')" class="${state.view === "customers" && state.filters.reportType === "All Customers" ? "active" : ""}">All Customers</button>
+          <button onclick="AN.quickFilter('Online')" class="${state.view === "customers" && state.filters.reportType === "Online" ? "active" : ""}">Online Users</button>
+          <button onclick="AN.quickFilter('Expiring Soon')" class="${state.view === "customers" && state.filters.reportType === "Expiring Soon" ? "active" : ""}">Expiring Soon</button>
+          <button onclick="AN.quickFilter('Expired')" class="${state.view === "customers" && state.filters.reportType === "Expired" ? "active" : ""}">Expired Users</button>
+          <button onclick="AN.openModal('addCustomer')">+ Add Customer</button>
+        </div>` : ""}
+
+      <button onclick="AN.toggleMenu('bulk')" class="nav-btn ${state.view === "bulk" ? "active" : ""}">
+        <span class="nav-btn-left">${menuIcon} Bulk Operations</span>
+        ${chev(state.expandedMenus.bulk)}
+      </button>
+      ${state.expandedMenus.bulk ? `
+        <div class="sub-nav">
+          <button onclick="AN.navigate('bulk')" class="${state.view === "bulk" ? "active" : ""}">Bulk Renew & IPTV Sync</button>
+          <button onclick="AN.openModal('bulkCreate')">Bulk Customer Creation</button>
+        </div>` : ""}
+
+      <button onclick="AN.toggleMenu('accounting')" class="nav-btn ${state.view === "accounting" ? "active" : ""}">
+        <span class="nav-btn-left">${menuIcon} Accounting</span>
+        ${chev(state.expandedMenus.accounting)}
+      </button>
+      ${state.expandedMenus.accounting ? `
+        <div class="sub-nav">
+          <button onclick="AN.navigate('accounting')" class="${state.view === "accounting" ? "active" : ""}">Wallet Ledger & Sales</button>
+          <button onclick="AN.openModal('deposit')">+ Add Wallet Deposit</button>
+        </div>` : ""}
+
+      <button onclick="AN.navigate('logs')" class="nav-btn ${state.view === "logs" ? "active" : ""}">
+        <span class="nav-btn-left">${menuIcon} Activity Logs</span>
+      </button>
+
+      <div class="nav-section-label">IPTV Integration</div>
+      <button onclick="AN.navigate('iptv')" class="nav-btn ${state.view === "iptv" ? "active" : ""}">
+        <span class="nav-btn-left">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
+          IPTV Sync Hub
+        </span>
+        <span style="width:8px;height:8px;border-radius:50%;background:#22c55e;"></span>
+      </button>
+    `;
+
+    if (state.role === "admin") {
+      html += `
+        <div class="nav-section-label">ISP Super Admin</div>
+        <button onclick="AN.navigate('nas')" class="nav-btn ${state.view === "nas" ? "active" : ""}">
+          <span class="nav-btn-left">${menuIcon} NAS / FreeRADIUS</span>
+        </button>
+        <button onclick="AN.navigate('packages')" class="nav-btn ${state.view === "packages" ? "active" : ""}">
+          <span class="nav-btn-left">${menuIcon} Packages & Bundles</span>
+        </button>
+      `;
+    }
+
+    nav.innerHTML = html;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Views
+  // ---------------------------------------------------------------------------
+  function viewDashboard() {
+    const s = getStats();
+    const kpis = [
+      { cls: "kpi-total", label: "TOTAL", val: s.total, f: "All Customers" },
+      { cls: "kpi-active", label: "ACTIVE", val: s.active, f: "Active" },
+      { cls: "kpi-online", label: "ONLINE", val: s.online, f: "Online" },
+      { cls: "kpi-offline", label: "OFFLINE", val: s.offline, f: "Offline" },
+      { cls: "kpi-expired", label: "EXPIRED", val: s.expired, f: "Expired" },
+      { cls: "kpi-soon", label: "EXPIRING SOON", val: s.expiringSoon, f: "Expiring Soon" },
+      { cls: "kpi-pending", label: "PENDING", val: s.pending, f: "Registered" },
+      { cls: "kpi-disabled", label: "DISABLED", val: s.disabled, f: "Disabled" }
+    ];
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>CUSTOMER STATISTICS</h1>
+          <span style="font-size:11.5px;color:#cbd5e1;">Click any box to filter customers</span>
+        </div>
+        <div class="panel-body">
+          <div class="kpi-grid">
+            ${kpis.map(k => `
+              <button onclick="AN.quickFilter('${k.f}')" class="kpi-card ${k.cls}">
+                <div class="kpi-label">${k.label}</div>
+                <div class="kpi-value">${k.val}</div>
+              </button>
+            `).join("")}
+          </div>
+          <div class="iptv-strip">
+            <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;">
+              <strong style="display:inline-flex;align-items:center;gap:6px;">
+                <span style="width:8px;height:8px;border-radius:50%;background:#22c55e;"></span>
+                IPTV Bridge: ${state.iptvConfig.apiStatus} (${state.iptvConfig.latencyMs}ms)
+              </strong>
+              <span>Active IPTV Accounts: <strong>${s.iptvActive}</strong></span>
+              <span>Active Streams: <strong style="color:#16a34a;">${s.iptvStreams}</strong></span>
+              <span>Auto-Sync: <strong style="color:var(--an-primary);">${state.iptvConfig.autoCreateOnRecharge ? "RADIUS ↔ IPTV Enabled" : "Manual"}</strong></span>
+            </div>
+            <button onclick="AN.navigate('iptv')" class="btn btn-sm btn-outline">Open IPTV Hub →</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>PAYMENT AND SALES GRAPH</h2>
+          <button onclick="AN.loadChart('paymentSales')" class="btn btn-sm btn-primary">${state.chartsLoaded.paymentSales ? "Refresh Charts" : "Load Charts"}</button>
+        </div>
+        <div class="panel-body">
+          ${state.chartsLoaded.paymentSales
+            ? `<div class="table-wrap"><canvas id="paymentSalesCanvas" height="220" style="width:100%;min-width:440px;"></canvas></div>`
+            : `<p style="color:var(--an-muted);padding:8px 0;">Click <strong>Load Charts</strong> button to load this report</p>`
+          }
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="panel">
+          <div class="panel-header">
+            <h2>PAYMENT</h2>
+            <button onclick="AN.loadChart('paymentData')" class="btn btn-sm btn-primary">Load Data</button>
+          </div>
+          <div>
+            <div class="stat-row"><span>Today</span><span class="stat-num" style="color:#0284c7;">${state.chartsLoaded.paymentData ? cur(43000) : "0"}</span></div>
+            <div class="stat-row"><span>Current Week</span><span class="stat-num" style="color:#0284c7;">${state.chartsLoaded.paymentData ? cur(184500) : "0"}</span></div>
+            <div class="stat-row"><span>Current Month</span><span class="stat-num" style="color:#0284c7;">${state.chartsLoaded.paymentData ? cur(742800) : "0"}</span></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-header">
+            <h2>SALE</h2>
+            <button onclick="AN.loadChart('saleData')" class="btn btn-sm btn-primary">Load Data</button>
+          </div>
+          <div>
+            <div class="stat-row"><span>Today</span><span class="stat-num" style="color:#16a34a;">${state.chartsLoaded.saleData ? cur(51200) : "0"}</span></div>
+            <div class="stat-row"><span>Current Week</span><span class="stat-num" style="color:#16a34a;">${state.chartsLoaded.saleData ? cur(219400) : "0"}</span></div>
+            <div class="stat-row"><span>Current Month</span><span class="stat-num" style="color:#16a34a;">${state.chartsLoaded.saleData ? cur(865600) : "0"}</span></div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>SALES REVENUE CHART</h2>
+          <button onclick="AN.loadChart('revenue')" class="btn btn-sm btn-primary">${state.chartsLoaded.revenue ? "Refresh Charts" : "Load Charts"}</button>
+        </div>
+        <div class="panel-body">
+          ${state.chartsLoaded.revenue
+            ? `<div class="table-wrap"><canvas id="revenueCanvas" height="210" style="width:100%;min-width:440px;"></canvas></div>`
+            : `<p style="color:var(--an-muted);padding:8px 0;">Click <strong>Load Charts</strong> button to load package & IPTV revenue breakdown</p>`
+          }
+        </div>
+      </section>
+    `;
+  }
+
+  function drawPaymentSalesChart() {
+    const canvas = document.getElementById("paymentSalesCanvas");
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(canvas.getBoundingClientRect().width, 440);
+    const h = 220;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+
+    const labels = ["25 Dec","26 Dec","27 Dec","28 Dec","29 Dec","30 Dec","31 Dec"];
+    const pay = [28, 34, 24, 41, 37, 45, 43];
+    const sale = [32, 39, 30, 48, 42, 54, 51];
+    const maxV = 60, padL = 48, padR = 20, padT = 28, padB = 32;
+    const plotW = w - padL - padR, plotH = h - padT - padB;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "12px sans-serif";
+    for (let i = 0; i <= 4; i++) {
+      const v = (maxV / 4) * i;
+      const y = padT + plotH - (v / maxV) * plotH;
+      ctx.strokeStyle = "#e2e8f0"; ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+      ctx.fillStyle = "#64748b"; ctx.textAlign = "right"; ctx.fillText(v + "k", padL - 8, y + 4);
+    }
+
+    const gw = plotW / labels.length;
+    const bw = Math.min(22, gw * 0.28);
+    labels.forEach((lbl, i) => {
+      const cx = padL + gw * i + gw / 2;
+      const h1 = (pay[i] / maxV) * plotH;
+      const h2 = (sale[i] / maxV) * plotH;
+      ctx.fillStyle = "#0ea5e9"; ctx.fillRect(cx - bw - 2, padT + plotH - h1, bw, h1);
+      ctx.fillStyle = "#22c55e"; ctx.fillRect(cx + 2, padT + plotH - h2, bw, h2);
+      ctx.fillStyle = "#64748b"; ctx.textAlign = "center"; ctx.fillText(lbl, cx, h - 10);
+    });
+
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#0ea5e9"; ctx.fillRect(padL, 6, 12, 10);
+    ctx.fillStyle = "#1e293b"; ctx.fillText("Payments", padL + 18, 15);
+    ctx.fillStyle = "#22c55e"; ctx.fillRect(padL + 100, 6, 12, 10);
+    ctx.fillStyle = "#1e293b"; ctx.fillText("Sales (RADIUS + IPTV)", padL + 118, 15);
+  }
+
+  function drawRevenueChart() {
+    const canvas = document.getElementById("revenueCanvas");
+    if (!canvas) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(canvas.getBoundingClientRect().width, 440);
+    const h = 210;
+    canvas.width = w * dpr; canvas.height = h * dpr;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+
+    const items = [
+      { name: "DIS-12Mb-True (+IPTV)", rev: 295, color: "#5b6be1" },
+      { name: "DIS-15Mb-True (+IPTV)", rev: 242, color: "#0ea5e9" },
+      { name: "DIS-25Mb-Pro (+Sports)", rev: 168, color: "#22c55e" },
+      { name: "DIS-50Mb-Ultra (+4K)", rev: 112, color: "#f59e0b" },
+      { name: "NET-20Mb-Only", rev: 48, color: "#64748b" }
+    ];
+    const maxV = 320, padL = 175, padR = 70, padT = 14, padB = 14;
+    const rowH = (h - padT - padB) / items.length;
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "12px sans-serif";
+    items.forEach((it, i) => {
+      const y = padT + i * rowH;
+      const maxW = w - padL - padR;
+      const bw = (it.rev / maxV) * maxW;
+      ctx.fillStyle = "#1e293b"; ctx.textAlign = "right"; ctx.fillText(it.name, padL - 12, y + rowH / 2 + 4);
+      ctx.fillStyle = "#f1f5f9"; ctx.fillRect(padL, y + 7, maxW, rowH - 14);
+      ctx.fillStyle = it.color; ctx.fillRect(padL, y + 7, bw, rowH - 14);
+      ctx.fillStyle = "#475569"; ctx.textAlign = "left"; ctx.fillText(`${state.brand.currency} ${it.rev}k`, padL + bw + 8, y + rowH / 2 + 4);
+    });
+  }
+
+  function getFilteredCustomers() {
+    const f = state.filters;
+    return state.customers.filter(c => {
+      if (f.reportType === "Active" && c.profileStatus !== "ACTIVE") return false;
+      if (f.reportType === "Online" && c.networkStatus !== "Online") return false;
+      if (f.reportType === "Offline" && c.networkStatus !== "Offline") return false;
+      if (f.reportType === "Expired" && c.profileStatus !== "EXPIRED") return false;
+      if (f.reportType === "Expiring Soon" && !(c.profileStatus === "ACTIVE" && c.expirySoon)) return false;
+      if (f.reportType === "Registered" && c.profileStatus !== "REGISTERED") return false;
+      if (f.reportType === "Disabled" && c.profileStatus !== "DISABLED") return false;
+      if (f.reportType === "IPTV Bundled" && !(c.iptv && c.iptv.enabled)) return false;
+      if (f.pkg !== "All" && c.pkg !== f.pkg) return false;
+      if (f.subDealer !== "All" && c.subDealer !== f.subDealer) return false;
+      const cs = f.colSearch;
+      if (cs.username && !c.username.toLowerCase().includes(cs.username.toLowerCase())) return false;
+      if (cs.name && !c.name.toLowerCase().includes(cs.name.toLowerCase())) return false;
+      if (cs.network && !c.networkStatus.toLowerCase().includes(cs.network.toLowerCase())) return false;
+      if (cs.status && !c.profileStatus.toLowerCase().includes(cs.status.toLowerCase())) return false;
+      if (cs.pkg && !(c.pkg || "").toLowerCase().includes(cs.pkg.toLowerCase())) return false;
+      if (cs.address && !c.address.toLowerCase().includes(cs.address.toLowerCase())) return false;
+      if (cs.city && !c.city.toLowerCase().includes(cs.city.toLowerCase())) return false;
+      if (cs.mobile && !c.mobile.toLowerCase().includes(cs.mobile.toLowerCase())) return false;
+      if (cs.cnic && !c.cnic.toLowerCase().includes(cs.cnic.toLowerCase())) return false;
+      return true;
+    });
+  }
+
+  function viewCustomers() {
+    const rows = getFilteredCustomers();
+    const f = state.filters;
+    const allSel = rows.length > 0 && rows.every(r => state.selectedIds.includes(r.id));
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>ALL CUSTOMERS</h1>
+          <button onclick="AN.downloadCSV()" class="btn btn-sm btn-warning">Download CSV</button>
+        </div>
+        <div class="panel-body" style="border-bottom:1px solid var(--an-border);">
+          <div class="three-col" style="margin-bottom:12px;">
+            <div>
+              <label class="form-label">Report Type:</label>
+              <select class="form-ctrl" onchange="AN.setFilter('reportType', this.value)">
+                ${["All Customers","Active","Online","Offline","Expired","Expiring Soon","Registered","Disabled","IPTV Bundled"].map(o =>
+                  `<option value="${o}" ${f.reportType === o ? "selected" : ""}>${o}</option>`
+                ).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Package:</label>
+              <select class="form-ctrl" onchange="AN.setFilter('pkg', this.value)">
+                <option value="All">All</option>
+                ${state.packages.map(p => `<option value="${p.code}" ${f.pkg === p.code ? "selected" : ""}>${p.code}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Sub-Dealer:</label>
+              <select class="form-ctrl" onchange="AN.setFilter('subDealer', this.value)">
+                <option value="All">All</option>
+                <option value="Direct (Main Dealer)" ${f.subDealer === "Direct (Main Dealer)" ? "selected" : ""}>Direct (Main Dealer)</option>
+                ${state.subDealers.map(sd => `<option value="${sd.name}" ${f.subDealer === sd.name ? "selected" : ""}>${sd.name}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:10px;margin-bottom:14px;">
+            <span style="font-size:12.5px;color:var(--an-muted);">Activation Date:</span>
+            <input type="date" class="form-ctrl" style="width:170px;" value="${f.activationDate}" onchange="AN.setFilter('activationDate', this.value)" />
+            <button onclick="AN.reloadReport()" class="btn btn-dark">Load Report</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
+              <button onclick="AN.openModal('bulkCreate')" class="btn btn-sm btn-warning">Bulk Customer Creation</button>
+              <button onclick="AN.openModal('addCustomer')" class="btn btn-sm btn-primary">+ Add Customer</button>
+              <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;margin-left:4px;">
+                <input type="checkbox" ${allSel ? "checked" : ""} onchange="AN.toggleSelectAll(this.checked)" /> Select All
+              </label>
+              <button onclick="AN.bulkStatus('ACTIVE')" class="btn btn-sm btn-dark">Activate</button>
+              <button onclick="AN.bulkStatus('DISABLED')" class="btn btn-sm btn-dark">Inactivate</button>
+            </div>
+            <div style="font-size:12px;color:var(--an-muted);">1-${rows.length} of ${state.customers.length} records</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="data-table" style="min-width:1200px;">
+            <thead>
+              <tr>
+                <th style="width:28px;"></th>
+                <th style="width:42px;">Sr.#</th>
+                <th style="width:28px;"></th>
+                <th style="width:92px;">Action</th>
+                <th>Balance</th>
+                <th>Username</th>
+                <th>Name</th>
+                <th>Network</th>
+                <th>Profile Status</th>
+                <th>Package</th>
+                <th>Expiry</th>
+                <th>IPTV Link</th>
+                <th>Address</th>
+                <th>City</th>
+                <th>Mobile No.</th>
+                <th>CNIC No.</th>
+              </tr>
+              <tr>
+                <th colspan="5"></th>
+                <th><input class="col-search" value="${f.colSearch.username}" oninput="AN.colSearch('username', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.name}" oninput="AN.colSearch('name', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.network}" oninput="AN.colSearch('network', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.status}" oninput="AN.colSearch('status', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.pkg}" oninput="AN.colSearch('pkg', this.value)" /></th>
+                <th></th>
+                <th></th>
+                <th><input class="col-search" value="${f.colSearch.address}" oninput="AN.colSearch('address', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.city}" oninput="AN.colSearch('city', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.mobile}" oninput="AN.colSearch('mobile', this.value)" /></th>
+                <th><input class="col-search" value="${f.colSearch.cnic}" oninput="AN.colSearch('cnic', this.value)" /></th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.length === 0 ? `<tr><td colspan="16" style="text-align:center;padding:28px;color:var(--an-muted);">No matching customers found.</td></tr>` : rows.map((c, idx) => {
+                const open = !!state.expandedRows[c.id];
+                const expBadge = c.profileStatus === "EXPIRED" ? "badge-expired" : c.expirySoon ? "badge-warning" : "badge-active";
+                return `
+                  <tr>
+                    <td><button onclick="AN.toggleRow(${c.id})" style="border:none;background:transparent;cursor:pointer;font-weight:700;color:var(--an-muted);">${open ? "▾" : "▸"}</button></td>
+                    <td>${idx + 1}</td>
+                    <td><input type="checkbox" ${state.selectedIds.includes(c.id) ? "checked" : ""} onchange="AN.toggleSelect(${c.id}, this.checked)" /></td>
+                    <td>
+                      <div style="display:flex;gap:4px;">
+                        <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-xs btn-primary" title="Recharge / Payment">RS.</button>
+                        <button onclick="AN.openModal('quickTools', ${c.id})" class="btn btn-xs btn-warning" title="Quick RADIUS & IPTV Tools">⚙</button>
+                      </div>
+                    </td>
+                    <td style="font-weight:600;color:${c.balance < 0 ? "#dc2645" : "inherit"};">${fmtRs(c.balance)}</td>
+                    <td><button onclick="AN.navigate('profile', ${c.id})" class="badge badge-user">${c.username}</button></td>
+                    <td style="font-weight:500;">${c.name}</td>
+                    <td style="color:${c.networkStatus === "Online" ? "#16a34a" : "var(--an-muted)"};font-weight:600;">${c.networkStatus}</td>
+                    <td>${statusBadge(c.profileStatus)}</td>
+                    <td>${c.pkg || "—"}</td>
+                    <td>${c.expiry ? `<span class="badge ${expBadge}">${c.expiry}</span>` : "—"}</td>
+                    <td>${iptvBadge(c.iptv)}</td>
+                    <td style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${c.address}">${c.address}</td>
+                    <td>${c.city}</td>
+                    <td style="white-space:nowrap;">${c.mobile}</td>
+                    <td style="white-space:nowrap;">${c.cnic}</td>
+                  </tr>
+                  ${open ? `
+                    <tr style="background:#f8fafc;">
+                      <td colspan="16" style="padding:12px 16px;">
+                        <div class="four-col" style="margin-bottom:10px;font-size:12px;">
+                          <div><span style="color:var(--an-muted);">NAS:</span> <strong>${c.nas}</strong></div>
+                          <div><span style="color:var(--an-muted);">MAC / IP:</span> <strong>${c.mac} / ${c.framedIp}</strong></div>
+                          <div><span style="color:var(--an-muted);">Sub-Dealer:</span> <strong>${c.subDealer}</strong></div>
+                          <div><span style="color:var(--an-muted);">IPTV:</span> <strong>${c.iptv.username} (${c.iptv.plan})</strong></div>
+                        </div>
+                        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+                          <button onclick="AN.navigate('profile', ${c.id})" class="btn btn-xs btn-primary">Open Profile</button>
+                          <button onclick="AN.clearMac(${c.id})" class="btn btn-xs btn-outline">Clear MAC</button>
+                          <button onclick="AN.disconnect(${c.id})" class="btn btn-xs btn-outline">RADIUS CoA Disconnect</button>
+                          <button onclick="AN.syncIptv(${c.id})" class="btn btn-xs btn-warning">Force Sync IPTV</button>
+                        </div>
+                      </td>
+                    </tr>
+                  ` : ""}
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewProfile() {
+    const c = state.customers.find(x => x.id === state.selectedCustomerId) || state.customers[0];
+    if (!c) return "";
+    const acc = state.profileAccordions;
+
+    return `
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">
+        <button onclick="AN.navigate('customers')" class="btn btn-sm btn-outline">← Back to All Customers</button>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-sm btn-primary">RS. Recharge / Payment</button>
+          <button onclick="AN.disconnect(${c.id})" class="btn btn-sm btn-outline">RADIUS CoA Disconnect</button>
+          <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-warning">Sync IPTV Now</button>
+        </div>
+      </div>
+
+      <div class="profile-grid">
+        <!-- Left Card (Matches Screenshot 3) -->
+        <div class="panel">
+          <div class="profile-card-top">
+            <div class="profile-big-avatar">${c.name.split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase()}</div>
+            <div style="font-size:17px;font-weight:700;">${c.name}</div>
+            <div style="font-size:12.5px;color:#cbd5e1;margin-top:2px;">${c.username}</div>
+          </div>
+          <div class="panel-body">
+            <div class="profile-meta-row"><strong>Status:</strong> <span>${statusBadge(c.profileStatus)}</span></div>
+            <div class="profile-meta-row"><strong>Balance (${state.brand.currency}):</strong> <strong style="color:${c.balance < 0 ? "#dc2645" : "inherit"};">${fmtRs(c.balance)}</strong></div>
+            <div class="profile-meta-row"><strong>CNIC:</strong> <span>${c.cnic}</span></div>
+            <div class="profile-meta-row"><strong>Mobile Number:</strong> <span>${c.mobile}</span></div>
+            <div class="profile-meta-row"><strong>Email:</strong> <span>${c.email}</span></div>
+            <div class="profile-meta-row"><strong>Creation Datetime:</strong> <span>${c.createdAt}</span></div>
+            <div style="padding:5px 0;font-size:12.5px;"><strong>Address:</strong> ${c.address}, ${c.city}</div>
+            <div class="profile-meta-row">
+              <strong>Password:</strong>
+              <span>
+                <code style="margin-right:6px;">${state.showPass ? c.password : "••••••••"}</code>
+                <button onclick="AN.togglePass()" style="border:none;background:transparent;color:var(--an-primary);cursor:pointer;font-size:12px;text-decoration:underline;">${state.showPass ? "Hide" : "Show"}</button>
+              </span>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
+              <button onclick="AN.openModal('changePass', ${c.id})" class="btn btn-warning" style="width:100%;">Change Password</button>
+              <button onclick="AN.openModal('editCustomer', ${c.id})" class="btn btn-dark" style="width:100%;">Edit Customer</button>
+              <button onclick="AN.toggleActive(${c.id})" class="btn ${c.profileStatus === "DISABLED" ? "btn-success" : "btn-danger"}" style="width:100%;">
+                ${c.profileStatus === "DISABLED" ? "Activate" : "Deactivate"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column -->
+        <div>
+          <section class="panel">
+            <div class="panel-header">
+              <h2>SERVICE DETAILS</h2>
+              <button onclick="AN.clearMac(${c.id})" class="btn btn-xs btn-ghost-light">Clear MAC</button>
+            </div>
+            <div class="panel-body two-col" style="font-size:13px;">
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div><div style="color:var(--an-muted);font-size:12px;">Connection Status</div><strong style="color:${c.networkStatus === "Online" ? "#16a34a" : "inherit"};">${c.networkStatus} ${c.framedIp !== "-" ? `(${c.framedIp})` : ""}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Package</div><strong>${c.pkg || "—"}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">NAS</div><strong>${c.nas}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Connection Type</div><strong>${c.connType}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Expiration Date</div><strong>${c.expiry || "—"}</strong></div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:12px;">
+                <div><div style="color:var(--an-muted);font-size:12px;">Profile Status</div><strong>${c.profileStatus}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Salesperson/Re-Seller</div><strong>${c.subDealer}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">MAC Address</div><strong>${c.mac}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Last Activate/Renewed Date</div><strong>${c.lastRenewed}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Last Activated/Renewed By</div><strong>${c.lastRenewedBy}</strong></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- IPTV Accordion -->
+          <section class="panel">
+            <button onclick="AN.toggleAcc('iptv')" class="accordion-bar">
+              <span>IPTV SUBSCRIPTION & AUTO-SYNC &nbsp; ${iptvBadge(c.iptv)}</span>
+              <span>${acc.iptv ? "▾" : "▸"}</span>
+            </button>
+            ${acc.iptv ? `
+              <div class="panel-body">
+                <div class="four-col" style="margin-bottom:12px;">
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">IPTV Username</div><strong>${c.iptv.username}</strong></div>
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">IPTV Package</div><strong>${c.iptv.plan}</strong></div>
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">Streams / Max</div><strong>${c.iptv.activeStreams} / ${c.iptv.screens}</strong></div>
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">Last Synced</div><strong>${c.iptv.syncedAt}</strong></div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-primary">Sync with IPTV Server</button>
+                  <button onclick="AN.toggleIptv(${c.id})" class="btn btn-sm btn-outline">${c.iptv.enabled ? "Unlink IPTV" : "Enable IPTV Add-on"}</button>
+                  <button onclick="AN.copyM3u(${c.id})" class="btn btn-sm btn-outline">Copy M3U / Xtream URL</button>
+                </div>
+              </div>
+            ` : ""}
+          </section>
+
+          <!-- LEDGER -->
+          <section class="panel">
+            <button onclick="AN.toggleAcc('ledger')" class="accordion-bar"><span>LEDGER (${c.ledger.length})</span><span>${acc.ledger ? "▾" : "▸"}</span></button>
+            ${acc.ledger ? `
+              <div class="table-wrap">
+                ${c.ledger.length === 0 ? `<div class="panel-body" style="color:var(--an-muted);">No ledger entries yet.</div>` : `
+                  <table class="data-table">
+                    <thead><tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Balance</th></tr></thead>
+                    <tbody>
+                      ${c.ledger.map(l => `
+                        <tr>
+                          <td>${l.date}</td><td>${l.desc}</td>
+                          <td style="color:#dc2645;">${l.debit ? fmtRs(l.debit) : "-"}</td>
+                          <td style="color:#16a34a;">${l.credit ? fmtRs(l.credit) : "-"}</td>
+                          <td><strong>${fmtRs(l.bal)}</strong></td>
+                        </tr>
+                      `).join("")}
+                    </tbody>
+                  </table>
+                `}
+              </div>
+            ` : ""}
+          </section>
+
+          <!-- CONNECTION LOGS -->
+          <section class="panel">
+            <button onclick="AN.toggleAcc('conn')" class="accordion-bar"><span>CONNECTION LOGS (${c.sessions.length})</span><span>${acc.conn ? "▾" : "▸"}</span></button>
+            ${acc.conn ? `
+              <div class="table-wrap">
+                ${c.sessions.length === 0 ? `<div class="panel-body" style="color:var(--an-muted);">No RADIUS PPPoE sessions recorded.</div>` : `
+                  <table class="data-table">
+                    <thead><tr><th>Start</th><th>Stop</th><th>Duration</th><th>IP</th><th>Download</th><th>Upload</th><th>Cause</th></tr></thead>
+                    <tbody>
+                      ${c.sessions.map(s => `<tr><td>${s.start}</td><td>${s.stop}</td><td>${s.duration}</td><td>${s.ip}</td><td><strong>${s.downGb}</strong></td><td>${s.upGb}</td><td>${s.cause}</td></tr>`).join("")}
+                    </tbody>
+                  </table>
+                `}
+              </div>
+            ` : ""}
+          </section>
+
+          <!-- ACTIVITY LOGS -->
+          <section class="panel">
+            <button onclick="AN.toggleAcc('activity')" class="accordion-bar"><span>ACTIVITY LOGS (${c.activity.length})</span><span>${acc.activity ? "▾" : "▸"}</span></button>
+            ${acc.activity ? `
+              <div class="panel-body" style="display:flex;flex-direction:column;gap:8px;">
+                ${c.activity.map(a => `<div style="display:flex;justify-content:space-between;gap:10px;padding:8px 10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:4px;"><span><strong>${a.by}:</strong> ${a.action}</span><span style="color:var(--an-muted);">${a.date}</span></div>`).join("")}
+              </div>
+            ` : ""}
+          </section>
+
+          <!-- USER DOCUMENTS (CNIC) -->
+          <section class="panel">
+            <button onclick="AN.toggleAcc('docs')" class="accordion-bar"><span>USER DOCUMENTS (CNIC)</span><span>${acc.docs ? "▾" : "▸"}</span></button>
+            ${acc.docs ? `
+              <div class="panel-body" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
+                <div>
+                  <strong>PTA CNIC Verification:</strong> ${c.cnicVerified ? `<span class="badge badge-active">Verified</span>` : `<span class="badge badge-warning">Pending Upload</span>`}
+                  <div style="color:var(--an-muted);margin-top:4px;">CNIC: ${c.cnic}</div>
+                </div>
+                <button onclick="AN.verifyCnic(${c.id})" class="btn btn-sm btn-outline">${c.cnicVerified ? "Re-upload CNIC" : "Mark Verified"}</button>
+              </div>
+            ` : ""}
+          </section>
+        </div>
+      </div>
+    `;
+  }
+
+  function viewSubDealers() {
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>SUB-DEALER MANAGEMENT</h1>
+          <button onclick="AN.openModal('addSubDealer')" class="btn btn-sm btn-primary">+ Add Sub-Dealer</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Username</th><th>Business Name</th><th>Area</th><th>Wallet Balance</th><th>Users (Active)</th><th>Margin</th><th>Action</th></tr></thead>
+            <tbody>
+              ${state.subDealers.map(sd => `
+                <tr>
+                  <td><strong>${sd.username}</strong></td>
+                  <td>${sd.name}</td>
+                  <td>${sd.area}</td>
+                  <td style="font-weight:700;color:#16a34a;">${cur(sd.balance)}</td>
+                  <td>${sd.customers} (<strong>${sd.active}</strong>)</td>
+                  <td>${sd.marginPct}%</td>
+                  <td><button onclick="AN.openModal('transferBalance', '${sd.id}')" class="btn btn-xs btn-primary">Transfer Balance</button></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewHRM() {
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>HRM — STAFF & RECOVERY TEAM</h1>
+          <button onclick="AN.openModal('addStaff')" class="btn btn-sm btn-primary">+ Add Staff</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Name</th><th>Role</th><th>Phone</th><th>Area</th><th>Today's Collection</th><th>Status</th></tr></thead>
+            <tbody>
+              ${state.staff.map(st => `
+                <tr>
+                  <td><strong>${st.name}</strong></td><td>${st.role}</td><td>${st.phone}</td><td>${st.area}</td>
+                  <td style="font-weight:700;color:#0284c7;">${cur(st.collectionsToday)}</td>
+                  <td><span class="badge badge-active">${st.status}</span></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewBulk() {
+    const due = state.customers.filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
+    const cost = due.reduce((s, c) => s + ((state.packages.find(p => p.code === c.pkg) || state.packages[0]).dealerRate), 0);
+    return `
+      <div class="three-col" style="margin-bottom:16px;">
+        <div class="panel" style="margin:0;"><div class="panel-body">
+          <div class="kpi-label">Bulk Renew (Due)</div>
+          <div class="kpi-value" style="font-size:22px;">${due.length} Accounts</div>
+          <p style="font-size:12px;color:var(--an-muted);margin:6px 0 12px;">Wallet Cost: <strong>${cur(cost)}</strong></p>
+          <button onclick="AN.runBulkRenew()" class="btn btn-primary" style="width:100%;">Renew All + Sync IPTV</button>
+        </div></div>
+        <div class="panel" style="margin:0;"><div class="panel-body">
+          <div class="kpi-label">Bulk Customer Creation</div>
+          <div class="kpi-value" style="font-size:22px;">CSV Batch</div>
+          <p style="font-size:12px;color:var(--an-muted);margin:6px 0 12px;">Import multiple PPPoE accounts at once.</p>
+          <button onclick="AN.openModal('bulkCreate')" class="btn btn-warning" style="width:100%;">Open CSV Creator</button>
+        </div></div>
+        <div class="panel" style="margin:0;"><div class="panel-body">
+          <div class="kpi-label">Bulk IPTV Sync</div>
+          <div class="kpi-value" style="font-size:22px;">${state.customers.filter(c => c.iptv.enabled).length} Linked</div>
+          <p style="font-size:12px;color:var(--an-muted);margin:6px 0 12px;">Push RADIUS expiry & status to IPTV server.</p>
+          <button onclick="AN.runBulkIptvSync()" class="btn btn-dark" style="width:100%;">Sync All IPTV Now</button>
+        </div></div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header"><h2>ACCOUNTS QUEUED FOR BULK RENEWAL</h2></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Username</th><th>Name</th><th>Status</th><th>Package</th><th>Expiry</th><th>IPTV Plan</th></tr></thead>
+            <tbody>
+              ${due.length === 0 ? `<tr><td colspan="6" style="padding:18px;text-align:center;color:var(--an-muted);">No expired or expiring accounts right now!</td></tr>` : due.map(c => `
+                <tr><td><strong>${c.username}</strong></td><td>${c.name}</td><td>${statusBadge(c.profileStatus)}</td><td>${c.pkg}</td><td>${c.expiry}</td><td>${c.iptv.plan}</td></tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewIptvHub() {
+    const cfg = state.iptvConfig;
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>IPTV SERVER LINK & AUTO-SYNC ENGINE</h1>
+          <span class="badge badge-active">${cfg.apiStatus} • ${cfg.latencyMs}ms</span>
+        </div>
+        <div class="panel-body two-col">
+          <div style="display:flex;flex-direction:column;gap:12px;">
+            <div>
+              <label class="form-label">Your IPTV Panel API URL</label>
+              <input class="form-ctrl" value="${cfg.serverUrl}" onchange="AN.updateIptvCfg('serverUrl', this.value)" />
+            </div>
+            <div style="padding:12px;background:#f8fafc;border:1px solid var(--an-border);border-radius:5px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+              <strong>RADIUS ↔ IPTV Automation Rules</strong>
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Auto-activate / renew IPTV on RADIUS Recharge</span><input type="checkbox" ${cfg.autoCreateOnRecharge ? "checked" : ""} onchange="AN.updateIptvCfg('autoCreateOnRecharge', this.checked)" /></label>
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Auto-suspend IPTV when RADIUS expires/disables</span><input type="checkbox" ${cfg.autoSuspendOnExpiry ? "checked" : ""} onchange="AN.updateIptvCfg('autoSuspendOnExpiry', this.checked)" /></label>
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Sync IPTV password with PPPoE password</span><input type="checkbox" ${cfg.syncPasswordWithRadius ? "checked" : ""} onchange="AN.updateIptvCfg('syncPasswordWithRadius', this.checked)" /></label>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button onclick="AN.runBulkIptvSync()" class="btn btn-primary">Force Full Sync</button>
+              <button onclick="AN.pingIptv()" class="btn btn-outline">Test IPTV API</button>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Internet Package → IPTV Bouquet Mapping</label>
+            <div class="table-wrap" style="border:1px solid var(--an-border);border-radius:4px;">
+              <table class="data-table">
+                <thead><tr><th>RADIUS Profile</th><th>IPTV Bouquet</th><th>Screens</th></tr></thead>
+                <tbody>
+                  ${state.packages.map(p => `
+                    <tr>
+                      <td><strong>${p.code}</strong></td>
+                      <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span>` : "Internet Only"}</td>
+                      <td><strong>${p.iptvScreens}</strong></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-header"><h2>LIVE IPTV SYNC & WEBHOOK LOGS</h2></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Timestamp</th><th>Event</th><th>Customer</th><th>Sync Payload</th><th>Status</th></tr></thead>
+            <tbody>
+              ${state.iptvSyncLogs.map(l => `
+                <tr><td>${l.time}</td><td><code>${l.event}</code></td><td><strong>${l.customer}</strong></td><td>${l.detail}</td><td><span class="badge badge-active">${l.status}</span></td></tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewAccounting() {
+    const dues = state.customers.reduce((s, c) => s + (c.balance < 0 ? Math.abs(c.balance) : 0), 0);
+    return `
+      <div class="three-col" style="margin-bottom:16px;">
+        <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Dealer Wallet</div><div class="kpi-value" style="color:#16a34a;font-size:24px;">${cur(state.dealerBalance)}</div></div></div>
+        <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Customer Receivables</div><div class="kpi-value" style="color:#dc2645;font-size:24px;">${cur(dues)}</div></div></div>
+        <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Sub-Dealer Balances</div><div class="kpi-value" style="color:#0284c7;font-size:24px;">${cur(state.subDealers.reduce((s,x)=>s+x.balance,0))}</div></div></div>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h1>DEALER WALLET LEDGER</h1>
+          <button onclick="AN.openModal('deposit')" class="btn btn-sm btn-primary">+ Add Deposit</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Date</th><th>Ref #</th><th>Category</th><th>Description</th><th>Amount</th><th>Balance After</th></tr></thead>
+            <tbody>
+              ${state.accountingLedger.map(a => `
+                <tr>
+                  <td>${a.date}</td><td><code>${a.ref}</code></td><td>${a.category}</td><td>${a.desc}</td>
+                  <td style="font-weight:700;color:${a.type === "Credit" ? "#16a34a" : "#dc2645"};">${a.type === "Credit" ? "+" : "-"}${cur(a.amount)}</td>
+                  <td><strong>${cur(a.balanceAfter)}</strong></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewLogs() {
+    return `
+      <section class="panel">
+        <div class="panel-header"><h1>ACTIVITY LOGS (${state.activityLogs.length})</h1></div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Timestamp</th><th>Actor</th><th>Module</th><th>Action</th><th>IP</th></tr></thead>
+            <tbody>
+              ${state.activityLogs.map(l => `
+                <tr><td>${l.time}</td><td><strong>${l.actor}</strong></td><td><span class="badge badge-disabled">${l.module}</span></td><td>${l.action}</td><td><code>${l.ip}</code></td></tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewNas() {
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>NAS / MIKROTIK / HUAWEI BNG (FREERADIUS)</h1>
+          <button onclick="AN.openModal('addNas')" class="btn btn-sm btn-primary">+ Add NAS</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Name</th><th>IP Address</th><th>Vendor / Model</th><th>CoA Port</th><th>Active Sessions</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${state.nasList.map(n => `
+                <tr>
+                  <td><strong>${n.name}</strong></td><td><code>${n.ip}</code></td><td>${n.vendor}</td><td>${n.coaPort}</td>
+                  <td><strong>${n.onlineSessions}</strong></td><td><span class="badge badge-active">${n.status}</span></td>
+                  <td><button onclick="AN.pingNas('${n.ip}', ${n.coaPort})" class="btn btn-xs btn-outline">Test CoA</button></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewPackages() {
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>RADIUS PACKAGES & IPTV BUNDLES</h1>
+          <button onclick="AN.openModal('addPackage')" class="btn btn-sm btn-primary">+ New Package</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Profile Code</th><th>Package Name</th><th>Down / Up</th><th>Dealer Rate</th><th>Customer Rate</th><th>Linked IPTV Bouquet</th><th>Screens</th></tr></thead>
+            <tbody>
+              ${state.packages.map(p => `
+                <tr>
+                  <td><strong>${p.code}</strong></td><td>${p.name}</td><td>${p.downMbps}M / ${p.upMbps}M</td>
+                  <td>${cur(p.dealerRate)}</td><td><strong>${cur(p.customerRate)}</strong></td>
+                  <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span>` : "None"}</td>
+                  <td><strong>${p.iptvScreens}</strong></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderMain() {
+    const main = document.getElementById("mainContent");
+    const map = {
+      dashboard: viewDashboard,
+      customers: viewCustomers,
+      profile: viewProfile,
+      subdealers: viewSubDealers,
+      hrm: viewHRM,
+      bulk: viewBulk,
+      iptv: viewIptvHub,
+      accounting: viewAccounting,
+      logs: viewLogs,
+      nas: viewNas,
+      packages: viewPackages
+    };
+    main.innerHTML = (map[state.view] || viewDashboard)() + `<div class="footer-credit">${state.brand.footerText}</div>`;
+    if (state.view === "dashboard") {
+      if (state.chartsLoaded.paymentSales) drawPaymentSalesChart();
+      if (state.chartsLoaded.revenue) drawRevenueChart();
+    }
+    saveState();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Modals
+  // ---------------------------------------------------------------------------
+  function openModal(type, param) {
+    const ov = document.getElementById("modalOverlay");
+    const box = document.getElementById("modalBox");
+    let html = "";
+
+    if (type === "customize") {
+      html = `
+        <div class="panel-header"><h3>CUSTOMIZE BRAND & PORTAL</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitCustomize(event)" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="two-col">
+            <div><label class="form-label">ISP / Brand Name</label><input id="czName" class="form-ctrl" value="${state.brand.name}" required /></div>
+            <div><label class="form-label">Tagline</label><input id="czTag" class="form-ctrl" value="${state.brand.tagline}" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Dealer Display Name</label><input id="czDealer" class="form-ctrl" value="${state.brand.dealerName}" /></div>
+            <div><label class="form-label">Currency Symbol</label><input id="czCur" class="form-ctrl" value="${state.brand.currency}" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Accent Color</label><input id="czColor" type="color" class="form-ctrl" style="height:36px;padding:3px;" value="${state.brand.primaryColor}" /></div>
+            <div><label class="form-label">Footer Credit</label><input id="czFooter" class="form-ctrl" value="${state.brand.footerText}" /></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;padding-top:6px;">
+            <button type="button" onclick="AN.resetDemo()" class="btn btn-sm btn-danger">Reset Demo Data</button>
+            <div style="display:flex;gap:8px;">
+              <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Brand</button>
+            </div>
+          </div>
+        </form>
+      `;
+    } else if (type === "recharge" || type === "quickRecharge") {
+      const c = param ? state.customers.find(x => x.id === param) : state.customers[0];
+      const curPkg = state.packages.find(p => p.code === c.pkg) || state.packages[0];
+      html = `
+        <div class="panel-header"><h3>RECHARGE / RECEIVE PAYMENT (RS.)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitRecharge(event)" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div>
+            <label class="form-label">Customer</label>
+            <select id="rcCustId" class="form-ctrl">
+              ${state.customers.map(x => `<option value="${x.id}" ${x.id === c.id ? "selected" : ""}>${x.username} — ${x.name} (Bal: ${fmtRs(x.balance)})</option>`).join("")}
+            </select>
+          </div>
+          <div>
+            <label class="form-label">Package (RADIUS + IPTV)</label>
+            <select id="rcPkg" class="form-ctrl">
+              ${state.packages.map(p => `<option value="${p.code}" ${p.code === curPkg.code ? "selected" : ""}>${p.code} — Dealer: ${cur(p.dealerRate)} | Customer: ${cur(p.customerRate)} ${p.iptvBundled ? `[+ ${p.iptvPlan}]` : ""}</option>`).join("")}
+            </select>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Cash Received (${state.brand.currency})</label><input id="rcPaid" type="number" class="form-ctrl" value="${curPkg.customerRate}" min="0" /></div>
+            <div><label class="form-label">Method</label><select id="rcMethod" class="form-ctrl"><option>Cash</option><option>JazzCash</option><option>EasyPaisa</option><option>Bank Transfer</option></select></div>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="rcSyncIptv" type="checkbox" checked /> Auto-activate / renew linked IPTV subscription</label>
+          <div style="padding:10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:4px;font-size:12px;">
+            Wallet Balance: <strong>${cur(state.dealerBalance)}</strong> • New Expiry: <strong>${futureExpiry30()}</strong>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-primary">Confirm Recharge</button>
+          </div>
+        </form>
+      `;
+    } else if (type === "addCustomer") {
+      html = `
+        <div class="panel-header"><h3>ADD NEW CUSTOMER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddCustomer(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">PPPoE Username *</label><input id="acUser" class="form-ctrl" required placeholder="e.g. ali_9901" /></div>
+            <div><label class="form-label">Password *</label><input id="acPass" class="form-ctrl" required value="pass1234" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Full Name *</label><input id="acName" class="form-ctrl" required /></div>
+            <div><label class="form-label">Mobile No. *</label><input id="acMob" class="form-ctrl" required placeholder="0300-0009901" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">CNIC No.</label><input id="acCnic" class="form-ctrl" placeholder="37405-0009901-1" /></div>
+            <div><label class="form-label">City</label><input id="acCity" class="form-ctrl" value="Rawalpindi" /></div>
+          </div>
+          <div><label class="form-label">Address</label><input id="acAddr" class="form-ctrl" placeholder="Street / Sector" /></div>
+          <div class="two-col">
+            <div><label class="form-label">Sub-Dealer</label><select id="acSd" class="form-ctrl"><option>Direct (Main Dealer)</option>${state.subDealers.map(s=>`<option>${s.name}</option>`).join("")}</select></div>
+            <div><label class="form-label">Initial Package</label><select id="acPkg" class="form-ctrl"><option value="">Register Only (Pending)</option>${state.packages.map(p=>`<option value="${p.code}">${p.code}</option>`).join("")}</select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;padding-top:6px;">
+            <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-primary">Create Customer</button>
+          </div>
+        </form>
+      `;
+    } else if (type === "quickTools") {
+      const c = state.customers.find(x => x.id === param);
+      html = `
+        <div class="panel-header"><h3>QUICK TOOLS — ${c.username}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <div class="panel-body two-col">
+          <button onclick="AN.closeModal();AN.navigate('profile',${c.id})" class="btn btn-primary">Open Profile</button>
+          <button onclick="AN.closeModal();AN.openModal('recharge',${c.id})" class="btn btn-warning">RS. Recharge</button>
+          <button onclick="AN.closeModal();AN.clearMac(${c.id})" class="btn btn-outline">Clear MAC</button>
+          <button onclick="AN.closeModal();AN.disconnect(${c.id})" class="btn btn-outline">CoA Disconnect</button>
+          <button onclick="AN.closeModal();AN.syncIptv(${c.id})" class="btn btn-outline">Force Sync IPTV</button>
+          <button onclick="AN.closeModal();AN.openModal('changePass',${c.id})" class="btn btn-dark">Change Password</button>
+        </div>
+      `;
+    } else if (type === "changePass") {
+      const c = state.customers.find(x => x.id === param);
+      html = `
+        <div class="panel-header"><h3>CHANGE PASSWORD — ${c.username}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitChangePass(event,${c.id})" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div><label class="form-label">New Password</label><input id="cpNew" class="form-ctrl" value="${c.password}" required minlength="4" /></div>
+          <label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="cpIptv" type="checkbox" checked /> Also sync password to IPTV account</label>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-warning">Save Password</button></div>
+        </form>
+      `;
+    } else if (type === "editCustomer") {
+      const c = state.customers.find(x => x.id === param);
+      html = `
+        <div class="panel-header"><h3>EDIT CUSTOMER — ${c.username}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditCustomer(event,${c.id})" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Name</label><input id="ecName" class="form-ctrl" value="${c.name}" required /></div>
+          <div class="two-col">
+            <div><label class="form-label">Mobile</label><input id="ecMob" class="form-ctrl" value="${c.mobile}" /></div>
+            <div><label class="form-label">CNIC</label><input id="ecCnic" class="form-ctrl" value="${c.cnic}" /></div>
+          </div>
+          <div><label class="form-label">Address</label><input id="ecAddr" class="form-ctrl" value="${c.address}" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      `;
+    } else if (type === "bulkCreate") {
+      html = `
+        <div class="panel-header"><h3>BULK CUSTOMER CREATION</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitBulkCreate(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12px;color:var(--an-muted);">Format: <code>username,name,mobile,city</code></div>
+          <textarea id="bcCsv" rows="4" class="form-ctrl" style="font-family:monospace;">imran_4401,Imran Shah,0300-0004401,Islamabad\nasad_4402,Asad Mahmood,0311-0004402,Rawalpindi</textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-warning">Import Customers</button></div>
+        </form>
+      `;
+    } else if (type === "deposit") {
+      html = `
+        <div class="panel-header"><h3>ADD DEALER WALLET DEPOSIT</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitDeposit(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Amount (${state.brand.currency})</label><input id="depAmt" type="number" class="form-ctrl" value="15000" min="500" required /></div>
+          <div><label class="form-label">Reference / Bank</label><input id="depNote" class="form-ctrl" value="HBL Online Deposit" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Credit Wallet</button></div>
+        </form>
+      `;
+    } else if (type === "transferBalance") {
+      const sd = state.subDealers.find(x => x.id === param);
+      html = `
+        <div class="panel-header"><h3>TRANSFER BALANCE → ${sd.name}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitTransfer(event,'${sd.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12px;color:var(--an-muted);">Available Wallet: <strong>${cur(state.dealerBalance)}</strong></div>
+          <div><label class="form-label">Amount</label><input id="trfAmt" type="number" class="form-ctrl" value="5000" min="100" max="${state.dealerBalance}" required /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Transfer</button></div>
+        </form>
+      `;
+    } else if (type === "addSubDealer") {
+      html = `
+        <div class="panel-header"><h3>ADD SUB-DEALER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddSubDealer(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Username</label><input id="sdUser" class="form-ctrl" required /></div>
+          <div><label class="form-label">Business Name</label><input id="sdName" class="form-ctrl" required /></div>
+          <div><label class="form-label">Area</label><input id="sdArea" class="form-ctrl" required /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      `;
+    } else if (type === "addStaff") {
+      html = `
+        <div class="panel-header"><h3>ADD HRM STAFF</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddStaff(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Full Name</label><input id="stName" class="form-ctrl" required /></div>
+          <div class="two-col">
+            <div><label class="form-label">Role</label><select id="stRole" class="form-ctrl"><option>Recovery Officer</option><option>FTTH Technician</option><option>Billing Operator</option></select></div>
+            <div><label class="form-label">Phone</label><input id="stPhone" class="form-ctrl" required /></div>
+          </div>
+          <div><label class="form-label">Area</label><input id="stArea" class="form-ctrl" value="Tarnol Zone" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+        </form>
+      `;
+    } else if (type === "addNas") {
+      html = `
+        <div class="panel-header"><h3>ADD NAS ROUTER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddNas(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">NAS Name</label><input id="nasName" class="form-ctrl" required placeholder="MT-ISB-03" /></div>
+            <div><label class="form-label">IP Address</label><input id="nasIp" class="form-ctrl" required placeholder="103.255.4.55" /></div>
+          </div>
+          <div><label class="form-label">Vendor / Model</label><input id="nasVendor" class="form-ctrl" value="MikroTik CCR2004" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add NAS</button></div>
+        </form>
+      `;
+    } else if (type === "addPackage") {
+      html = `
+        <div class="panel-header"><h3>CREATE PACKAGE + IPTV BUNDLE</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddPackage(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Profile Code</label><input id="pkCode" class="form-ctrl" required placeholder="DIS-35Mb-True" /></div>
+            <div><label class="form-label">Speed (Mbps)</label><input id="pkMbps" type="number" class="form-ctrl" value="35" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Dealer Rate</label><input id="pkDR" type="number" class="form-ctrl" value="2800" required /></div>
+            <div><label class="form-label">Customer Rate</label><input id="pkCR" type="number" class="form-ctrl" value="3600" required /></div>
+          </div>
+          <div><label class="form-label">Linked IPTV Bouquet</label><input id="pkIptv" class="form-ctrl" value="AirNova Gold HD (400 CH)" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Create</button></div>
+        </form>
+      `;
+    }
+
+    box.innerHTML = html;
+    ov.classList.add("open");
+  }
+
+  function closeModal() {
+    document.getElementById("modalOverlay").classList.remove("open");
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public Controller API (window.AN)
+  // ---------------------------------------------------------------------------
+  window.AN = {
+    toggleSidebar(force) {
+      const sb = document.getElementById("sidebar");
+      const bd = document.getElementById("sidebarBackdrop");
+      const next = typeof force === "boolean" ? force : !sb.classList.contains("open");
+      sb.classList.toggle("open", next);
+      bd.classList.toggle("open", next);
+    },
+    setRole(r) {
+      state.role = r;
+      if (r === "dealer" && (state.view === "nas" || state.view === "packages")) state.view = "dashboard";
+      renderHeader(); renderSidebar(); renderMain();
+      toast(`Switched to ${r === "admin" ? "Super Admin" : "Dealer"} view`);
+    },
+    toggleMenu(k) { state.expandedMenus[k] = !state.expandedMenus[k]; renderSidebar(); },
+    navigate(v, custId) {
+      state.view = v;
+      if (custId !== undefined && custId !== null) state.selectedCustomerId = custId;
+      this.toggleSidebar(false);
+      renderSidebar(); renderMain();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    quickFilter(rt) { state.filters.reportType = rt; this.navigate("customers"); },
+    setFilter(k, val) { state.filters[k] = val; renderMain(); },
+    reloadReport() { renderMain(); toast(`Loaded ${getFilteredCustomers().length} records`); },
+    colSearch(field, val) {
+      state.filters.colSearch[field] = val;
+      const pos = document.activeElement ? document.activeElement.selectionStart : null;
+      renderMain();
+      const keys = ["username","name","network","status","pkg","address","city","mobile","cnic"];
+      const inputs = document.querySelectorAll(".col-search");
+      const el = inputs[keys.indexOf(field)];
+      if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+    },
+    loadChart(k) { state.chartsLoaded[k] = true; renderMain(); toast("Report data loaded"); },
+    toggleRow(id) { state.expandedRows[id] = !state.expandedRows[id]; renderMain(); },
+    toggleSelect(id, checked) {
+      if (checked && !state.selectedIds.includes(id)) state.selectedIds.push(id);
+      if (!checked) state.selectedIds = state.selectedIds.filter(x => x !== id);
+    },
+    toggleSelectAll(checked) {
+      state.selectedIds = checked ? getFilteredCustomers().map(c => c.id) : [];
+      renderMain();
+    },
+    bulkStatus(target) {
+      if (state.selectedIds.length === 0) { toast("Select customers first", "warning"); return; }
+      let n = 0;
+      state.customers.forEach(c => {
+        if (state.selectedIds.includes(c.id)) {
+          c.profileStatus = target;
+          if (target === "DISABLED") {
+            c.networkStatus = "Offline";
+            if (c.iptv.enabled && state.iptvConfig.autoSuspendOnExpiry) { c.iptv.status = "DISABLED"; c.iptv.activeStreams = 0; c.iptv.syncedAt = nowStr(); logIptvSync("BULK_DISABLE", c.username, "IPTV suspended via RADIUS"); }
+          } else {
+            if (!c.pkg) c.pkg = state.packages[0].code;
+            if (!c.expiry) c.expiry = futureExpiry30();
+            if (c.iptv.enabled) { c.iptv.status = "ACTIVE"; c.iptv.expiry = c.expiry; c.iptv.syncedAt = nowStr(); logIptvSync("BULK_ACTIVATE", c.username, "IPTV activated via RADIUS"); }
+          }
+          n++;
+        }
+      });
+      state.selectedIds = [];
+      logActivity("Bulk Operations", `Updated ${n} account(s) to ${target}`);
+      renderMain();
+      toast(`Updated ${n} account(s) to ${target} & synced IPTV`);
+    },
+    downloadCSV() {
+      const rows = getFilteredCustomers();
+      const hdr = ["Username","Name","Balance","Network","Status","Package","Expiry","IPTV","Address","City","Mobile","CNIC"];
+      const csv = [hdr.join(","), ...rows.map(c => [c.username,`"${c.name}"`,c.balance,c.networkStatus,c.profileStatus,c.pkg||"",`"${c.expiry||""}"`,c.iptv.status,`"${c.address}"`,c.city,c.mobile,c.cnic].join(","))].join("\n");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      a.download = "airnova_customers.csv";
+      a.click();
+      toast(`Exported ${rows.length} rows to CSV`);
+    },
+    toggleAcc(k) { state.profileAccordions[k] = !state.profileAccordions[k]; renderMain(); },
+    togglePass() { state.showPass = !state.showPass; renderMain(); },
+    clearMac(id) {
+      const c = state.customers.find(x => x.id === id);
+      c.mac = "Not Bound";
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Cleared MAC Binding" });
+      logActivity("Customer", `Cleared MAC for ${c.username}`);
+      renderMain(); toast(`MAC cleared for ${c.username}`);
+    },
+    disconnect(id) {
+      const c = state.customers.find(x => x.id === id);
+      c.networkStatus = "Offline"; c.framedIp = "-";
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Sent RADIUS CoA Disconnect" });
+      logActivity("RADIUS CoA", `Disconnected ${c.username}`);
+      renderMain(); toast(`CoA Disconnect sent for ${c.username}`);
+    },
+    syncIptv(id) {
+      const c = state.customers.find(x => x.id === id);
+      const p = state.packages.find(x => x.code === c.pkg);
+      if (!c.iptv.enabled) { c.iptv.enabled = true; c.iptv.username = "tv_" + c.username; c.iptv.plan = p && p.iptvBundled ? p.iptvPlan : "AirNova TV Basic"; c.iptv.screens = p && p.iptvBundled ? p.iptvScreens : 1; }
+      c.iptv.status = c.profileStatus === "ACTIVE" ? "ACTIVE" : c.profileStatus;
+      c.iptv.expiry = c.expiry || futureExpiry30();
+      c.iptv.syncedAt = nowStr();
+      logIptvSync("MANUAL_SYNC", c.username, `Synced ${c.iptv.username} -> ${c.iptv.status}`);
+      logActivity("IPTV Sync", `Synced IPTV for ${c.username}`);
+      renderMain(); toast(`IPTV synced for ${c.username}`);
+    },
+    toggleIptv(id) {
+      const c = state.customers.find(x => x.id === id);
+      c.iptv.enabled = !c.iptv.enabled;
+      c.iptv.status = c.iptv.enabled ? (c.profileStatus === "ACTIVE" ? "ACTIVE" : "PENDING") : "UNLINKED";
+      if (c.iptv.enabled && c.iptv.username === "Not Provisioned") { c.iptv.username = "tv_" + c.username; c.iptv.plan = "AirNova TV Standard HD"; c.iptv.screens = 2; }
+      c.iptv.syncedAt = nowStr();
+      renderMain(); toast(c.iptv.enabled ? "IPTV enabled" : "IPTV unlinked", c.iptv.enabled ? "" : "warning");
+    },
+    copyM3u(id) {
+      const c = state.customers.find(x => x.id === id);
+      if (!c.iptv.enabled) { toast("IPTV not enabled", "warning"); return; }
+      const url = `${state.iptvConfig.serverUrl.replace(/\/api.*/,"")}/get.php?username=${c.iptv.username}&type=m3u_plus`;
+      if (navigator.clipboard) navigator.clipboard.writeText(url).catch(() => {});
+      toast(`Copied IPTV M3U URL for ${c.iptv.username}`);
+    },
+    toggleActive(id) {
+      const c = state.customers.find(x => x.id === id);
+      if (c.profileStatus === "DISABLED") {
+        c.profileStatus = "ACTIVE"; if (!c.pkg) c.pkg = state.packages[0].code; if (!c.expiry) c.expiry = futureExpiry30();
+        if (c.iptv.enabled) { c.iptv.status = "ACTIVE"; c.iptv.syncedAt = nowStr(); }
+        toast(`${c.username} activated`);
+      } else {
+        c.profileStatus = "DISABLED"; c.networkStatus = "Offline"; c.framedIp = "-";
+        if (c.iptv.enabled && state.iptvConfig.autoSuspendOnExpiry) { c.iptv.status = "DISABLED"; c.iptv.activeStreams = 0; c.iptv.syncedAt = nowStr(); }
+        toast(`${c.username} deactivated & IPTV suspended`, "warning");
+      }
+      logActivity("Customer", `Set ${c.username} to ${c.profileStatus}`);
+      renderMain();
+    },
+    verifyCnic(id) {
+      const c = state.customers.find(x => x.id === id);
+      c.cnicVerified = true;
+      logActivity("KYC", `Verified CNIC for ${c.username}`);
+      renderMain(); toast("CNIC marked verified");
+    },
+    updateIptvCfg(k, v) { state.iptvConfig[k] = v; saveState(); toast("IPTV setting saved"); },
+    pingIptv() { logIptvSync("PING", "SERVER", "IPTV API reachable (21ms)"); renderMain(); toast("IPTV API Verified (21ms)"); },
+    pingNas(ip, port) { toast(`CoA Ping to ${ip}:${port} OK (4ms)`); },
+    runBulkRenew() {
+      const due = state.customers.filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
+      if (!due.length) { toast("No accounts due", "warning"); return; }
+      const cost = due.reduce((s, c) => s + ((state.packages.find(p => p.code === c.pkg) || state.packages[0]).dealerRate), 0);
+      if (state.dealerBalance < cost) { toast(`Insufficient balance (need ${cur(cost)})`, "error"); return; }
+      state.dealerBalance -= cost;
+      const exp = futureExpiry30();
+      due.forEach(c => {
+        const p = state.packages.find(x => x.code === c.pkg) || state.packages[0];
+        c.profileStatus = "ACTIVE"; c.expiry = exp; c.expirySoon = false; c.lastRenewed = nowStr(); c.lastRenewedBy = actorName();
+        c.balance -= p.customerRate;
+        c.ledger.unshift({ date: nowStr(), desc: `Bulk Renew (${p.code})`, debit: p.customerRate, credit: 0, bal: c.balance });
+        if (p.iptvBundled && state.iptvConfig.autoCreateOnRecharge) {
+          c.iptv = { enabled: true, username: "tv_" + c.username, plan: p.iptvPlan, status: "ACTIVE", screens: p.iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: exp };
+          logIptvSync("BULK_RENEW", c.username, `Renewed ${p.iptvPlan} till ${exp}`);
+        }
+      });
+      state.accountingLedger.unshift({ date: nowStr(), type: "Debit", category: "Bulk Renew", ref: "BLK-" + Math.floor(1000+Math.random()*9000), desc: `Bulk renewed ${due.length} accounts`, amount: cost, balanceAfter: state.dealerBalance });
+      logActivity("Bulk Operations", `Bulk renewed ${due.length} customers`);
+      renderHeader(); renderMain(); toast(`Renewed ${due.length} accounts & synced IPTV`);
+    },
+    runBulkIptvSync() {
+      let n = 0;
+      state.customers.forEach(c => { if (c.iptv.enabled) { c.iptv.status = c.profileStatus === "ACTIVE" ? "ACTIVE" : c.profileStatus; c.iptv.expiry = c.expiry || "-"; c.iptv.syncedAt = nowStr(); n++; } });
+      logIptvSync("FULL_RESYNC", "ALL", `Synced ${n} linked accounts`);
+      renderMain(); toast(`Synced ${n} IPTV accounts`);
+    },
+    openModal, closeModal,
+    submitCustomize(e) {
+      e.preventDefault();
+      state.brand.name = document.getElementById("czName").value.trim() || "AirNova ISP";
+      state.brand.tagline = document.getElementById("czTag").value.trim();
+      state.brand.dealerName = document.getElementById("czDealer").value.trim();
+      state.brand.currency = document.getElementById("czCur").value.trim() || "Rs.";
+      state.brand.primaryColor = document.getElementById("czColor").value;
+      state.brand.footerText = document.getElementById("czFooter").value.trim();
+      closeModal(); renderHeader(); renderMain(); toast("Brand customization saved!");
+    },
+    resetDemo() {
+      localStorage.removeItem(STORAGE_KEY);
+      state = buildInitialState();
+      closeModal(); renderHeader(); renderSidebar(); renderMain(); toast("Demo reset to default");
+    },
+    submitRecharge(e) {
+      e.preventDefault();
+      const id = Number(document.getElementById("rcCustId").value);
+      const pCode = document.getElementById("rcPkg").value;
+      const paid = Number(document.getElementById("rcPaid").value || 0);
+      const method = document.getElementById("rcMethod").value;
+      const sync = document.getElementById("rcSyncIptv").checked;
+      const c = state.customers.find(x => x.id === id);
+      const p = state.packages.find(x => x.code === pCode);
+      if (state.dealerBalance < p.dealerRate) { toast("Insufficient dealer wallet balance", "error"); return; }
+      state.dealerBalance -= p.dealerRate;
+      const exp = futureExpiry30();
+      c.pkg = p.code; c.profileStatus = "ACTIVE"; c.expiry = exp; c.expirySoon = false; c.lastRenewed = nowStr(); c.lastRenewedBy = actorName();
+      c.balance -= p.customerRate;
+      c.ledger.unshift({ date: nowStr(), desc: `Recharge (${p.code})`, debit: p.customerRate, credit: 0, bal: c.balance });
+      if (paid > 0) { c.balance += paid; c.ledger.unshift({ date: nowStr(), desc: `${method} Payment`, debit: 0, credit: paid, bal: c.balance }); }
+      if (sync && p.iptvBundled) {
+        c.iptv = { enabled: true, username: "tv_" + c.username, plan: p.iptvPlan, status: "ACTIVE", screens: p.iptvScreens, activeStreams: 1, syncedAt: nowStr(), expiry: exp };
+        logIptvSync("AUTO_RENEW", c.username, `Renewed ${p.iptvPlan} till ${exp}`);
+      }
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: `Recharged ${p.code} (Paid ${cur(paid)})` });
+      state.accountingLedger.unshift({ date: nowStr(), type: "Debit", category: "Renewal", ref: "REN-" + Math.floor(1000+Math.random()*9000), desc: `Renewed ${c.username}`, amount: p.dealerRate, balanceAfter: state.dealerBalance });
+      logActivity("Recharge", `Recharged ${c.username} (${p.code})`);
+      closeModal(); renderHeader(); renderMain(); toast(`Recharged ${c.username} till ${exp}`);
+    },
+    submitAddCustomer(e) {
+      e.preventDefault();
+      const u = document.getElementById("acUser").value.trim();
+      const pCode = document.getElementById("acPkg").value;
+      const p = state.packages.find(x => x.code === pCode);
+      const act = !!p; const exp = act ? futureExpiry30() : "";
+      state.customers.unshift({
+        id: Math.max(...state.customers.map(x => x.id)) + 1,
+        username: u, name: document.getElementById("acName").value.trim(), balance: act ? -p.customerRate : 0,
+        networkStatus: "Offline", profileStatus: act ? "ACTIVE" : "REGISTERED", pkg: act ? p.code : "", expiry: exp, expirySoon: false,
+        address: document.getElementById("acAddr").value.trim() || "Main Sector", city: document.getElementById("acCity").value.trim() || "Rawalpindi",
+        mobile: document.getElementById("acMob").value.trim(), cnic: document.getElementById("acCnic").value.trim() || "37405-0000000-0",
+        email: `${u}@airnova.pk`, createdAt: nowStr(), password: document.getElementById("acPass").value,
+        nas: state.nasList[0].ip + " (" + state.nasList[0].name + ")", connType: "Radius PPPoE", subDealer: document.getElementById("acSd").value,
+        lastRenewed: act ? nowStr() : "-", lastRenewedBy: act ? actorName() : "-", mac: "Not Bound", framedIp: "-", cnicVerified: false,
+        iptv: act && p.iptvBundled ? { enabled: true, username: "tv_" + u, plan: p.iptvPlan, status: "ACTIVE", screens: p.iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: exp } : { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+        ledger: act ? [{ date: nowStr(), desc: `Activation (${p.code})`, debit: p.customerRate, credit: 0, bal: -p.customerRate }] : [],
+        sessions: [], activity: [{ date: nowStr(), by: actorName(), action: "Account created" }]
+      });
+      if (act && state.dealerBalance >= p.dealerRate) state.dealerBalance -= p.dealerRate;
+      logActivity("Customer", `Created ${u}`);
+      closeModal(); renderHeader(); this.navigate("customers"); toast(`Created ${u}`);
+    },
+    submitChangePass(e, id) {
+      e.preventDefault();
+      const c = state.customers.find(x => x.id === id);
+      c.password = document.getElementById("cpNew").value;
+      if (document.getElementById("cpIptv").checked && c.iptv.enabled) logIptvSync("PASS_SYNC", c.username, "Password synced to IPTV");
+      logActivity("Customer", `Changed password for ${c.username}`);
+      closeModal(); renderMain(); toast("Password updated");
+    },
+    submitEditCustomer(e, id) {
+      e.preventDefault();
+      const c = state.customers.find(x => x.id === id);
+      c.name = document.getElementById("ecName").value; c.mobile = document.getElementById("ecMob").value;
+      c.cnic = document.getElementById("ecCnic").value; c.address = document.getElementById("ecAddr").value;
+      closeModal(); renderMain(); toast("Customer updated");
+    },
+    submitBulkCreate(e) {
+      e.preventDefault();
+      const lines = document.getElementById("bcCsv").value.trim().split("\n").filter(Boolean);
+      let n = 0;
+      lines.forEach(line => {
+        const [u, nm, mb, ct] = line.split(",").map(s => (s || "").trim());
+        if (!u || !nm) return;
+        state.customers.unshift({
+          id: Math.max(...state.customers.map(x => x.id)) + 1, username: u, name: nm, balance: 0,
+          networkStatus: "Offline", profileStatus: "REGISTERED", pkg: "", expiry: "", expirySoon: false,
+          address: "Bulk Imported", city: ct || "Rawalpindi", mobile: mb || "0300-0000000", cnic: "37405-0000000-0",
+          email: `${u}@airnova.pk`, createdAt: nowStr(), password: "user1234", nas: "45.249.11.243 (HW-ISB-09)",
+          connType: "Radius PPPoE", subDealer: "Direct (Main Dealer)", lastRenewed: "-", lastRenewedBy: "-", mac: "Not Bound", framedIp: "-", cnicVerified: false,
+          iptv: { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+          ledger: [], sessions: [], activity: [{ date: nowStr(), by: "Bulk Import", action: "Registered via CSV" }]
+        });
+        n++;
+      });
+      logActivity("Bulk Operations", `Bulk created ${n} customers`);
+      closeModal(); this.navigate("customers"); toast(`Imported ${n} customers`);
+    },
+    submitDeposit(e) {
+      e.preventDefault();
+      const amt = Number(document.getElementById("depAmt").value);
+      state.dealerBalance += amt;
+      state.accountingLedger.unshift({ date: nowStr(), type: "Credit", category: "Deposit", ref: "DEP-" + Math.floor(1000+Math.random()*9000), desc: document.getElementById("depNote").value, amount: amt, balanceAfter: state.dealerBalance });
+      logActivity("Accounting", `Deposited ${cur(amt)}`);
+      closeModal(); renderHeader(); renderMain(); toast(`Credited ${cur(amt)}`);
+    },
+    submitTransfer(e, sdId) {
+      e.preventDefault();
+      const amt = Number(document.getElementById("trfAmt").value);
+      const sd = state.subDealers.find(x => x.id === sdId);
+      if (amt > state.dealerBalance) { toast("Insufficient balance", "error"); return; }
+      state.dealerBalance -= amt; sd.balance += amt;
+      state.accountingLedger.unshift({ date: nowStr(), type: "Debit", category: "Sub-Dealer Transfer", ref: "TRF-" + Math.floor(1000+Math.random()*9000), desc: `To ${sd.name}`, amount: amt, balanceAfter: state.dealerBalance });
+      closeModal(); renderHeader(); renderMain(); toast(`Transferred ${cur(amt)} to ${sd.name}`);
+    },
+    submitAddSubDealer(e) {
+      e.preventDefault();
+      state.subDealers.push({ id: "SD-" + (state.subDealers.length + 1), username: document.getElementById("sdUser").value, name: document.getElementById("sdName").value, area: document.getElementById("sdArea").value, balance: 0, customers: 0, active: 0, marginPct: 10, status: "Active" });
+      closeModal(); renderMain(); toast("Sub-Dealer added");
+    },
+    submitAddStaff(e) {
+      e.preventDefault();
+      state.staff.push({ id: "ST-" + (state.staff.length + 1), name: document.getElementById("stName").value, role: document.getElementById("stRole").value, phone: document.getElementById("stPhone").value, area: document.getElementById("stArea").value, collectionsToday: 0, status: "Active" });
+      closeModal(); this.navigate("hrm"); toast("Staff added");
+    },
+    submitAddNas(e) {
+      e.preventDefault();
+      state.nasList.push({ id: "NAS-" + (state.nasList.length + 1), name: document.getElementById("nasName").value, ip: document.getElementById("nasIp").value, vendor: document.getElementById("nasVendor").value, coaPort: 3799, type: "Radius PPPoE", onlineSessions: 0, status: "Online" });
+      closeModal(); renderMain(); toast("NAS router added");
+    },
+    submitAddPackage(e) {
+      e.preventDefault();
+      const mb = Number(document.getElementById("pkMbps").value);
+      const tv = document.getElementById("pkIptv").value.trim();
+      state.packages.push({ id: "PKG-" + (state.packages.length + 1), code: document.getElementById("pkCode").value, name: `${mb} Mbps Fiber`, downMbps: mb, upMbps: Math.round(mb/2), validityDays: 30, dealerRate: Number(document.getElementById("pkDR").value), customerRate: Number(document.getElementById("pkCR").value), iptvPlan: tv || "None", iptvScreens: tv ? 2 : 0, iptvBundled: !!tv });
+      closeModal(); renderMain(); toast("Package created");
+    }
+  };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    const ov = document.getElementById("modalOverlay");
+    if (ov) ov.addEventListener("click", (e) => { if (e.target === ov) closeModal(); });
+    renderHeader();
+    renderSidebar();
+    renderMain();
+  });
+})();
