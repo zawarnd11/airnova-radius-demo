@@ -85,10 +85,26 @@
           parsed.expandedMenus = { customer: false, hrm: false, bulk: false, accounting: false, settings: false };
           parsed._menuAccordionV1 = true;
         }
-        return parsed;
+        return applyPhpSession(parsed);
       }
     } catch (e) {}
-    return buildInitialState();
+    return applyPhpSession(buildInitialState());
+  }
+
+  function applyPhpSession(st) {
+    if (window.AIRNOVA_PHP_SESSION && window.AIRNOVA_PHP_SESSION.user) {
+      const s = window.AIRNOVA_PHP_SESSION;
+      st.role = s.uiRole || st.role;
+      if (s.user.role === "dealer" || s.user.role === "super_admin") {
+        st.dealerBalance = Number(s.user.wallet_balance || st.dealerBalance);
+        if (s.user.role === "dealer" && st.dealerSettings) {
+          st.dealerSettings.ownerName = s.user.business_name || st.dealerSettings.ownerName;
+        }
+      } else if (s.user.role === "sub_dealer" && st.subDealerSettings) {
+        st.subDealerSettings.shopName = s.user.business_name || st.subDealerSettings.shopName;
+      }
+    }
+    return st;
   }
 
   function saveState() {

@@ -63,6 +63,7 @@ return [
     'app_env'  => 'production',
     'timezone' => 'Asia/Karachi',
     'db' => [
+        'driver' => 'mysql',
         'host' => '127.0.0.1',
         'port' => 3306,
         'name' => '${DB_NAME}',

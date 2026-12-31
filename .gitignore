@@ -1,0 +1,3 @@
+config/env.php
+database/*.sqlite
+.last_sync_sha

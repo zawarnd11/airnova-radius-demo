@@ -117,6 +117,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
     </form>
 
+    <?php if (($CONFIG['db']['driver'] ?? '') === 'sqlite'): ?>
+      <div style="margin-top:18px;padding:10px 14px;border-radius:4px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.3);font-size:12px;color:#cbd5e1;line-height:1.6;">
+        <strong style="color:#38bdf8;">Local PC PHP Mode (SQLite Ready):</strong><br/>
+        Super Admin: <code>superadmin</code> &nbsp;|&nbsp; Dealer: <code>dealer1</code> &nbsp;|&nbsp; Sub-Dealer: <code>tarnol_net</code><br/>
+        Password: <code>Admin@123</code>
+      </div>
+    <?php endif; ?>
+
     <div class="footer">Powered by · <span>AirNova Technologies</span></div>
   </div>
 </body>

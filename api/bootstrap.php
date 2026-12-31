@@ -13,11 +13,13 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-$envFile = __DIR__ . '/../config/env.php';
-if (!file_exists($envFile)) {
-    $envFile = __DIR__ . '/../config/env.example.php';
-}
+$hasProdEnv = file_exists(__DIR__ . '/../config/env.php');
+$envFile = $hasProdEnv ? (__DIR__ . '/../config/env.php') : (__DIR__ . '/../config/env.example.php');
 $CONFIG = require $envFile;
+if (!$hasProdEnv) {
+    $CONFIG['db']['driver'] = 'sqlite';
+    $CONFIG['db']['sqlite_path'] = __DIR__ . '/../database/airnova_pc.sqlite';
+}
 date_default_timezone_set($CONFIG['timezone'] ?? 'Asia/Karachi');
 
 function db(): PDO {
@@ -25,12 +27,25 @@ function db(): PDO {
     global $CONFIG;
     if ($pdo === null) {
         $d = $CONFIG['db'];
-        $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $d['host'], $d['port'], $d['name']);
-        $pdo = new PDO($dsn, $d['user'], $d['pass'], [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
-        ]);
+        $driver = $d['driver'] ?? 'mysql';
+        if ($driver === 'sqlite') {
+            $path = $d['sqlite_path'] ?? (__DIR__ . '/../database/airnova_pc.sqlite');
+            $dir = dirname($path);
+            if (!is_dir($dir)) mkdir($dir, 0775, true);
+            $pdo = new PDO('sqlite:' . $path, null, null, [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            ]);
+            require_once __DIR__ . '/../database/init_sqlite.php';
+            init_sqlite_schema($pdo);
+        } else {
+            $dsn = sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $d['host'], $d['port'], $d['name']);
+            $pdo = new PDO($dsn, $d['user'], $d['pass'], [
+                PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+                PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                PDO::ATTR_EMULATE_PREPARES   => false,
+            ]);
+        }
     }
     return $pdo;
 }
