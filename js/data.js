@@ -168,5 +168,13 @@ window.AIRNOVA_SEED_DATA = {
     { time: "31-Dec-2026 11:20", actor: "Super Admin", module: "Accounting", action: "Approved Wallet Deposit Rs. 25,000 (Ref: DEP-9042)", ip: "182.176.10.2" },
     { time: "30-Dec-2026 17:49", actor: "AirNova Main Dealer", module: "Customer", action: "Registered new customer usman_5033 (Pending activation)", ip: "182.176.44.10" },
     { time: "28-Dec-2026 12:00", actor: "RADIUS Cron", module: "IPTV Sync", action: "Auto-expired sana_7055 & suspended linked IPTV stream", ip: "127.0.0.1" }
+  ],
+
+  invalidLogins: [
+    { time: "31-Dec-2026 19:48:11", username: "sana_7055", nas: "103.255.4.28 (MT-TRN-02)", mac: "00:1A:2B:3C:4D:5E", reply: "Access-Reject", reason: "Account Expired (28 DEC 2026 12:00)" },
+    { time: "31-Dec-2026 19:42:05", username: "hamza_3011", nas: "45.249.11.243 (HW-ISB-09)", mac: "9C:5C:8E:44:10:FA", reply: "Access-Reject", reason: "MAC Mismatch (Bound: A4:2B:8C:11:4F:09)" },
+    { time: "31-Dec-2026 19:35:29", username: "tariq_1088", nas: "103.255.4.28 (MT-TRN-02)", mac: "F0:9F:C2:61:10:88", reply: "Access-Reject", reason: "Account Disabled by Dealer" },
+    { time: "31-Dec-2026 19:21:44", username: "bilal_4022", nas: "103.255.4.12 (MT-RWP-01)", mac: "D8:47:32:90:AA:12", reply: "Access-Reject", reason: "Invalid PPPoE Password" },
+    { time: "31-Dec-2026 18:59:02", username: "usman_5033", nas: "45.249.11.243 (HW-ISB-09)", mac: "B0:BE:76:19:33:C0", reply: "Access-Reject", reason: "Profile Registered (No Active Package)" }
   ]
 };

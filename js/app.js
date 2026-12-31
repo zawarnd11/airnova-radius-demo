@@ -48,7 +48,8 @@
       customers: seed.customers,
       accountingLedger: seed.accountingLedger,
       iptvSyncLogs: seed.iptvSyncLogs,
-      activityLogs: seed.activityLogs
+      activityLogs: seed.activityLogs,
+      invalidLogins: seed.invalidLogins || []
     };
   }
 
@@ -57,7 +58,13 @@
   function loadState() {
     try {
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved) return JSON.parse(saved);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (!parsed.invalidLogins && window.AIRNOVA_SEED_DATA) {
+          parsed.invalidLogins = deepClone(window.AIRNOVA_SEED_DATA.invalidLogins || []);
+        }
+        return parsed;
+      }
     } catch (e) {}
     return buildInitialState();
   }
@@ -192,17 +199,21 @@
         <span class="nav-btn-left">${menuIcon} Sub-Dealer</span>
       </button>
 
-      <button onclick="AN.toggleMenu('customer')" class="nav-btn ${state.view === "customers" || state.view === "profile" ? "active" : ""}">
+      <button onclick="AN.toggleMenu('customer')" class="nav-btn ${["customers","profile","invalidLogins","connectionDetails","distributionReport"].includes(state.view) ? "active" : ""}">
         <span class="nav-btn-left">${menuIcon} Customer</span>
         ${chev(state.expandedMenus.customer)}
       </button>
       ${state.expandedMenus.customer ? `
         <div class="sub-nav">
+          <button onclick="AN.openModal('addCustomer')">Create Customer</button>
           <button onclick="AN.quickFilter('All Customers')" class="${state.view === "customers" && state.filters.reportType === "All Customers" ? "active" : ""}">All Customers</button>
-          <button onclick="AN.quickFilter('Online')" class="${state.view === "customers" && state.filters.reportType === "Online" ? "active" : ""}">Online Users</button>
-          <button onclick="AN.quickFilter('Expiring Soon')" class="${state.view === "customers" && state.filters.reportType === "Expiring Soon" ? "active" : ""}">Expiring Soon</button>
-          <button onclick="AN.quickFilter('Expired')" class="${state.view === "customers" && state.filters.reportType === "Expired" ? "active" : ""}">Expired Users</button>
-          <button onclick="AN.openModal('addCustomer')">+ Add Customer</button>
+          <button onclick="AN.quickFilter('Online')" class="${state.view === "customers" && state.filters.reportType === "Online" ? "active" : ""}">Online Customers (Radius)</button>
+          <button onclick="AN.quickFilter('Expired')" class="${state.view === "customers" && state.filters.reportType === "Expired" ? "active" : ""}">Expired Customers</button>
+          <button onclick="AN.quickFilter('Registered')" class="${state.view === "customers" && state.filters.reportType === "Registered" ? "active" : ""}">Pending Customers</button>
+          <button onclick="AN.quickFilter('Disabled')" class="${state.view === "customers" && state.filters.reportType === "Disabled" ? "active" : ""}">Disabled Customers</button>
+          <button onclick="AN.navigate('invalidLogins')" class="${state.view === "invalidLogins" ? "active" : ""}">Invalid Logins</button>
+          <button onclick="AN.navigate('connectionDetails')" class="${state.view === "connectionDetails" ? "active" : ""}">Connection Details</button>
+          <button onclick="AN.navigate('distributionReport')" class="${state.view === "distributionReport" ? "active" : ""}">Distribution Report</button>
         </div>` : ""}
 
       <button onclick="AN.toggleMenu('bulk')" class="nav-btn ${state.view === "bulk" ? "active" : ""}">
@@ -560,7 +571,9 @@
                     <td>
                       <div style="display:flex;gap:4px;">
                         <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-xs btn-primary" title="Recharge / Payment">RS.</button>
-                        <button onclick="AN.openModal('quickTools', ${c.id})" class="btn btn-xs btn-warning" title="Quick RADIUS & IPTV Tools">⚙</button>
+                        <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-xs btn-warning" title="Change Package">
+                          <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
+                        </button>
                       </div>
                     </td>
                     <td style="font-weight:600;color:${c.balance < 0 ? "#dc2645" : "inherit"};">${fmtRs(c.balance)}</td>
@@ -568,7 +581,10 @@
                     <td style="font-weight:500;">${c.name}</td>
                     <td style="color:${c.networkStatus === "Online" ? "#16a34a" : "var(--an-muted)"};font-weight:600;">${c.networkStatus}</td>
                     <td>${statusBadge(c.profileStatus)}</td>
-                    <td>${c.pkg || "—"}</td>
+                    <td>
+                      <div>${c.pkg || "—"}</div>
+                      ${c.scheduledPkg ? `<div style="margin-top:2px;"><span class="badge badge-warning" style="font-size:10px;">Next: ${c.scheduledPkg}</span></div>` : ""}
+                    </td>
                     <td>${c.expiry ? `<span class="badge ${expBadge}">${c.expiry}</span>` : "—"}</td>
                     <td>${iptvBadge(c.iptv)}</td>
                     <td style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${c.address}">${c.address}</td>
@@ -587,9 +603,10 @@
                         </div>
                         <div style="display:flex;flex-wrap:wrap;gap:6px;">
                           <button onclick="AN.navigate('profile', ${c.id})" class="btn btn-xs btn-primary">Open Profile</button>
+                          <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-xs btn-warning">Change Package</button>
                           <button onclick="AN.clearMac(${c.id})" class="btn btn-xs btn-outline">Clear MAC</button>
                           <button onclick="AN.disconnect(${c.id})" class="btn btn-xs btn-outline">RADIUS CoA Disconnect</button>
-                          <button onclick="AN.syncIptv(${c.id})" class="btn btn-xs btn-warning">Force Sync IPTV</button>
+                          <button onclick="AN.syncIptv(${c.id})" class="btn btn-xs btn-outline">Force Sync IPTV</button>
                         </div>
                       </td>
                     </tr>
@@ -613,8 +630,9 @@
         <button onclick="AN.navigate('customers')" class="btn btn-sm btn-outline">← Back to All Customers</button>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-sm btn-primary">RS. Recharge / Payment</button>
+          <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-sm btn-warning">Change Package</button>
           <button onclick="AN.disconnect(${c.id})" class="btn btn-sm btn-outline">RADIUS CoA Disconnect</button>
-          <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-warning">Sync IPTV Now</button>
+          <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-outline">Sync IPTV Now</button>
         </div>
       </div>
 
@@ -1027,12 +1045,123 @@
     `;
   }
 
+  function viewInvalidLogins() {
+    const list = state.invalidLogins || [];
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>INVALID LOGINS — RADIUS REJECT LOGS (${list.length})</h1>
+          <button onclick="AN.refreshInvalidLogins()" class="btn btn-sm btn-primary">Refresh Logs</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Timestamp</th><th>Username</th><th>NAS / BRAS</th><th>Calling MAC</th><th>RADIUS Reply</th><th>Rejection Reason</th></tr></thead>
+            <tbody>
+              ${list.map(r => `
+                <tr>
+                  <td style="white-space:nowrap;">${r.time}</td>
+                  <td><strong>${r.username}</strong></td>
+                  <td><code>${r.nas}</code></td>
+                  <td><code>${r.mac}</code></td>
+                  <td><span class="badge badge-expired">${r.reply}</span></td>
+                  <td>${r.reason}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewConnectionDetails() {
+    const online = state.customers.filter(c => c.networkStatus === "Online");
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>CONNECTION DETAILS — ACTIVE PPPoE SESSIONS (${online.length})</h1>
+          <span style="font-size:11.5px;color:#cbd5e1;">Live FreeRADIUS Accounting (radacct)</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Username</th><th>Name</th><th>Package</th><th>NAS / BRAS</th><th>Framed IP</th><th>MAC Address</th><th>IPTV Streams</th><th>Action</th></tr></thead>
+            <tbody>
+              ${online.length === 0 ? `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--an-muted);">No active online sessions.</td></tr>` : online.map(c => `
+                <tr>
+                  <td><button onclick="AN.navigate('profile', ${c.id})" class="badge badge-user">${c.username}</button></td>
+                  <td>${c.name}</td>
+                  <td><strong>${c.pkg || "—"}</strong></td>
+                  <td><code>${c.nas}</code></td>
+                  <td><code>${c.framedIp}</code></td>
+                  <td><code>${c.mac}</code></td>
+                  <td>${iptvBadge(c.iptv)}</td>
+                  <td>
+                    <div style="display:flex;gap:5px;">
+                      <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-xs btn-warning">Change Pkg</button>
+                      <button onclick="AN.disconnect(${c.id})" class="btn btn-xs btn-danger">Disconnect</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewDistributionReport() {
+    const byPkg = state.packages.map(p => {
+      const list = state.customers.filter(c => c.pkg === p.code);
+      return {
+        code: p.code,
+        name: p.name,
+        iptv: p.iptvBundled ? p.iptvPlan : "None",
+        total: list.length,
+        active: list.filter(c => c.profileStatus === "ACTIVE").length,
+        online: list.filter(c => c.networkStatus === "Online").length,
+        expired: list.filter(c => c.profileStatus === "EXPIRED").length,
+        revenue: list.filter(c => c.profileStatus === "ACTIVE").length * p.customerRate
+      };
+    });
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>DISTRIBUTION REPORT — PACKAGE & IPTV BREAKDOWN</h1>
+          <button onclick="AN.downloadCSV()" class="btn btn-sm btn-warning">Download CSV</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Package Code</th><th>Title</th><th>Linked IPTV Bouquet</th><th>Total Users</th><th>Active</th><th>Online</th><th>Expired</th><th>Est. Monthly Value</th></tr></thead>
+            <tbody>
+              ${byPkg.map(r => `
+                <tr>
+                  <td><strong>${r.code}</strong></td>
+                  <td>${r.name}</td>
+                  <td>${r.iptv !== "None" ? `<span class="badge badge-info">${r.iptv}</span>` : "—"}</td>
+                  <td><strong>${r.total}</strong></td>
+                  <td style="color:#16a34a;font-weight:700;">${r.active}</td>
+                  <td style="color:#0284c7;font-weight:700;">${r.online}</td>
+                  <td style="color:#dc2645;font-weight:700;">${r.expired}</td>
+                  <td><strong>${cur(r.revenue)}</strong></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
   function renderMain() {
     const main = document.getElementById("mainContent");
     const map = {
       dashboard: viewDashboard,
       customers: viewCustomers,
       profile: viewProfile,
+      invalidLogins: viewInvalidLogins,
+      connectionDetails: viewConnectionDetails,
+      distributionReport: viewDistributionReport,
       subdealers: viewSubDealers,
       hrm: viewHRM,
       bulk: viewBulk,
@@ -1058,7 +1187,78 @@
     const box = document.getElementById("modalBox");
     let html = "";
 
-    if (type === "customize") {
+    if (type === "changePackage") {
+      const c = state.customers.find(x => x.id === param) || state.customers[0];
+      const defDate = new Date();
+      defDate.setDate(defDate.getDate() + 30);
+      const isoDefault = defDate.toISOString().slice(0, 10);
+      const curPkgObj = state.packages.find(p => p.code === c.pkg) || state.packages[0];
+
+      html = `
+        <div style="padding:16px 20px;border-bottom:1px solid var(--an-border);display:flex;align-items:center;justify-content:space-between;">
+          <h3 style="font-size:17px;font-weight:600;color:var(--an-text);margin:0;">Change Package</h3>
+          <button onclick="AN.closeModal()" style="border:none;background:transparent;font-size:16px;color:var(--an-muted);cursor:pointer;">✕</button>
+        </div>
+        <form onsubmit="AN.submitChangePackage(event, ${c.id})" class="panel-body" style="padding:20px;display:flex;flex-direction:column;gap:14px;">
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px;">
+            <div>
+              <label class="form-label">Username: <span style="color:#dc2645;">*</span></label>
+              <input class="form-ctrl" value="${c.username}" readonly style="background:#e9ecef;color:#334155;font-weight:500;" />
+            </div>
+            <div>
+              <label class="form-label">Status: <span style="color:#dc2645;">*</span></label>
+              <input class="form-ctrl" value="${c.profileStatus}" readonly style="background:#e9ecef;color:#334155;font-weight:600;" />
+            </div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:2fr 1fr;gap:12px;">
+            <div>
+              <label class="form-label">Select Package: <span style="color:#dc2645;">*</span></label>
+              <select id="chgPkgCode" class="form-ctrl" required onchange="AN.onChangePkgSelect()">
+                ${state.packages.map(p => {
+                  const isCur = p.code === c.pkg;
+                  return `<option value="${p.code}" ${isCur ? "selected" : ""}>${p.code}${isCur ? " (Current)" : ""}</option>`;
+                }).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Expiry Time: <span style="color:#dc2645;">*</span></label>
+              <select id="chgExpiryTime" class="form-ctrl" disabled style="background:#f1f5f9;">
+                <option value="Afternoon" selected>Afternoon</option>
+                <option value="Morning">Morning</option>
+                <option value="Evening">Evening</option>
+                <option value="Midnight">Midnight</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Select Action: <span style="color:#dc2645;">*</span></label>
+            <select id="chgAction" class="form-ctrl" required onchange="AN.onChangePkgAction()">
+              <option value="">-- Please Select --</option>
+              <option value="Immediate Change">Immediate Change</option>
+              <option value="Next Billing Date">Next Billing Date</option>
+              <option value="Custom Date">Custom Date</option>
+            </select>
+          </div>
+
+          <div id="chgCustomDateWrap" style="display:none;">
+            <label class="form-label">Custom Expiry Date: <span style="color:#dc2645;">*</span></label>
+            <input id="chgCustomDate" type="date" class="form-ctrl" value="${isoDefault}" />
+          </div>
+
+          <div id="chgIptvInfo" style="padding:10px 12px;border-radius:4px;background:#f8fafc;border:1px solid var(--an-border);font-size:12px;color:var(--an-muted);">
+            <div><strong>Rate:</strong> Dealer ${cur(curPkgObj.dealerRate)} | Customer ${cur(curPkgObj.customerRate)}</div>
+            <div style="margin-top:3px;"><strong>Linked IPTV:</strong> ${curPkgObj.iptvBundled ? `${curPkgObj.iptvPlan} (${curPkgObj.iptvScreens} Screens — Auto-Sync)` : "Internet Only (No IPTV Bundle)"}</div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;align-items:center;gap:14px;padding-top:10px;border-top:1px solid var(--an-border);">
+            <button type="button" onclick="AN.closeModal()" style="border:none;background:transparent;color:var(--an-primary);font-weight:600;cursor:pointer;padding:6px 10px;">Close</button>
+            <button type="submit" class="btn btn-primary" style="padding:8px 18px;">Submit</button>
+          </div>
+        </form>
+      `;
+    } else if (type === "customize") {
       html = `
         <div class="panel-header"><h3>CUSTOMIZE BRAND & PORTAL</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitCustomize(event)" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
@@ -1577,6 +1777,128 @@
       const tv = document.getElementById("pkIptv").value.trim();
       state.packages.push({ id: "PKG-" + (state.packages.length + 1), code: document.getElementById("pkCode").value, name: `${mb} Mbps Fiber`, downMbps: mb, upMbps: Math.round(mb/2), validityDays: 30, dealerRate: Number(document.getElementById("pkDR").value), customerRate: Number(document.getElementById("pkCR").value), iptvPlan: tv || "None", iptvScreens: tv ? 2 : 0, iptvBundled: !!tv });
       closeModal(); renderMain(); toast("Package created");
+    },
+    onChangePkgSelect() {
+      const code = document.getElementById("chgPkgCode").value;
+      const p = state.packages.find(x => x.code === code);
+      const info = document.getElementById("chgIptvInfo");
+      if (p && info) {
+        info.innerHTML = `
+          <div><strong>Rate:</strong> Dealer ${cur(p.dealerRate)} | Customer ${cur(p.customerRate)}</div>
+          <div style="margin-top:3px;"><strong>Linked IPTV:</strong> ${p.iptvBundled ? `${p.iptvPlan} (${p.iptvScreens} Screens — Auto-Sync)` : "Internet Only (No IPTV Bundle)"}</div>
+        `;
+      }
+    },
+    onChangePkgAction() {
+      const act = document.getElementById("chgAction").value;
+      const expSel = document.getElementById("chgExpiryTime");
+      const customWrap = document.getElementById("chgCustomDateWrap");
+      if (act === "Custom Date") {
+        customWrap.style.display = "block";
+        expSel.disabled = false;
+        expSel.style.background = "#ffffff";
+      } else if (act === "Immediate Change") {
+        customWrap.style.display = "none";
+        expSel.disabled = false;
+        expSel.style.background = "#ffffff";
+      } else {
+        customWrap.style.display = "none";
+        expSel.disabled = true;
+        expSel.style.background = "#f1f5f9";
+      }
+    },
+    submitChangePackage(e, id) {
+      e.preventDefault();
+      const c = state.customers.find(x => x.id === id);
+      const newPkgCode = document.getElementById("chgPkgCode").value;
+      const action = document.getElementById("chgAction").value;
+      const expTimeSlot = document.getElementById("chgExpiryTime").value || "Afternoon";
+      const p = state.packages.find(x => x.code === newPkgCode);
+      if (!c || !p) return;
+      if (!action) { toast("Please select an Action", "warning"); return; }
+
+      const timeMap = { Morning: "09:00", Afternoon: "12:00", Evening: "18:00", Midnight: "00:00" };
+      const hhmm = timeMap[expTimeSlot] || "12:00";
+      const months = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+
+      if (action === "Next Billing Date") {
+        c.scheduledPkg = p.code;
+        c.activity.unshift({ date: nowStr(), by: actorName(), action: `Scheduled package change to ${p.code} on Next Billing Date (${c.expiry || "next cycle"})` });
+        logActivity("Change Package", `Scheduled ${c.username} -> ${p.code} on Next Billing Date`);
+        closeModal(); renderMain();
+        toast(`Scheduled ${c.username} to switch to ${p.code} on next billing date`);
+        return;
+      }
+
+      // Immediate Change or Custom Date
+      let targetDate = new Date();
+      if (action === "Custom Date") {
+        const raw = document.getElementById("chgCustomDate").value;
+        if (!raw) { toast("Please choose a Custom Expiry Date", "warning"); return; }
+        const parts = raw.split("-").map(Number);
+        targetDate = new Date(parts[0], parts[1] - 1, parts[2]);
+      } else {
+        targetDate.setDate(targetDate.getDate() + (p.validityDays || 30));
+      }
+
+      const formattedExp = `${String(targetDate.getDate()).padStart(2,"0")} ${months[targetDate.getMonth()]} ${targetDate.getFullYear()} ${hhmm}`;
+
+      if (state.dealerBalance < p.dealerRate) {
+        toast(`Insufficient dealer balance (need ${cur(p.dealerRate)})`, "error");
+        return;
+      }
+
+      const oldPkg = c.pkg || "None";
+      state.dealerBalance -= p.dealerRate;
+      c.pkg = p.code;
+      c.scheduledPkg = "";
+      c.profileStatus = "ACTIVE";
+      c.expiry = formattedExp;
+      c.expirySoon = false;
+      c.lastRenewed = nowStr();
+      c.lastRenewedBy = actorName();
+      c.balance -= p.customerRate;
+
+      c.ledger.unshift({ date: nowStr(), desc: `Package Changed: ${oldPkg} -> ${p.code} (${action})`, debit: p.customerRate, credit: 0, bal: c.balance });
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: `Changed package ${oldPkg} -> ${p.code} (${action}, Expiry: ${formattedExp} ${expTimeSlot})` });
+
+      if (p.iptvBundled && state.iptvConfig.autoCreateOnRecharge) {
+        c.iptv = {
+          enabled: true,
+          username: c.iptv.username && c.iptv.username !== "Not Provisioned" ? c.iptv.username : "tv_" + c.username,
+          plan: p.iptvPlan,
+          status: "ACTIVE",
+          screens: p.iptvScreens,
+          activeStreams: c.iptv.activeStreams || 0,
+          syncedAt: nowStr(),
+          expiry: formattedExp
+        };
+        logIptvSync("PKG_CHANGE", c.username, `Updated IPTV to ${p.iptvPlan} (${p.iptvScreens}S) till ${formattedExp}`);
+      } else if (!p.iptvBundled && c.iptv.enabled) {
+        c.iptv.status = "UNLINKED";
+        c.iptv.enabled = false;
+        c.iptv.plan = "None";
+        c.iptv.screens = 0;
+        c.iptv.activeStreams = 0;
+        c.iptv.syncedAt = nowStr();
+        logIptvSync("PKG_UNLINK_IPTV", c.username, `Switched to Internet-only (${p.code}) -> IPTV unlinked`);
+      }
+
+      state.accountingLedger.unshift({
+        date: nowStr(), type: "Debit", category: "Change Package",
+        ref: "PKG-" + Math.floor(1000 + Math.random() * 9000),
+        desc: `${c.username}: ${oldPkg} -> ${p.code} (${action})`,
+        amount: p.dealerRate, balanceAfter: state.dealerBalance
+      });
+      logActivity("Change Package", `Changed ${c.username} to ${p.code} (${action}) + RADIUS CoA + IPTV Sync`);
+
+      closeModal(); renderHeader(); renderMain();
+      toast(`Package changed to ${p.code} (${action}) — Expiry: ${formattedExp}`);
+    },
+    refreshInvalidLogins() {
+      logActivity("RADIUS", "Refreshed Invalid Logins (radpostauth)");
+      renderMain();
+      toast("RADIUS Invalid Logins refreshed");
     }
   };
 
