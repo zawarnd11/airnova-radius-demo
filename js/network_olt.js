@@ -30,9 +30,9 @@ window.AIRNOVA_NET_VIEWS = {
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Pool Name</th><th>Subnet (CIDR)</th><th>IP Range</th><th>NAS Router</th><th>Pool Type</th><th>Utilization</th><th>Status</th></tr></thead>
+            <thead><tr><th>Pool Name</th><th>Subnet (CIDR)</th><th>IP Range</th><th>NAS Router</th><th>Pool Type</th><th>Utilization</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              ${pools.map(p => {
+              ${pools.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--an-muted);padding:18px;">No IP Pools added yet. Click <strong>+ Add IP Pool</strong> to create one.</td></tr>` : pools.map(p => {
                 const pct = Math.min(100, Math.round((p.used / Math.max(1, p.total)) * 100));
                 const barClr = pct > 85 ? "#dc2645" : pct > 65 ? "#f59e0b" : "#22c55e";
                 return `
@@ -46,7 +46,13 @@ window.AIRNOVA_NET_VIEWS = {
                       <div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;"><span>${p.used} / ${p.total}</span><strong>${pct}%</strong></div>
                       <div style="height:6px;background:#e2e8f0;border-radius:4px;overflow:hidden;"><div style="width:${pct}%;height:100%;background:${barClr};"></div></div>
                     </td>
-                    <td><span class="badge badge-active">${p.status}</span></td>
+                    <td><span class="badge ${p.status === "Active" ? "badge-active" : "badge-disabled"}">${p.status || "Active"}</span></td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button onclick="AN.openModal('editIpPool', '${p.id}')" class="btn btn-xs btn-warning" title="Edit IP Pool">Edit</button>
+                        <button onclick="AN.deleteIpPool('${p.id}')" class="btn btn-xs btn-danger" title="Delete IP Pool">Delete</button>
+                      </div>
+                    </td>
                   </tr>
                 `;
               }).join("")}
@@ -67,9 +73,9 @@ window.AIRNOVA_NET_VIEWS = {
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>POP / Area Name</th><th>City</th><th>VLAN ID</th><th>Connected NAS</th><th>Uplink Interface</th><th>Active Users</th><th>Status</th></tr></thead>
+            <thead><tr><th>POP / Area Name</th><th>City</th><th>VLAN ID</th><th>Connected NAS</th><th>Uplink Interface</th><th>Active Users</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              ${pops.map(p => `
+              ${pops.length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--an-muted);padding:18px;">No POP / VLAN entries yet. Click <strong>+ Add POP / VLAN</strong> to add one.</td></tr>` : pops.map(p => `
                 <tr>
                   <td><strong>${p.name}</strong></td>
                   <td>${p.city}</td>
@@ -77,7 +83,13 @@ window.AIRNOVA_NET_VIEWS = {
                   <td><code>${p.nas}</code></td>
                   <td><code>${p.uplink}</code></td>
                   <td><strong>${p.activeUsers}</strong></td>
-                  <td><span class="badge badge-active">${p.status}</span></td>
+                  <td><span class="badge ${p.status === "Online" ? "badge-active" : p.status === "Maintenance" ? "badge-warning" : "badge-expired"}">${p.status || "Online"}</span></td>
+                  <td>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <button onclick="AN.openModal('editPopVlan', '${p.id}')" class="btn btn-xs btn-warning" title="Edit POP / VLAN">Edit</button>
+                      <button onclick="AN.deletePopVlan('${p.id}')" class="btn btn-xs btn-danger" title="Delete POP / VLAN">Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join("")}
             </tbody>
@@ -92,23 +104,32 @@ window.AIRNOVA_NET_VIEWS = {
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>NETWORK — STATIC IP ASSIGNMENTS (FRAMED-IP-ADDRESS)</h1>
+          <h1>NETWORK — STATIC IP ASSIGNMENTS (FRAMED-IP-ADDRESS) (${list.length})</h1>
           <button onclick="AN.openModal('assignStaticIp')" class="btn btn-sm btn-primary">+ Assign Static IP</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Customer Username</th><th>Name</th><th>Static Public IP</th><th>IP Pool</th><th>NAS</th><th>Assigned Date</th></tr></thead>
+            <thead><tr><th>Customer Username</th><th>Name</th><th>Static Public IP</th><th>IP Pool</th><th>NAS</th><th>Assigned Date</th><th>Action</th></tr></thead>
             <tbody>
-              ${list.map(r => `
-                <tr>
-                  <td><strong><code>${r.username}</code></strong></td>
-                  <td>${r.customerName}</td>
-                  <td><span class="badge badge-info">${r.ip}</span></td>
-                  <td><code>${r.pool}</code></td>
-                  <td><code>${r.nas}</code></td>
-                  <td>${r.assignedAt}</td>
-                </tr>
-              `).join("")}
+              ${list.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--an-muted);padding:18px;">No Static IPs assigned yet. Click <strong>+ Assign Static IP</strong> to assign one.</td></tr>` : list.map((r, idx) => {
+                const rid = r.id || ("SIP-" + (idx + 1));
+                return `
+                  <tr>
+                    <td><strong><code>${r.username}</code></strong></td>
+                    <td>${r.customerName}</td>
+                    <td><span class="badge badge-info">${r.ip}</span></td>
+                    <td><code>${r.pool}</code></td>
+                    <td><code>${r.nas}</code></td>
+                    <td>${r.assignedAt}</td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button onclick="AN.openModal('editStaticIp', '${rid}')" class="btn btn-xs btn-warning" title="Edit Static IP">Edit</button>
+                        <button onclick="AN.deleteStaticIp('${rid}')" class="btn btn-xs btn-danger" title="Delete Static IP">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
             </tbody>
           </table>
         </div>

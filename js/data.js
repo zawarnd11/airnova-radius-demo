@@ -194,8 +194,8 @@ window.AIRNOVA_SEED_DATA = {
   ],
 
   staticIps: [
-    { username: "farhan_8066", customerName: "Farhan Siddiqui", ip: "182.176.88.14", pool: "public_static_pool", nas: "HW-ISB-09", assignedAt: "15-May-2026" },
-    { username: "zainab_6044", customerName: "Zainab Tariq", ip: "182.176.88.22", pool: "public_static_pool", nas: "MT-RWP-01", assignedAt: "10-Jul-2026" }
+    { id: "SIP-1", username: "farhan_8066", customerName: "Farhan Siddiqui", ip: "182.176.88.14", pool: "public_static_pool", nas: "HW-ISB-09", assignedAt: "15-May-2026" },
+    { id: "SIP-2", username: "zainab_6044", customerName: "Zainab Tariq", ip: "182.176.88.22", pool: "public_static_pool", nas: "MT-RWP-01", assignedAt: "10-Jul-2026" }
   ],
 
   // OLT & ONU DATA (GPON / EPON FTTH)

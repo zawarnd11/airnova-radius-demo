@@ -78,6 +78,9 @@
         if (!parsed.ipPools) parsed.ipPools = deepClone(seed.ipPools || []);
         if (!parsed.popVlans) parsed.popVlans = deepClone(seed.popVlans || []);
         if (!parsed.staticIps) parsed.staticIps = deepClone(seed.staticIps || []);
+        parsed.ipPools.forEach((p, idx) => { if (!p.id) p.id = "POOL-" + (idx + 1); });
+        parsed.popVlans.forEach((p, idx) => { if (!p.id) p.id = "POP-" + (idx + 1); });
+        parsed.staticIps.forEach((r, idx) => { if (!r.id) r.id = "SIP-" + (idx + 1); });
         if (!parsed.olts) parsed.olts = deepClone(seed.olts || []);
         if (!parsed.onus) parsed.onus = deepClone(seed.onus || []);
         if (!parsed.unconfiguredOnus) parsed.unconfiguredOnus = deepClone(seed.unconfiguredOnus || []);
@@ -1746,10 +1749,59 @@
             <div><label class="form-label">Subnet CIDR *</label><input id="ipPoolCidr" class="form-ctrl" required placeholder="100.64.40.0/24" /></div>
           </div>
           <div class="two-col">
-            <div><label class="form-label">NAS Router</label><select id="ipPoolNas" class="form-ctrl">${state.nasList.map(n=>`<option>${n.name}</option>`).join("")}</select></div>
+            <div><label class="form-label">IP Range</label><input id="ipPoolRange" class="form-ctrl" placeholder="100.64.40.2 - 100.64.40.254" /></div>
+            <div><label class="form-label">Total Usable IPs</label><input id="ipPoolTotal" type="number" class="form-ctrl" value="254" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">NAS Router</label><select id="ipPoolNas" class="form-ctrl"><option value="ALL NAS">ALL NAS</option>${state.nasList.map(n=>`<option value="${n.name}">${n.name}</option>`).join("")}</select></div>
             <div><label class="form-label">Pool Type</label><select id="ipPoolType" class="form-ctrl"><option>Dynamic CGNAT</option><option>Static Public</option><option>Expired Redirect</option></select></div>
           </div>
+          <div>
+            <label class="form-label">Status</label>
+            <select id="ipPoolStatus" class="form-ctrl"><option value="Active">Active</option><option value="Disabled">Disabled</option></select>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add Pool</button></div>
+        </form>
+      `;
+    } else if (type === "editIpPool") {
+      const p = (state.ipPools || []).find(x => x.id === param);
+      if (!p) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      const nasOpts = Array.from(new Set(["ALL NAS", ...state.nasList.map(n => n.name), p.nas].filter(Boolean)));
+      html = `
+        <div class="panel-header"><h3>EDIT IP POOL — ${escAttr(p.name)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditIpPool(event, '${p.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Pool Name *</label><input id="editIpPoolName" class="form-ctrl" value="${escAttr(p.name)}" required /></div>
+            <div><label class="form-label">Subnet CIDR *</label><input id="editIpPoolCidr" class="form-ctrl" value="${escAttr(p.cidr)}" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">IP Range *</label><input id="editIpPoolRange" class="form-ctrl" value="${escAttr(p.range)}" required /></div>
+            <div><label class="form-label">Total Usable IPs *</label><input id="editIpPoolTotal" type="number" class="form-ctrl" value="${p.total || 254}" required /></div>
+          </div>
+          <div class="two-col">
+            <div>
+              <label class="form-label">NAS Router</label>
+              <select id="editIpPoolNas" class="form-ctrl">${nasOpts.map(name => `<option value="${escAttr(name)}" ${p.nas === name ? "selected" : ""}>${name}</option>`).join("")}</select>
+            </div>
+            <div>
+              <label class="form-label">Pool Type</label>
+              <select id="editIpPoolType" class="form-ctrl">
+                ${["Dynamic CGNAT","Static Public","Expired Redirect"].map(t => `<option value="${t}" ${p.type === t ? "selected" : ""}>${t}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Used IPs</label><input id="editIpPoolUsed" type="number" class="form-ctrl" value="${p.used || 0}" required /></div>
+            <div>
+              <label class="form-label">Status</label>
+              <select id="editIpPoolStatus" class="form-ctrl">
+                <option value="Active" ${(p.status || "Active") === "Active" ? "selected" : ""}>Active</option>
+                <option value="Disabled" ${p.status === "Disabled" ? "selected" : ""}>Disabled</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
         </form>
       `;
     } else if (type === "addPopVlan") {
@@ -1762,18 +1814,93 @@
           </div>
           <div class="two-col">
             <div><label class="form-label">VLAN ID *</label><input id="popVlan" type="number" class="form-ctrl" required value="150" /></div>
-            <div><label class="form-label">NAS Router</label><select id="popNas" class="form-ctrl">${state.nasList.map(n=>`<option>${n.name}</option>`).join("")}</select></div>
+            <div><label class="form-label">Connected NAS</label><select id="popNas" class="form-ctrl">${state.nasList.map(n=>`<option value="${n.name}">${n.name}</option>`).join("")}</select></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Uplink Interface</label><input id="popUplink" class="form-ctrl" value="sfp-sfpplus1 (10G)" required /></div>
+            <div>
+              <label class="form-label">Status</label>
+              <select id="popStatus" class="form-ctrl"><option value="Online">Online</option><option value="Maintenance">Maintenance</option><option value="Offline">Offline</option></select>
+            </div>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add POP</button></div>
         </form>
       `;
+    } else if (type === "editPopVlan") {
+      const p = (state.popVlans || []).find(x => x.id === param);
+      if (!p) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      const nasOpts = Array.from(new Set([...state.nasList.map(n => n.name), p.nas].filter(Boolean)));
+      html = `
+        <div class="panel-header"><h3>EDIT POP / VLAN — ${escAttr(p.name)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditPopVlan(event, '${p.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">POP Area Name *</label><input id="editPopName" class="form-ctrl" value="${escAttr(p.name)}" required /></div>
+            <div><label class="form-label">City *</label><input id="editPopCity" class="form-ctrl" value="${escAttr(p.city)}" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">VLAN ID *</label><input id="editPopVlan" type="number" class="form-ctrl" value="${p.vlanId}" required /></div>
+            <div>
+              <label class="form-label">Connected NAS</label>
+              <select id="editPopNas" class="form-ctrl">${nasOpts.map(name => `<option value="${escAttr(name)}" ${p.nas === name ? "selected" : ""}>${name}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Uplink Interface *</label><input id="editPopUplink" class="form-ctrl" value="${escAttr(p.uplink || "sfp-sfpplus1 (10G)")}" required /></div>
+            <div>
+              <label class="form-label">Status</label>
+              <select id="editPopStatus" class="form-ctrl">
+                ${["Online","Maintenance","Offline"].map(st => `<option value="${st}" ${(p.status || "Online") === st ? "selected" : ""}>${st}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+        </form>
+      `;
     } else if (type === "assignStaticIp") {
+      const poolOpts = (state.ipPools || []).map(p => p.name);
+      if (!poolOpts.includes("public_static_pool")) poolOpts.unshift("public_static_pool");
       html = `
         <div class="panel-header"><h3>ASSIGN STATIC IP (FRAMED-IP-ADDRESS)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitAssignStaticIp(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
-          <div><label class="form-label">Customer</label><select id="stIpCust" class="form-ctrl">${state.customers.map(c=>`<option value="${c.username}">${c.username} — ${c.name}</option>`).join("")}</select></div>
+          <div><label class="form-label">Customer *</label><select id="stIpCust" class="form-ctrl">${state.customers.map(c=>`<option value="${c.username}">${c.username} — ${c.name}</option>`).join("")}</select></div>
           <div><label class="form-label">Static Public IP *</label><input id="stIpVal" class="form-ctrl" required placeholder="182.176.88.35" /></div>
+          <div class="two-col">
+            <div><label class="form-label">IP Pool</label><select id="stIpPool" class="form-ctrl">${poolOpts.map(name => `<option value="${name}" ${name === "public_static_pool" ? "selected" : ""}>${name}</option>`).join("")}</select></div>
+            <div><label class="form-label">NAS Router</label><select id="stIpNas" class="form-ctrl">${state.nasList.map(n=>`<option value="${n.name}">${n.name}</option>`).join("") || `<option value="Unassigned">Unassigned</option>`}</select></div>
+          </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Assign IP</button></div>
+        </form>
+      `;
+    } else if (type === "editStaticIp") {
+      const r = (state.staticIps || []).find(x => x.id === param);
+      if (!r) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      const poolOpts = Array.from(new Set(["public_static_pool", ...(state.ipPools || []).map(p => p.name), r.pool].filter(Boolean)));
+      const nasOpts = Array.from(new Set([...state.nasList.map(n => n.name), r.nas].filter(Boolean)));
+      const hasCust = state.customers.some(c => c.username === r.username);
+      html = `
+        <div class="panel-header"><h3>EDIT STATIC IP — ${escAttr(r.username)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditStaticIp(event, '${r.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div>
+            <label class="form-label">Customer *</label>
+            <select id="editStIpCust" class="form-ctrl">
+              ${!hasCust ? `<option value="${escAttr(r.username)}" selected>${r.username} — ${r.customerName}</option>` : ""}
+              ${state.customers.map(c => `<option value="${escAttr(c.username)}" ${c.username === r.username ? "selected" : ""}>${c.username} — ${c.name}</option>`).join("")}
+            </select>
+          </div>
+          <div><label class="form-label">Static Public IP *</label><input id="editStIpVal" class="form-ctrl" value="${escAttr(r.ip)}" required /></div>
+          <div class="two-col">
+            <div>
+              <label class="form-label">IP Pool</label>
+              <select id="editStIpPool" class="form-ctrl">${poolOpts.map(name => `<option value="${escAttr(name)}" ${r.pool === name ? "selected" : ""}>${name}</option>`).join("")}</select>
+            </div>
+            <div>
+              <label class="form-label">NAS Router</label>
+              <select id="editStIpNas" class="form-ctrl">${nasOpts.map(name => `<option value="${escAttr(name)}" ${r.nas === name ? "selected" : ""}>${name}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
         </form>
       `;
     } else if (type === "addOlt") {
@@ -2499,39 +2626,118 @@
     },
     submitAddIpPool(e) {
       e.preventDefault();
+      const nextNum = Math.max(0, ...(state.ipPools || []).map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
+      const name = document.getElementById("ipPoolName").value.trim();
+      const cidr = document.getElementById("ipPoolCidr").value.trim();
+      const rangeInput = document.getElementById("ipPoolRange") ? document.getElementById("ipPoolRange").value.trim() : "";
+      const total = Number(document.getElementById("ipPoolTotal") ? document.getElementById("ipPoolTotal").value : 254) || 254;
+      const status = document.getElementById("ipPoolStatus") ? document.getElementById("ipPoolStatus").value : "Active";
       state.ipPools.push({
-        id: "POOL-" + (state.ipPools.length + 1),
-        name: document.getElementById("ipPoolName").value.trim(),
-        cidr: document.getElementById("ipPoolCidr").value.trim(),
-        range: document.getElementById("ipPoolCidr").value.trim() + " (Auto)",
+        id: "POOL-" + nextNum,
+        name,
+        cidr,
+        range: rangeInput || (cidr + " (Auto)"),
         nas: document.getElementById("ipPoolNas").value,
         type: document.getElementById("ipPoolType").value,
-        used: 0, total: 254, status: "Active"
+        used: 0, total, status
       });
-      logActivity("Network", "Added IP Pool " + document.getElementById("ipPoolName").value.trim());
-      closeModal(); renderMain(); toast("IP Pool added");
+      logActivity("Network", "Added IP Pool " + name);
+      closeModal(); renderMain(); toast(`IP Pool ${name} added`);
+    },
+    submitEditIpPool(e, poolId) {
+      e.preventDefault();
+      const p = (state.ipPools || []).find(x => x.id === poolId);
+      if (!p) return;
+      p.name = document.getElementById("editIpPoolName").value.trim();
+      p.cidr = document.getElementById("editIpPoolCidr").value.trim();
+      p.range = document.getElementById("editIpPoolRange").value.trim();
+      p.total = Math.max(1, Number(document.getElementById("editIpPoolTotal").value) || 254);
+      p.used = Math.max(0, Number(document.getElementById("editIpPoolUsed").value) || 0);
+      p.nas = document.getElementById("editIpPoolNas").value;
+      p.type = document.getElementById("editIpPoolType").value;
+      p.status = document.getElementById("editIpPoolStatus").value || "Active";
+      logActivity("Network", `Updated IP Pool ${p.name} (${p.cidr})`);
+      closeModal(); renderMain(); toast(`IP Pool ${p.name} updated`);
+    },
+    deleteIpPool(poolId) {
+      const p = (state.ipPools || []).find(x => x.id === poolId);
+      if (!p) return;
+      if (!confirm(`Delete IP Pool "${p.name}" (${p.cidr})?`)) return;
+      state.ipPools = state.ipPools.filter(x => x.id !== poolId);
+      logActivity("Network", `Deleted IP Pool ${p.name} (${p.cidr})`);
+      renderMain(); toast(`IP Pool ${p.name} deleted`, "warning");
     },
     submitAddPopVlan(e) {
       e.preventDefault();
+      const nextNum = Math.max(0, ...(state.popVlans || []).map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
+      const name = document.getElementById("popName").value.trim();
       state.popVlans.push({
-        id: "POP-" + (state.popVlans.length + 1),
-        name: document.getElementById("popName").value.trim(),
+        id: "POP-" + nextNum,
+        name,
         city: document.getElementById("popCity").value.trim(),
         vlanId: Number(document.getElementById("popVlan").value),
         nas: document.getElementById("popNas").value,
-        uplink: "sfp-sfpplus1 (10G)", activeUsers: 0, status: "Online"
+        uplink: (document.getElementById("popUplink") ? document.getElementById("popUplink").value.trim() : "") || "sfp-sfpplus1 (10G)",
+        activeUsers: 0,
+        status: document.getElementById("popStatus") ? document.getElementById("popStatus").value : "Online"
       });
-      logActivity("Network", "Added POP / VLAN " + document.getElementById("popName").value.trim());
-      closeModal(); renderMain(); toast("POP / VLAN added");
+      logActivity("Network", "Added POP / VLAN " + name);
+      closeModal(); renderMain(); toast(`POP / VLAN ${name} added`);
+    },
+    submitEditPopVlan(e, popId) {
+      e.preventDefault();
+      const p = (state.popVlans || []).find(x => x.id === popId);
+      if (!p) return;
+      p.name = document.getElementById("editPopName").value.trim();
+      p.city = document.getElementById("editPopCity").value.trim();
+      p.vlanId = Number(document.getElementById("editPopVlan").value);
+      p.nas = document.getElementById("editPopNas").value;
+      p.uplink = document.getElementById("editPopUplink").value.trim() || "sfp-sfpplus1 (10G)";
+      p.status = document.getElementById("editPopStatus").value || "Online";
+      logActivity("Network", `Updated POP / VLAN ${p.name} (VLAN ${p.vlanId})`);
+      closeModal(); renderMain(); toast(`POP / VLAN ${p.name} updated`);
+    },
+    deletePopVlan(popId) {
+      const p = (state.popVlans || []).find(x => x.id === popId);
+      if (!p) return;
+      if (!confirm(`Delete POP / VLAN "${p.name}" (VLAN ${p.vlanId})?`)) return;
+      state.popVlans = state.popVlans.filter(x => x.id !== popId);
+      logActivity("Network", `Deleted POP / VLAN ${p.name} (VLAN ${p.vlanId})`);
+      renderMain(); toast(`POP / VLAN ${p.name} deleted`, "warning");
     },
     submitAssignStaticIp(e) {
       e.preventDefault();
+      const nextNum = Math.max(0, ...(state.staticIps || []).map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
       const u = document.getElementById("stIpCust").value;
       const ip = document.getElementById("stIpVal").value.trim();
+      const pool = (document.getElementById("stIpPool") ? document.getElementById("stIpPool").value : "") || "public_static_pool";
+      const nas = (document.getElementById("stIpNas") ? document.getElementById("stIpNas").value : "") || (state.nasList[0] ? state.nasList[0].name : "Unassigned");
       const c = state.customers.find(x => x.username === u);
-      state.staticIps.unshift({ username: u, customerName: c ? c.name : u, ip, pool: "public_static_pool", nas: state.nasList[0] ? state.nasList[0].name : "Unassigned", assignedAt: nowStr().slice(0, 11) });
+      state.staticIps.unshift({ id: "SIP-" + nextNum, username: u, customerName: c ? c.name : u, ip, pool, nas, assignedAt: nowStr().slice(0, 11) });
       logActivity("Network", `Assigned Static IP ${ip} to ${u}`);
       closeModal(); renderMain(); toast(`Static IP ${ip} assigned to ${u}`);
+    },
+    submitEditStaticIp(e, sipId) {
+      e.preventDefault();
+      const r = (state.staticIps || []).find(x => x.id === sipId);
+      if (!r) return;
+      const u = document.getElementById("editStIpCust").value;
+      const c = state.customers.find(x => x.username === u);
+      r.username = u;
+      r.customerName = c ? c.name : (r.customerName || u);
+      r.ip = document.getElementById("editStIpVal").value.trim();
+      r.pool = document.getElementById("editStIpPool").value;
+      r.nas = document.getElementById("editStIpNas").value;
+      logActivity("Network", `Updated Static IP ${r.ip} for ${r.username}`);
+      closeModal(); renderMain(); toast(`Static IP ${r.ip} updated`);
+    },
+    deleteStaticIp(sipId) {
+      const r = (state.staticIps || []).find(x => x.id === sipId);
+      if (!r) return;
+      if (!confirm(`Delete Static IP "${r.ip}" assigned to ${r.username}?`)) return;
+      state.staticIps = state.staticIps.filter(x => x.id !== sipId);
+      logActivity("Network", `Deleted Static IP ${r.ip} (${r.username})`);
+      renderMain(); toast(`Static IP ${r.ip} removed`, "warning");
     },
     submitAddOlt(e) {
       e.preventDefault();
