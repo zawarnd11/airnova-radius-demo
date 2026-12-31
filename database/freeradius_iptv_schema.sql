@@ -1,13 +1,13 @@
 -- ============================================================================
--- AirNova ISP — FreeRADIUS 3.x + Multi-Tier Reseller Billing + IPTV Sync Schema
--- Compatible with MySQL 8.0+ / MariaDB 10.6+
+-- AirNova ISP — FreeRADIUS 3.x + 3-Tier Reseller Billing + IPTV Sync Schema
+-- Target OS : Ubuntu 22.04 / 24.04 LTS (MariaDB 10.6+ / MySQL 8.0+)
 -- ============================================================================
 
 CREATE DATABASE IF NOT EXISTS airnova_radius CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE airnova_radius;
 
 -- ----------------------------------------------------------------------------
--- 1. STANDARD FREERADIUS 3.x CORE TABLES (PPPoE / Hotspot / CoA / Accounting)
+-- 1. FREERADIUS 3.x CORE TABLES (PPPoE / Hotspot / CoA / Accounting)
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS nas (
   id INT AUTO_INCREMENT PRIMARY KEY,
@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS nas (
   secret VARCHAR(60) NOT NULL,
   server VARCHAR(64) DEFAULT NULL,
   community VARCHAR(50) DEFAULT NULL,
-  description VARCHAR(200) DEFAULT 'MikroTik / BNG NAS',
+  description VARCHAR(200) DEFAULT 'MikroTik / Huawei BNG',
   INDEX idx_nasname (nasname)
 );
 
@@ -92,22 +92,28 @@ CREATE TABLE IF NOT EXISTS radpostauth (
   username VARCHAR(64) NOT NULL DEFAULT '',
   pass VARCHAR(64) NOT NULL DEFAULT '',
   reply VARCHAR(32) NOT NULL DEFAULT '',
+  callingstationid VARCHAR(50) NOT NULL DEFAULT '',
+  nasipaddress VARCHAR(45) NOT NULL DEFAULT '',
+  reason VARCHAR(160) NOT NULL DEFAULT '',
   authdate TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-  INDEX idx_postauth_user (username)
+  INDEX idx_postauth_user (username),
+  INDEX idx_postauth_reply (reply)
 );
 
 -- ----------------------------------------------------------------------------
--- 2. MULTI-TIER RESELLER / DEALER / HRM HIERARCHY
+-- 2. MULTI-TIER RESELLER / DEALER / SUB-DEALER & HRM TABLES
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS resellers (
   id INT AUTO_INCREMENT PRIMARY KEY,
   parent_id INT NULL,
-  role ENUM('super_admin','master_dealer','dealer','sub_dealer') NOT NULL DEFAULT 'dealer',
+  role ENUM('super_admin','dealer','sub_dealer') NOT NULL DEFAULT 'dealer',
   username VARCHAR(64) NOT NULL UNIQUE,
   password_hash VARCHAR(255) NOT NULL,
   business_name VARCHAR(120) NOT NULL,
-  brand_logo_url VARCHAR(255) NULL,
+  contact_name VARCHAR(120) NULL,
+  phone VARCHAR(30) NULL,
   area VARCHAR(120) NULL,
+  city VARCHAR(60) NULL,
   wallet_balance DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   credit_limit DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   margin_percent DECIMAL(5,2) NOT NULL DEFAULT 10.00,
@@ -120,41 +126,42 @@ CREATE TABLE IF NOT EXISTS hrm_staff (
   id INT AUTO_INCREMENT PRIMARY KEY,
   reseller_id INT NOT NULL,
   full_name VARCHAR(120) NOT NULL,
-  role ENUM('recovery_officer','technician','billing_operator','support') NOT NULL,
+  role ENUM('Recovery Officer','FTTH Technician','Billing Operator','Support') NOT NULL,
   phone VARCHAR(30) NOT NULL,
   assigned_area VARCHAR(120) NULL,
+  collections_today DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   is_active TINYINT(1) NOT NULL DEFAULT 1,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (reseller_id) REFERENCES resellers(id) ON DELETE CASCADE
 );
 
 -- ----------------------------------------------------------------------------
--- 3. PACKAGES & INTERNET + IPTV BUNDLE MAPPING
+-- 3. PACKAGES & INTERNET + IPTV BUNDLES
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS packages (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  profile_code VARCHAR(64) NOT NULL UNIQUE,      -- Matches radgroupreply.groupname
+  profile_code VARCHAR(64) NOT NULL UNIQUE,
   title VARCHAR(120) NOT NULL,
   down_mbps INT NOT NULL,
   up_mbps INT NOT NULL,
-  mikrotik_rate_limit VARCHAR(64) NOT NULL,      -- e.g. '15M/8M'
+  mikrotik_rate_limit VARCHAR(64) NOT NULL,
   validity_days INT NOT NULL DEFAULT 30,
   dealer_rate DECIMAL(10,2) NOT NULL,
   customer_rate DECIMAL(10,2) NOT NULL,
   iptv_bundled TINYINT(1) NOT NULL DEFAULT 0,
-  iptv_bouquet_id VARCHAR(64) NULL,              -- External IPTV package/bouquet ID
+  iptv_bouquet_id VARCHAR(64) NULL,
   iptv_bouquet_name VARCHAR(120) NULL,
   iptv_max_screens TINYINT UNSIGNED NOT NULL DEFAULT 0,
   is_active TINYINT(1) NOT NULL DEFAULT 1
 );
 
 -- ----------------------------------------------------------------------------
--- 4. SUBSCRIBERS (CUSTOMERS) & PTA CNIC KYC
+-- 4. SUBSCRIBERS (CUSTOMERS), SCHEDULED PACKAGE CHANGE & PTA CNIC KYC
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS customers (
   id INT AUTO_INCREMENT PRIMARY KEY,
   reseller_id INT NOT NULL,
-  username VARCHAR(64) NOT NULL UNIQUE,          -- Matches radcheck.username
+  username VARCHAR(64) NOT NULL UNIQUE,
   pppoe_password VARCHAR(64) NOT NULL,
   full_name VARCHAR(120) NOT NULL,
   cnic VARCHAR(20) NULL,
@@ -165,10 +172,12 @@ CREATE TABLE IF NOT EXISTS customers (
   connection_type ENUM('Radius PPPoE','Hotspot','IPoE') NOT NULL DEFAULT 'Radius PPPoE',
   nas_id INT NULL,
   package_id INT NULL,
+  scheduled_package_id INT NULL,                 -- For "Next Billing Date" Change Package!
   profile_status ENUM('REGISTERED','ACTIVE','EXPIRED','DISABLED') NOT NULL DEFAULT 'REGISTERED',
-  balance DECIMAL(12,2) NOT NULL DEFAULT 0.00,   -- Negative = customer owes dealer
+  balance DECIMAL(12,2) NOT NULL DEFAULT 0.00,
   mac_address VARCHAR(32) NULL,
-  expiration_at DATETIME NULL,                   -- Standard Pakistan ISP 12:00 PM expiry
+  expiration_at DATETIME NULL,
+  expiry_slot ENUM('Morning','Afternoon','Evening','Midnight') NOT NULL DEFAULT 'Afternoon',
   last_renewed_at DATETIME NULL,
   last_renewed_by INT NULL,
   cnic_front_url VARCHAR(255) NULL,
@@ -178,17 +187,18 @@ CREATE TABLE IF NOT EXISTS customers (
   FOREIGN KEY (reseller_id) REFERENCES resellers(id),
   FOREIGN KEY (nas_id) REFERENCES nas(id) ON DELETE SET NULL,
   FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE SET NULL,
+  FOREIGN KEY (scheduled_package_id) REFERENCES packages(id) ON DELETE SET NULL,
   INDEX idx_cust_status (profile_status),
   INDEX idx_cust_expiry (expiration_at)
 );
 
 -- ----------------------------------------------------------------------------
--- 5. IPTV LINKED SUBSCRIPTIONS & AUTO-SYNC WEBHOOK QUEUE
+-- 5. IPTV SUBSCRIPTIONS & SYNC QUEUE
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS iptv_subscriptions (
   id INT AUTO_INCREMENT PRIMARY KEY,
   customer_id INT NOT NULL UNIQUE,
-  iptv_external_id VARCHAR(120) NULL,            -- ID inside your IPTV system
+  iptv_external_id VARCHAR(120) NULL,
   iptv_username VARCHAR(64) NOT NULL UNIQUE,
   iptv_password VARCHAR(64) NOT NULL,
   bouquet_id VARCHAR(64) NULL,
@@ -202,19 +212,32 @@ CREATE TABLE IF NOT EXISTS iptv_subscriptions (
 
 CREATE TABLE IF NOT EXISTS iptv_sync_queue (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
-  customer_id INT NOT NULL,
-  event_type ENUM('CREATE','RENEW','EXPIRE','DISABLE','PASS_SYNC','UNLINK') NOT NULL,
+  customer_id INT NULL,
+  event_type ENUM('CREATE','RENEW','PKG_CHANGE','EXPIRE','DISABLE','PASS_SYNC','UNLINK','PING') NOT NULL,
   payload_json JSON NOT NULL,
   sync_status ENUM('QUEUED','SUCCESS','FAILED') NOT NULL DEFAULT 'QUEUED',
   attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
   last_error TEXT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   processed_at DATETIME NULL,
-  FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE CASCADE
+  FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL
 );
 
 -- ----------------------------------------------------------------------------
--- 6. LEDGERS (DEALER WALLET + CUSTOMER LEDGER) & AUDIT LOGS
+-- 6. 3-TIER SETTINGS STORAGE (Super Admin / Dealer / Sub-Dealer)
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS system_settings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  scope ENUM('super_admin','dealer','sub_dealer') NOT NULL,
+  owner_id INT NOT NULL DEFAULT 0,               -- 0 for global super_admin, reseller.id for dealer/sub_dealer
+  section VARCHAR(40) NOT NULL,
+  settings_json JSON NOT NULL,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_scope_owner_section (scope, owner_id, section)
+);
+
+-- ----------------------------------------------------------------------------
+-- 7. LEDGERS & AUDIT LOGS
 -- ----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS reseller_wallet_ledger (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -245,6 +268,7 @@ CREATE TABLE IF NOT EXISTS customer_ledger (
 CREATE TABLE IF NOT EXISTS activity_logs (
   id BIGINT AUTO_INCREMENT PRIMARY KEY,
   actor_reseller_id INT NULL,
+  actor_name VARCHAR(120) NOT NULL DEFAULT 'System',
   customer_id INT NULL,
   module VARCHAR(50) NOT NULL,
   action TEXT NOT NULL,

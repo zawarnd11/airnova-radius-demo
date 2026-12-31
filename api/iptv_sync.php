@@ -1,0 +1,179 @@
+<?php
+/**
+ * AirNova ISP — IPTV Integration & Auto-Sync Engine (Webhook + Shared MySQL DB)
+ * Can be required by other APIs (calling dispatch_iptv_sync) OR called via HTTP.
+ */
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
+
+/**
+ * Synchronizes a customer's IPTV subscription whenever RADIUS activates, renews,
+ * changes package, changes password, expires, or disables the account.
+ */
+function dispatch_iptv_sync(int $customerId, string $eventType, array $extra = []): array {
+    global $CONFIG;
+    $pdo = db();
+    $iptvCfg = $CONFIG['iptv'] ?? ['enabled' => false, 'mode' => 'disabled'];
+
+    $st = $pdo->prepare(
+        'SELECT c.*, p.profile_code, p.iptv_bundled, p.iptv_bouquet_id, p.iptv_bouquet_name, p.iptv_max_screens,
+                s.id AS sub_id, s.iptv_username, s.iptv_password, s.status AS iptv_status
+         FROM customers c
+         LEFT JOIN packages p ON p.id = c.package_id
+         LEFT JOIN iptv_subscriptions s ON s.customer_id = c.id
+         WHERE c.id = ? LIMIT 1'
+    );
+    $st->execute([$customerId]);
+    $row = $st->fetch();
+    if (!$row) {
+        return ['ok' => false, 'error' => 'Customer not found'];
+    }
+
+    $iptvUser = $row['iptv_username'] ?: ('tv_' . $row['username']);
+    $iptvPass = $extra['password'] ?? ($row['iptv_password'] ?: $row['pppoe_password']);
+    $bouquetId = $row['iptv_bouquet_id'] ?: null;
+    $bouquetName = $row['iptv_bouquet_name'] ?: null;
+    $screens = (int)($row['iptv_max_screens'] ?: 1);
+
+    $nextStatus = match ($eventType) {
+        'CREATE', 'RENEW', 'PKG_CHANGE' => ($row['iptv_bundled'] ? 'ACTIVE' : 'UNLINKED'),
+        'EXPIRE'  => 'EXPIRED',
+        'DISABLE' => 'DISABLED',
+        'UNLINK'  => 'UNLINKED',
+        default   => ($row['iptv_status'] ?: 'ACTIVE'),
+    };
+
+    // Upsert local iptv_subscriptions tracking row
+    if ($row['sub_id']) {
+        $pdo->prepare(
+            'UPDATE iptv_subscriptions
+             SET iptv_password = ?, bouquet_id = ?, bouquet_name = ?, max_screens = ?,
+                 status = ?, expires_at = ?, last_synced_at = NOW()
+             WHERE id = ?'
+        )->execute([$iptvPass, $bouquetId, $bouquetName, $screens, $nextStatus, $row['expiration_at'], $row['sub_id']]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO iptv_subscriptions (customer_id, iptv_username, iptv_password, bouquet_id, bouquet_name, max_screens, status, expires_at, last_synced_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())'
+        )->execute([$customerId, $iptvUser, $iptvPass, $bouquetId, $bouquetName, $screens, $nextStatus, $row['expiration_at']]);
+    }
+
+    $payload = [
+        'event'          => $eventType,
+        'radius_user'    => $row['username'],
+        'iptv_username'  => $iptvUser,
+        'iptv_password'  => $iptvPass,
+        'status'         => $nextStatus,
+        'bouquet_id'     => $bouquetId,
+        'bouquet_name'   => $bouquetName,
+        'max_screens'    => $screens,
+        'expires_at'     => $row['expiration_at'],
+        'timestamp'      => date('c'),
+    ];
+
+    $syncStatus = 'SUCCESS';
+    $lastError = null;
+
+    if (!empty($iptvCfg['enabled'])) {
+        $mode = $iptvCfg['mode'] ?? 'webhook';
+        if ($mode === 'webhook' && !empty($iptvCfg['api_url']) && function_exists('curl_init')) {
+            $ch = curl_init($iptvCfg['api_url']);
+            $body = json_encode($payload);
+            $sig = hash_hmac('sha256', (string)$body, (string)($iptvCfg['api_secret'] ?? ''));
+            curl_setopt_array($ch, [
+                CURLOPT_POST           => true,
+                CURLOPT_POSTFIELDS     => $body,
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_TIMEOUT        => (int)($iptvCfg['timeout_sec'] ?? 8),
+                CURLOPT_HTTPHEADER     => [
+                    'Content-Type: application/json',
+                    'X-AirNova-Signature: ' . $sig,
+                    'Authorization: Bearer ' . ($iptvCfg['api_secret'] ?? ''),
+                ],
+            ]);
+            $resp = curl_exec($ch);
+            $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $curlErr = curl_error($ch);
+            curl_close($ch);
+            if ($curlErr || $httpCode < 200 || $httpCode >= 300) {
+                $syncStatus = 'FAILED';
+                $lastError = $curlErr ?: ('HTTP ' . $httpCode . ': ' . substr((string)$resp, 0, 180));
+            }
+        } elseif ($mode === 'shared_db' && !empty($iptvCfg['shared_db']['name'])) {
+            try {
+                $sdb = $iptvCfg['shared_db'];
+                $ipdo = new PDO(
+                    sprintf('mysql:host=%s;port=%d;dbname=%s;charset=utf8mb4', $sdb['host'], $sdb['port'], $sdb['name']),
+                    $sdb['user'],
+                    $sdb['pass'],
+                    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]
+                );
+                $tbl = preg_replace('/[^a-zA-Z0-9_]/', '', $sdb['users_table'] ?? 'users');
+                $activeFlag = ($nextStatus === 'ACTIVE') ? 1 : 0;
+                $ipdo->prepare(
+                    "INSERT INTO `{$tbl}` (username, password, max_connections, enabled, exp_date)
+                     VALUES (?, ?, ?, ?, UNIX_TIMESTAMP(?))
+                     ON DUPLICATE KEY UPDATE
+                       password = VALUES(password),
+                       max_connections = VALUES(max_connections),
+                       enabled = VALUES(enabled),
+                       exp_date = VALUES(exp_date)"
+                )->execute([$iptvUser, $iptvPass, $screens, $activeFlag, $row['expiration_at']]);
+            } catch (Throwable $e) {
+                $syncStatus = 'FAILED';
+                $lastError = $e->getMessage();
+            }
+        }
+    }
+
+    // Record into iptv_sync_queue audit log
+    $pdo->prepare(
+        'INSERT INTO iptv_sync_queue (customer_id, event_type, payload_json, sync_status, attempts, last_error, processed_at)
+         VALUES (?, ?, ?, ?, 1, ?, NOW())'
+    )->execute([$customerId, $eventType, json_encode($payload), $syncStatus, $lastError]);
+
+    return [
+        'ok'          => ($syncStatus === 'SUCCESS'),
+        'sync_status' => $syncStatus,
+        'iptv_user'   => $iptvUser,
+        'status'      => $nextStatus,
+        'error'       => $lastError,
+    ];
+}
+
+// Direct HTTP endpoint when invoked as /api/iptv_sync.php
+if (realpath(__FILE__) === realpath($_SERVER['SCRIPT_FILENAME'] ?? '')) {
+    $user = require_auth(['super_admin', 'dealer', 'sub_dealer']);
+    $method = $_SERVER['REQUEST_METHOD'];
+
+    if ($method === 'GET') {
+        $logs = db()->query(
+            'SELECT q.id, q.event_type, q.sync_status, q.last_error, q.created_at, c.username
+             FROM iptv_sync_queue q
+             LEFT JOIN customers c ON c.id = q.customer_id
+             ORDER BY q.id DESC LIMIT 100'
+        )->fetchAll();
+        json_response(['ok' => true, 'logs' => $logs]);
+    }
+
+    if ($method === 'POST') {
+        $body = read_json_body();
+        $action = $body['action'] ?? 'sync_one';
+        if ($action === 'sync_one' && !empty($body['customer_id'])) {
+            $res = dispatch_iptv_sync((int)$body['customer_id'], 'RENEW');
+            log_activity($user, 'IPTV Sync', 'Manual IPTV sync for customer #' . (int)$body['customer_id']);
+            json_response($res);
+        }
+        if ($action === 'sync_all') {
+            $ids = db()->query('SELECT customer_id FROM iptv_subscriptions')->fetchAll(PDO::FETCH_COLUMN);
+            $okCount = 0;
+            foreach ($ids as $cid) {
+                $r = dispatch_iptv_sync((int)$cid, 'RENEW');
+                if ($r['ok']) $okCount++;
+            }
+            log_activity($user, 'IPTV Sync', "Bulk synced {$okCount}/" . count($ids) . ' IPTV accounts');
+            json_response(['ok' => true, 'synced' => $okCount, 'total' => count($ids)]);
+        }
+        json_response(['ok' => false, 'error' => 'Invalid IPTV sync action'], 400);
+    }
+}

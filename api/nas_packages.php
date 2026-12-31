@@ -1,0 +1,68 @@
+<?php
+/**
+ * AirNova ISP — Super Admin NAS (FreeRADIUS clients) & Packages + IPTV Bundles API
+ */
+declare(strict_types=1);
+require_once __DIR__ . '/bootstrap.php';
+
+$method = $_SERVER['REQUEST_METHOD'];
+$pdo = db();
+
+if ($method === 'GET') {
+    require_auth(['super_admin', 'dealer', 'sub_dealer']);
+    $nas = $pdo->query('SELECT id, nasname, shortname, type, ports, description FROM nas ORDER BY id ASC')->fetchAll();
+    $pkgs = $pdo->query('SELECT * FROM packages WHERE is_active = 1 ORDER BY down_mbps ASC')->fetchAll();
+    json_response(['ok' => true, 'nas' => $nas, 'packages' => $pkgs]);
+}
+
+if ($method === 'POST') {
+    $user = require_auth(['super_admin']);
+    $body = read_json_body();
+    $entity = $body['entity'] ?? '';
+
+    if ($entity === 'nas') {
+        $ip = trim($body['nasname'] ?? '');
+        $short = trim($body['shortname'] ?? '');
+        $secret = trim($body['secret'] ?? 'airnova_radius_secret');
+        $port = (int)($body['ports'] ?? 3799);
+        $desc = trim($body['description'] ?? 'MikroTik PPPoE');
+        if (!$ip || !$short) json_response(['ok' => false, 'error' => 'nasname and shortname required'], 422);
+
+        $pdo->prepare('INSERT INTO nas (nasname, shortname, type, ports, secret, description) VALUES (?, ?, "other", ?, ?, ?)')
+            ->execute([$ip, $short, $port, $secret, $desc]);
+        log_activity($user, 'NAS', "Added NAS {$short} ({$ip})");
+        json_response(['ok' => true, 'id' => (int)$pdo->lastInsertId()], 201);
+    }
+
+    if ($entity === 'package') {
+        $code = trim($body['profile_code'] ?? '');
+        $title = trim($body['title'] ?? $code);
+        $down = (int)($body['down_mbps'] ?? 15);
+        $up = (int)($body['up_mbps'] ?? max(1, (int)round($down / 2)));
+        $rateLimit = trim($body['mikrotik_rate_limit'] ?? "{$up}M/{$down}M");
+        $days = (int)($body['validity_days'] ?? 30);
+        $dRate = (float)($body['dealer_rate'] ?? 1500);
+        $cRate = (float)($body['customer_rate'] ?? 2000);
+        $iptvBundled = !empty($body['iptv_bundled']) ? 1 : 0;
+        $bqId = trim($body['iptv_bouquet_id'] ?? '') ?: null;
+        $bqName = trim($body['iptv_bouquet_name'] ?? '') ?: null;
+        $screens = (int)($body['iptv_max_screens'] ?? ($iptvBundled ? 2 : 0));
+
+        if (!$code) json_response(['ok' => false, 'error' => 'profile_code required'], 422);
+
+        $pdo->prepare(
+            'INSERT INTO packages (profile_code, title, down_mbps, up_mbps, mikrotik_rate_limit, validity_days, dealer_rate, customer_rate, iptv_bundled, iptv_bouquet_id, iptv_bouquet_name, iptv_max_screens)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$code, $title, $down, $up, $rateLimit, $days, $dRate, $cRate, $iptvBundled, $bqId, $bqName, $screens]);
+
+        // Also sync bandwidth limit to FreeRADIUS radgroupreply
+        $pdo->prepare("DELETE FROM radgroupreply WHERE groupname = ? AND attribute = 'Mikrotik-Rate-Limit'")->execute([$code]);
+        $pdo->prepare("INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', '=', ?)")
+            ->execute([$code, $rateLimit]);
+
+        log_activity($user, 'Packages', "Created package {$code} ({$rateLimit})");
+        json_response(['ok' => true, 'id' => (int)$pdo->lastInsertId()], 201);
+    }
+
+    json_response(['ok' => false, 'error' => 'Invalid entity'], 400);
+}
