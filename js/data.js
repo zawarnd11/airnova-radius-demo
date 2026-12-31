@@ -176,5 +176,53 @@ window.AIRNOVA_SEED_DATA = {
     { time: "31-Dec-2026 19:35:29", username: "tariq_1088", nas: "103.255.4.28 (MT-TRN-02)", mac: "F0:9F:C2:61:10:88", reply: "Access-Reject", reason: "Account Disabled by Dealer" },
     { time: "31-Dec-2026 19:21:44", username: "bilal_4022", nas: "103.255.4.12 (MT-RWP-01)", mac: "D8:47:32:90:AA:12", reply: "Access-Reject", reason: "Invalid PPPoE Password" },
     { time: "31-Dec-2026 18:59:02", username: "usman_5033", nas: "45.249.11.243 (HW-ISB-09)", mac: "B0:BE:76:19:33:C0", reply: "Access-Reject", reason: "Profile Registered (No Active Package)" }
+  ],
+
+  // NETWORK DATA (IP Pools, POPs & VLANs, Static IPs)
+  ipPools: [
+    { id: "POOL-1", name: "pppoe_pool_isb", cidr: "100.64.10.0/23", range: "100.64.10.2 - 100.64.11.254", nas: "HW-ISB-09", type: "Dynamic CGNAT", used: 382, total: 508, status: "Active" },
+    { id: "POOL-2", name: "pppoe_pool_rwp", cidr: "100.64.18.0/23", range: "100.64.18.2 - 100.64.19.254", nas: "MT-RWP-01", type: "Dynamic CGNAT", used: 318, total: 508, status: "Active" },
+    { id: "POOL-3", name: "public_static_pool", cidr: "182.176.88.0/26", range: "182.176.88.2 - 182.176.88.62", nas: "HW-ISB-09", type: "Static Public", used: 19, total: 60, status: "Active" },
+    { id: "POOL-4", name: "expired_walled_garden", cidr: "10.99.0.0/22", range: "10.99.0.2 - 10.99.3.254", nas: "ALL NAS", type: "Expired Redirect", used: 139, total: 1020, status: "Active" }
+  ],
+
+  popVlans: [
+    { id: "POP-1", name: "Tarnol Main POP", city: "Islamabad", vlanId: 110, nas: "HW-ISB-09", uplink: "sfp-sfpplus1 (10G)", activeUsers: 412, status: "Online" },
+    { id: "POP-2", name: "Saddar Commercial POP", city: "Rawalpindi", vlanId: 120, nas: "MT-RWP-01", uplink: "sfp-sfpplus2 (10G)", activeUsers: 289, status: "Online" },
+    { id: "POP-3", name: "Golra & G-13 POP", city: "Islamabad", vlanId: 130, nas: "MT-TRN-02", uplink: "sfp-sfpplus1 (10G)", activeUsers: 198, status: "Online" },
+    { id: "POP-4", name: "Bahria Phase 4 POP", city: "Rawalpindi", vlanId: 140, nas: "MT-RWP-01", uplink: "sfp-sfpplus3 (10G)", activeUsers: 205, status: "Online" }
+  ],
+
+  staticIps: [
+    { username: "farhan_8066", customerName: "Farhan Siddiqui", ip: "182.176.88.14", pool: "public_static_pool", nas: "HW-ISB-09", assignedAt: "15-May-2026" },
+    { username: "zainab_6044", customerName: "Zainab Tariq", ip: "182.176.88.22", pool: "public_static_pool", nas: "MT-RWP-01", assignedAt: "10-Jul-2026" }
+  ],
+
+  // OLT & ONU DATA (GPON / EPON FTTH)
+  olts: [
+    { id: "OLT-1", name: "OLT-TRN-HW01", ip: "10.10.1.10", vendor: "Huawei MA5608T", tech: "GPON", ponPorts: 8, onlineOnus: 418, totalOnus: 452, cpuPct: 24, tempC: 41, uptime: "64d 12h", status: "Online" },
+    { id: "OLT-2", name: "OLT-RWP-ZTE01", ip: "10.10.1.12", vendor: "ZTE C320", tech: "GPON", ponPorts: 16, onlineOnus: 512, totalOnus: 560, cpuPct: 31, tempC: 44, uptime: "41d 08h", status: "Online" },
+    { id: "OLT-3", name: "OLT-GLR-VSOL1", ip: "10.10.1.15", vendor: "VSOL V1600G1", tech: "GPON", ponPorts: 8, onlineOnus: 174, totalOnus: 196, cpuPct: 19, tempC: 39, uptime: "29d 19h", status: "Online" }
+  ],
+
+  onus: [
+    { id: "ONU-1", serial: "HWTC48575443", customerUser: "hamza_3011", customerName: "Hamza Raza", olt: "OLT-TRN-HW01", ponPort: "0/1/1", onuIndex: 14, vlan: 110, rxDbm: -18.4, txDbm: 2.1, distanceM: 1420, status: "Online", model: "HG8245H5" },
+    { id: "ONU-2", serial: "ZTEGC1A2B3C4", customerUser: "bilal_4022", customerName: "Bilal Ahmed", olt: "OLT-RWP-ZTE01", ponPort: "0/2/3", onuIndex: 27, vlan: 120, rxDbm: -24.9, txDbm: 1.8, distanceM: 2850, status: "Online", model: "F670L" },
+    { id: "ONU-3", serial: "HWTC90112233", customerUser: "zainab_6044", customerName: "Zainab Tariq", olt: "OLT-RWP-ZTE01", ponPort: "0/1/4", onuIndex: 8, vlan: 140, rxDbm: -17.2, txDbm: 2.3, distanceM: 980, status: "Online", model: "EG8145V5" },
+    { id: "ONU-4", serial: "VSOL00991122", customerUser: "sana_7055", customerName: "Sanaullah Khan", olt: "OLT-GLR-VSOL1", ponPort: "0/1/2", onuIndex: 31, vlan: 130, rxDbm: -31.8, txDbm: 0.0, distanceM: 3110, status: "LOS", model: "V2802D" },
+    { id: "ONU-5", serial: "HWTC77889900", customerUser: "farhan_8066", customerName: "Farhan Siddiqui", olt: "OLT-TRN-HW01", ponPort: "0/1/3", onuIndex: 4, vlan: 110, rxDbm: -16.5, txDbm: 2.4, distanceM: 760, status: "Online", model: "EG8247H5" },
+    { id: "ONU-6", serial: "ZTEG55443322", customerUser: "hina_9077", customerName: "Hina Yasmeen", olt: "OLT-RWP-ZTE01", ponPort: "0/2/1", onuIndex: 19, vlan: 120, rxDbm: -27.4, txDbm: 1.5, distanceM: 2410, status: "Power-Off", model: "F660" }
+  ],
+
+  unconfiguredOnus: [
+    { id: "UNCFG-1", serial: "HWTC55AA11BB", olt: "OLT-TRN-HW01", ponPort: "0/1/2", rxDbm: -19.1, model: "EG8145V5", discoveredAt: "31-Dec-2026 20:51" },
+    { id: "UNCFG-2", serial: "VSOL88CC22DD", olt: "OLT-GLR-VSOL1", ponPort: "0/1/5", rxDbm: -20.6, model: "V2804RGW", discoveredAt: "31-Dec-2026 20:58" }
+  ],
+
+  ponPorts: [
+    { olt: "OLT-TRN-HW01", port: "0/1/1", area: "Sector G-13 / Tarnol East", napBoxes: 8, usedOnus: 54, maxOnus: 64, avgRx: -19.2, status: "Up" },
+    { olt: "OLT-TRN-HW01", port: "0/1/2", area: "Tarnol Main Bazaar", napBoxes: 6, usedOnus: 41, maxOnus: 64, avgRx: -20.1, status: "Up" },
+    { olt: "OLT-RWP-ZTE01", port: "0/2/3", area: "Commercial Market / Saddar", napBoxes: 8, usedOnus: 61, maxOnus: 64, avgRx: -22.8, status: "High Load" },
+    { olt: "OLT-GLR-VSOL1", port: "0/1/2", area: "Golra Mor / Mehrabadi", napBoxes: 5, usedOnus: 33, maxOnus: 64, avgRx: -21.4, status: "Up" }
   ]
 };

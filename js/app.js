@@ -28,7 +28,7 @@
       selectedCustomerId: 1,
       dealerBalance: cfg.initialDealerBalance,
       chartsLoaded: { paymentSales: false, paymentData: false, saleData: false, revenue: false },
-      expandedMenus: { customer: false, hrm: false, bulk: false, accounting: false, settings: false },
+      expandedMenus: { hrm: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false },
       _menuAccordionV1: true,
       expandedRows: {},
       selectedIds: [],
@@ -54,7 +54,14 @@
       accountingLedger: seed.accountingLedger,
       iptvSyncLogs: seed.iptvSyncLogs,
       activityLogs: seed.activityLogs,
-      invalidLogins: seed.invalidLogins || []
+      invalidLogins: seed.invalidLogins || [],
+      ipPools: seed.ipPools || [],
+      popVlans: seed.popVlans || [],
+      staticIps: seed.staticIps || [],
+      olts: seed.olts || [],
+      onus: seed.onus || [],
+      unconfiguredOnus: seed.unconfiguredOnus || [],
+      ponPorts: seed.ponPorts || []
     };
   }
 
@@ -66,9 +73,15 @@
       if (saved) {
         const parsed = JSON.parse(saved);
         const cfg = window.AIRNOVA_CONFIG || {};
-        if (!parsed.invalidLogins && window.AIRNOVA_SEED_DATA) {
-          parsed.invalidLogins = deepClone(window.AIRNOVA_SEED_DATA.invalidLogins || []);
-        }
+        const seed = window.AIRNOVA_SEED_DATA || {};
+        if (!parsed.invalidLogins) parsed.invalidLogins = deepClone(seed.invalidLogins || []);
+        if (!parsed.ipPools) parsed.ipPools = deepClone(seed.ipPools || []);
+        if (!parsed.popVlans) parsed.popVlans = deepClone(seed.popVlans || []);
+        if (!parsed.staticIps) parsed.staticIps = deepClone(seed.staticIps || []);
+        if (!parsed.olts) parsed.olts = deepClone(seed.olts || []);
+        if (!parsed.onus) parsed.onus = deepClone(seed.onus || []);
+        if (!parsed.unconfiguredOnus) parsed.unconfiguredOnus = deepClone(seed.unconfiguredOnus || []);
+        if (!parsed.ponPorts) parsed.ponPorts = deepClone(seed.ponPorts || []);
         if (!parsed.superAdminSettings && cfg.superAdminSettings) {
           parsed.superAdminSettings = deepClone(cfg.superAdminSettings);
         }
@@ -81,8 +94,8 @@
         if (!parsed.settingsTab) {
           parsed.settingsTab = { superadmin: "general", dealer: "profile", subdealer: "profile" };
         }
-        if (!parsed._menuAccordionV1) {
-          parsed.expandedMenus = { customer: false, hrm: false, bulk: false, accounting: false, settings: false };
+        if (!parsed._menuAccordionV1 || parsed.expandedMenus.network === undefined) {
+          parsed.expandedMenus = { hrm: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false };
           parsed._menuAccordionV1 = true;
         }
         return applyPhpSession(parsed);
@@ -262,6 +275,54 @@
           <div class="sub-nav">
             <button onclick="AN.navigate('hrm')" class="${state.view === "hrm" ? "active" : ""}">Staff & Recovery Team</button>
             <button onclick="AN.openModal('addStaff')">+ Add Staff Member</button>
+          </div>` : ""}
+
+        <!-- NETWORK -->
+        <button onclick="AN.toggleMenu('network')" class="nav-btn ${["nas","netIpPools","netPopVlans","netStaticIps"].includes(state.view) ? "active" : ""}">
+          <span class="nav-btn-left">
+            <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2"/></svg>
+            Network
+          </span>
+          ${chev(state.expandedMenus.network)}
+        </button>
+        ${state.expandedMenus.network ? `
+          <div class="sub-nav">
+            <button onclick="AN.navigate('nas')" class="${state.view === "nas" ? "active" : ""}">NAS / Routers (MikroTik & BNG)</button>
+            <button onclick="AN.navigate('netIpPools')" class="${state.view === "netIpPools" ? "active" : ""}">IP Pools & Subnets</button>
+            <button onclick="AN.navigate('netPopVlans')" class="${state.view === "netPopVlans" ? "active" : ""}">VLANs & POP Areas</button>
+            <button onclick="AN.navigate('netStaticIps')" class="${state.view === "netStaticIps" ? "active" : ""}">Static IP Assignments</button>
+          </div>` : ""}
+
+        <!-- OLT & ONU -->
+        <button onclick="AN.toggleMenu('olt')" class="nav-btn ${["oltDevices","oltOnus","oltUnconfigured","oltPonPorts"].includes(state.view) ? "active" : ""}">
+          <span class="nav-btn-left">
+            <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+            OLT & ONU
+          </span>
+          ${chev(state.expandedMenus.olt)}
+        </button>
+        ${state.expandedMenus.olt ? `
+          <div class="sub-nav">
+            <button onclick="AN.navigate('oltDevices')" class="${state.view === "oltDevices" ? "active" : ""}">OLT Devices (GPON / EPON)</button>
+            <button onclick="AN.navigate('oltOnus')" class="${state.view === "oltOnus" ? "active" : ""}">ONU / ONT Optical List</button>
+            <button onclick="AN.navigate('oltUnconfigured')" class="${state.view === "oltUnconfigured" ? "active" : ""}">Unconfigured ONUs (${(state.unconfiguredOnus || []).length})</button>
+            <button onclick="AN.navigate('oltPonPorts')" class="${state.view === "oltPonPorts" ? "active" : ""}">PON Ports & Splitters</button>
+          </div>` : ""}
+
+        <!-- MONITORING -->
+        <button onclick="AN.toggleMenu('monitoring')" class="nav-btn ${["monTraffic","monHealth","monOptical","monRadius"].includes(state.view) ? "active" : ""}">
+          <span class="nav-btn-left">
+            <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+            Monitoring
+          </span>
+          ${chev(state.expandedMenus.monitoring)}
+        </button>
+        ${state.expandedMenus.monitoring ? `
+          <div class="sub-nav">
+            <button onclick="AN.navigate('monTraffic')" class="${state.view === "monTraffic" ? "active" : ""}">Live Traffic & Bandwidth</button>
+            <button onclick="AN.navigate('monHealth')" class="${state.view === "monHealth" ? "active" : ""}">NAS & OLT Health</button>
+            <button onclick="AN.navigate('monOptical')" class="${state.view === "monOptical" ? "active" : ""}">Optical Signal Alerts (LOS)</button>
+            <button onclick="AN.navigate('monRadius')" class="${state.view === "monRadius" ? "active" : ""}">RADIUS & IPTV Monitor</button>
           </div>` : ""}
 
         <button onclick="AN.navigate('subdealers')" class="nav-btn ${state.view === "subdealers" ? "active" : ""}">
@@ -1255,6 +1316,17 @@
       logs: viewLogs,
       nas: viewNas,
       packages: viewPackages,
+      netIpPools: () => window.AIRNOVA_NET_VIEWS.renderIpPools(state),
+      netPopVlans: () => window.AIRNOVA_NET_VIEWS.renderPopVlans(state),
+      netStaticIps: () => window.AIRNOVA_NET_VIEWS.renderStaticIps(state),
+      oltDevices: () => window.AIRNOVA_NET_VIEWS.renderOlts(state),
+      oltOnus: () => window.AIRNOVA_NET_VIEWS.renderOnus(state),
+      oltUnconfigured: () => window.AIRNOVA_NET_VIEWS.renderUnconfiguredOnus(state),
+      oltPonPorts: () => window.AIRNOVA_NET_VIEWS.renderPonPorts(state),
+      monTraffic: () => window.AIRNOVA_NET_VIEWS.renderLiveTraffic(state),
+      monHealth: () => window.AIRNOVA_NET_VIEWS.renderDeviceHealth(state),
+      monOptical: () => window.AIRNOVA_NET_VIEWS.renderOpticalAlerts(state),
+      monRadius: () => window.AIRNOVA_NET_VIEWS.renderRadiusMonitor(state),
       settingsSuperAdmin: () => window.AIRNOVA_SETTINGS_VIEWS.renderSuperAdmin(state, cur),
       settingsDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderDealer(state, cur),
       settingsSubDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderSubDealer(state, cur)
@@ -1263,6 +1335,8 @@
     if (state.view === "dashboard") {
       if (state.chartsLoaded.paymentSales) drawPaymentSalesChart();
       if (state.chartsLoaded.revenue) drawRevenueChart();
+    } else if (state.view === "monTraffic" && window.AIRNOVA_NET_VIEWS) {
+      window.AIRNOVA_NET_VIEWS.drawLiveTrafficChart();
     }
     saveState();
   }
@@ -1546,6 +1620,75 @@
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Create</button></div>
         </form>
       `;
+    } else if (type === "addIpPool") {
+      html = `
+        <div class="panel-header"><h3>ADD IP POOL</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddIpPool(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Pool Name *</label><input id="ipPoolName" class="form-ctrl" required placeholder="pppoe_pool_g13" /></div>
+            <div><label class="form-label">Subnet CIDR *</label><input id="ipPoolCidr" class="form-ctrl" required placeholder="100.64.40.0/24" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">NAS Router</label><select id="ipPoolNas" class="form-ctrl">${state.nasList.map(n=>`<option>${n.name}</option>`).join("")}</select></div>
+            <div><label class="form-label">Pool Type</label><select id="ipPoolType" class="form-ctrl"><option>Dynamic CGNAT</option><option>Static Public</option><option>Expired Redirect</option></select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add Pool</button></div>
+        </form>
+      `;
+    } else if (type === "addPopVlan") {
+      html = `
+        <div class="panel-header"><h3>ADD POP AREA / VLAN</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddPopVlan(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">POP Area Name *</label><input id="popName" class="form-ctrl" required placeholder="F-11 Fiber POP" /></div>
+            <div><label class="form-label">City *</label><input id="popCity" class="form-ctrl" required value="Islamabad" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">VLAN ID *</label><input id="popVlan" type="number" class="form-ctrl" required value="150" /></div>
+            <div><label class="form-label">NAS Router</label><select id="popNas" class="form-ctrl">${state.nasList.map(n=>`<option>${n.name}</option>`).join("")}</select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add POP</button></div>
+        </form>
+      `;
+    } else if (type === "assignStaticIp") {
+      html = `
+        <div class="panel-header"><h3>ASSIGN STATIC IP (FRAMED-IP-ADDRESS)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAssignStaticIp(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Customer</label><select id="stIpCust" class="form-ctrl">${state.customers.map(c=>`<option value="${c.username}">${c.username} — ${c.name}</option>`).join("")}</select></div>
+          <div><label class="form-label">Static Public IP *</label><input id="stIpVal" class="form-ctrl" required placeholder="182.176.88.35" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Assign IP</button></div>
+        </form>
+      `;
+    } else if (type === "addOlt") {
+      html = `
+        <div class="panel-header"><h3>ADD OLT DEVICE (GPON / EPON)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddOlt(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">OLT Name *</label><input id="oltName" class="form-ctrl" required placeholder="OLT-ISB-CD01" /></div>
+            <div><label class="form-label">Management IP *</label><input id="oltIp" class="form-ctrl" required placeholder="10.10.1.20" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Vendor / Model</label><select id="oltVendor" class="form-ctrl"><option>Huawei MA5608T</option><option>Huawei MA5800-X7</option><option>ZTE C320</option><option>VSOL V1600G1</option><option>C-Data FD1608S</option></select></div>
+            <div><label class="form-label">PON Ports</label><input id="oltPorts" type="number" class="form-ctrl" value="8" /></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save OLT</button></div>
+        </form>
+      `;
+    } else if (type === "authorizeOnu") {
+      const u = (state.unconfiguredOnus || []).find(x => x.id === param);
+      if (u) {
+        html = `
+          <div class="panel-header"><h3>AUTHORIZE & PROVISION ONU — ${u.serial}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+          <form onsubmit="AN.submitAuthorizeOnu(event, '${u.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="padding:10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:4px;font-size:12px;">
+              OLT: <strong>${u.olt}</strong> • PON: <strong>${u.ponPort}</strong> • Model: <strong>${u.model}</strong> • Rx: <strong>${u.rxDbm} dBm</strong>
+            </div>
+            <div><label class="form-label">Link to RADIUS Customer *</label><select id="authOnuCust" class="form-ctrl">${state.customers.map(c=>`<option value="${c.username}">${c.username} — ${c.name}</option>`).join("")}</select></div>
+            <div><label class="form-label">Service VLAN ID *</label><input id="authOnuVlan" type="number" class="form-ctrl" value="110" required /></div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-success">Authorize ONU</button></div>
+          </form>
+        `;
+      }
     }
 
     box.innerHTML = html;
@@ -2179,6 +2322,106 @@
       a.download = "airnova_full_settings.json";
       a.click();
       toast("Exported airnova_full_settings.json");
+    },
+    submitAddIpPool(e) {
+      e.preventDefault();
+      state.ipPools.push({
+        id: "POOL-" + (state.ipPools.length + 1),
+        name: document.getElementById("ipPoolName").value.trim(),
+        cidr: document.getElementById("ipPoolCidr").value.trim(),
+        range: document.getElementById("ipPoolCidr").value.trim() + " (Auto)",
+        nas: document.getElementById("ipPoolNas").value,
+        type: document.getElementById("ipPoolType").value,
+        used: 0, total: 254, status: "Active"
+      });
+      logActivity("Network", "Added IP Pool " + document.getElementById("ipPoolName").value.trim());
+      closeModal(); renderMain(); toast("IP Pool added");
+    },
+    submitAddPopVlan(e) {
+      e.preventDefault();
+      state.popVlans.push({
+        id: "POP-" + (state.popVlans.length + 1),
+        name: document.getElementById("popName").value.trim(),
+        city: document.getElementById("popCity").value.trim(),
+        vlanId: Number(document.getElementById("popVlan").value),
+        nas: document.getElementById("popNas").value,
+        uplink: "sfp-sfpplus1 (10G)", activeUsers: 0, status: "Online"
+      });
+      logActivity("Network", "Added POP / VLAN " + document.getElementById("popName").value.trim());
+      closeModal(); renderMain(); toast("POP / VLAN added");
+    },
+    submitAssignStaticIp(e) {
+      e.preventDefault();
+      const u = document.getElementById("stIpCust").value;
+      const ip = document.getElementById("stIpVal").value.trim();
+      const c = state.customers.find(x => x.username === u);
+      state.staticIps.unshift({ username: u, customerName: c ? c.name : u, ip, pool: "public_static_pool", nas: state.nasList[0].name, assignedAt: nowStr().slice(0, 11) });
+      logActivity("Network", `Assigned Static IP ${ip} to ${u}`);
+      closeModal(); renderMain(); toast(`Static IP ${ip} assigned to ${u}`);
+    },
+    submitAddOlt(e) {
+      e.preventDefault();
+      state.olts.push({
+        id: "OLT-" + (state.olts.length + 1),
+        name: document.getElementById("oltName").value.trim(),
+        ip: document.getElementById("oltIp").value.trim(),
+        vendor: document.getElementById("oltVendor").value,
+        tech: "GPON", ponPorts: Number(document.getElementById("oltPorts").value || 8),
+        onlineOnus: 0, totalOnus: 0, cpuPct: 12, tempC: 36, uptime: "0d 01h", status: "Online"
+      });
+      logActivity("OLT & ONU", "Added OLT device " + document.getElementById("oltName").value.trim());
+      closeModal(); renderMain(); toast("OLT device added");
+    },
+    submitAuthorizeOnu(e, uncfgId) {
+      e.preventDefault();
+      const u = state.unconfiguredOnus.find(x => x.id === uncfgId);
+      if (!u) return;
+      const custUser = document.getElementById("authOnuCust").value;
+      const vlan = Number(document.getElementById("authOnuVlan").value);
+      const cust = state.customers.find(c => c.username === custUser);
+      state.onus.unshift({
+        id: "ONU-" + (state.onus.length + 1),
+        serial: u.serial, customerUser: custUser, customerName: cust ? cust.name : custUser,
+        olt: u.olt, ponPort: u.ponPort, onuIndex: Math.floor(10 + Math.random() * 40),
+        vlan, rxDbm: u.rxDbm, txDbm: 2.1, distanceM: 1250, status: "Online", model: u.model
+      });
+      state.unconfiguredOnus = state.unconfiguredOnus.filter(x => x.id !== uncfgId);
+      logActivity("OLT & ONU", `Authorized ONU ${u.serial} -> ${custUser} (VLAN ${vlan})`);
+      closeModal(); renderSidebar(); this.navigate("oltOnus");
+      toast(`ONU ${u.serial} authorized & linked to ${custUser}!`);
+    },
+    syncOlt(oltId) {
+      const o = state.olts.find(x => x.id === oltId);
+      logActivity("OLT & ONU", `Synced SNMP/Telnet telemetry from ${o ? o.name : oltId}`);
+      toast(`Synced ${o ? o.name : oltId} (${o ? o.onlineOnus : 0} ONUs updated)`);
+    },
+    checkOnuSignal(onuId) {
+      const u = state.onus.find(x => x.id === onuId);
+      if (!u) return;
+      if (u.status === "Online") {
+        u.rxDbm = Number((u.rxDbm + (Math.random() - 0.5) * 0.4).toFixed(1));
+      }
+      renderMain();
+      toast(`Live Rx Signal for ${u.serial}: ${u.rxDbm} dBm`);
+    },
+    rebootOnu(onuId) {
+      const u = state.onus.find(x => x.id === onuId);
+      logActivity("OLT & ONU", `Sent remote reboot command to ONU ${u ? u.serial : onuId}`);
+      toast(`Remote reboot command sent to ${u ? u.serial : onuId}`, "warning");
+    },
+    scanNewOnus() {
+      const sn = "HWTC" + Math.random().toString(16).slice(2, 10).toUpperCase();
+      state.unconfiguredOnus.unshift({ id: "UNCFG-" + Date.now(), serial: sn, olt: state.olts[0].name, ponPort: "0/1/3", rxDbm: -18.7, model: "EG8145V5", discoveredAt: nowStr() });
+      renderSidebar(); renderMain();
+      toast(`Discovered new unconfigured ONU: ${sn}`);
+    },
+    refreshTraffic() {
+      if (window.AIRNOVA_NET_VIEWS) window.AIRNOVA_NET_VIEWS.drawLiveTrafficChart();
+      toast("Live traffic sample updated");
+    },
+    pingAllDevices() {
+      logActivity("Monitoring", `Pinged ${state.nasList.length} NAS + ${state.olts.length} OLT devices (100% Reachable)`);
+      toast(`All ${state.nasList.length} NAS & ${state.olts.length} OLTs reachable (avg 3.4ms)`);
     }
   };
 
