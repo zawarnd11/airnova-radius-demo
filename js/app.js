@@ -28,7 +28,8 @@
       selectedCustomerId: 1,
       dealerBalance: cfg.initialDealerBalance,
       chartsLoaded: { paymentSales: false, paymentData: false, saleData: false, revenue: false },
-      expandedMenus: { customer: true, hrm: false, bulk: false, accounting: false, settings: true },
+      expandedMenus: { customer: false, hrm: false, bulk: false, accounting: false, settings: false },
+      _menuAccordionV1: true,
       expandedRows: {},
       selectedIds: [],
       settingsTab: { superadmin: "general", dealer: "profile", subdealer: "profile" },
@@ -80,8 +81,9 @@
         if (!parsed.settingsTab) {
           parsed.settingsTab = { superadmin: "general", dealer: "profile", subdealer: "profile" };
         }
-        if (parsed.expandedMenus && parsed.expandedMenus.settings === undefined) {
-          parsed.expandedMenus.settings = true;
+        if (!parsed._menuAccordionV1) {
+          parsed.expandedMenus = { customer: false, hrm: false, bulk: false, accounting: false, settings: false };
+          parsed._menuAccordionV1 = true;
         }
         return parsed;
       }
@@ -1564,7 +1566,13 @@
       const lbl = r === "admin" ? "Super Admin" : r === "subdealer" ? "Sub-Dealer" : "Dealer";
       toast(`Switched to ${lbl} Portal View`);
     },
-    toggleMenu(k) { state.expandedMenus[k] = !state.expandedMenus[k]; renderSidebar(); },
+    toggleMenu(k) {
+      const willOpen = !state.expandedMenus[k];
+      Object.keys(state.expandedMenus).forEach(key => { state.expandedMenus[key] = false; });
+      state.expandedMenus[k] = willOpen;
+      saveState();
+      renderSidebar();
+    },
     navigate(v, custId) {
       state.view = v;
       if (custId !== undefined && custId !== null) state.selectedCustomerId = custId;
