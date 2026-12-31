@@ -3,10 +3,20 @@
    All sample entries below are synthetic demo records for testing & customization.
    ============================================================================ */
 window.AIRNOVA_SEED_DATA = {
+  superAdmins: [
+    { id: "SA-1", username: "superadmin", password: "Admin@123", name: "AirNova ISP Owner", phone: "0300-1110001", email: "admin@airnova.pk", roleTitle: "Master Super Admin", status: "Active" },
+    { id: "SA-2", username: "noc_admin", password: "Noc@2026", name: "NOC Operations Admin", phone: "0300-1110002", email: "noc@airnova.pk", roleTitle: "Technical Super Admin", status: "Active" }
+  ],
+
+  dealers: [
+    { id: "DL-1", username: "airnova_main", password: "Dealer@123", name: "AirNova Main Dealer", owner: "Zawar Khan", phone: "0300-5500100", area: "Islamabad & Rawalpindi", balance: 26482, marginPct: 18, status: "Active" },
+    { id: "DL-2", username: "pindi_fiber", password: "Pindi@456", name: "Pindi Fiber Hub", owner: "Imran Qureshi", phone: "0312-5500200", area: "Rawalpindi Central", balance: 18500, marginPct: 15, status: "Active" }
+  ],
+
   subDealers: [
-    { id: "SD-1", username: "tarnol_net", name: "Tarnol Fiber Point", area: "Tarnol, Islamabad", balance: 14200, customers: 412, active: 368, marginPct: 12, status: "Active" },
-    { id: "SD-2", username: "saddar_link", name: "Saddar Link Broadband", area: "Saddar, Rawalpindi", balance: 8750, customers: 289, active: 245, marginPct: 10, status: "Active" },
-    { id: "SD-3", username: "golra_isp", name: "Golra Cable & Fiber", area: "Golra Mor, Rawalpindi", balance: 3100, customers: 164, active: 121, marginPct: 11, status: "Active" }
+    { id: "SD-1", username: "tarnol_net", password: "Sub@1234", name: "Tarnol Fiber Point", parentDealer: "AirNova Main Dealer", phone: "0301-5501101", area: "Tarnol, Islamabad", balance: 14200, customers: 412, active: 368, marginPct: 12, status: "Active" },
+    { id: "SD-2", username: "saddar_link", password: "Sub@2345", name: "Saddar Link Broadband", parentDealer: "AirNova Main Dealer", phone: "0313-5502202", area: "Saddar, Rawalpindi", balance: 8750, customers: 289, active: 245, marginPct: 10, status: "Active" },
+    { id: "SD-3", username: "golra_isp", password: "Sub@3456", name: "Golra Cable & Fiber", parentDealer: "Pindi Fiber Hub", phone: "0333-5503303", area: "Golra Mor, Rawalpindi", balance: 3100, customers: 164, active: 121, marginPct: 11, status: "Active" }
   ],
 
   staff: [

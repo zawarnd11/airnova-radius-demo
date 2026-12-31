@@ -28,9 +28,10 @@
       selectedCustomerId: 1,
       dealerBalance: cfg.initialDealerBalance,
       chartsLoaded: { paymentSales: false, paymentData: false, saleData: false, revenue: false },
-      expandedMenus: { hrm: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false },
-      _menuAccordionV1: true,
+      expandedMenus: { hrm: false, dealer: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false },
+      _menuAccordionV2: true,
       expandedRows: {},
+      revealedPasswords: {},
       selectedIds: [],
       settingsTab: { superadmin: "general", dealer: "profile", subdealer: "profile" },
       profileAccordions: { iptv: true, ledger: true, conn: false, activity: false, docs: false },
@@ -48,6 +49,8 @@
       superAdminSettings: cfg.superAdminSettings,
       dealerSettings: cfg.dealerSettings,
       subDealerSettings: cfg.subDealerSettings,
+      superAdmins: seed.superAdmins || [],
+      dealers: seed.dealers || [],
       subDealers: seed.subDealers,
       staff: seed.staff,
       customers: seed.customers,
@@ -74,6 +77,16 @@
         const parsed = JSON.parse(saved);
         const cfg = window.AIRNOVA_CONFIG || {};
         const seed = window.AIRNOVA_SEED_DATA || {};
+        if (!parsed.superAdmins || !parsed.superAdmins.length) parsed.superAdmins = deepClone(seed.superAdmins || []);
+        if (!parsed.dealers || !parsed.dealers.length) parsed.dealers = deepClone(seed.dealers || []);
+        if (!parsed.revealedPasswords) parsed.revealedPasswords = {};
+        (parsed.subDealers || []).forEach((sd, idx) => {
+          if (!sd.id) sd.id = "SD-" + (idx + 1);
+          if (!sd.password) sd.password = "Sub@" + (1234 + idx * 1111);
+          if (!sd.parentDealer) sd.parentDealer = (parsed.dealers[0] && parsed.dealers[0].name) || "AirNova Main Dealer";
+          if (!sd.phone) sd.phone = "0300-0000000";
+          if (!sd.status) sd.status = "Active";
+        });
         if (!parsed.invalidLogins) parsed.invalidLogins = deepClone(seed.invalidLogins || []);
         if (!parsed.ipPools) parsed.ipPools = deepClone(seed.ipPools || []);
         if (!parsed.popVlans) parsed.popVlans = deepClone(seed.popVlans || []);
@@ -97,9 +110,9 @@
         if (!parsed.settingsTab) {
           parsed.settingsTab = { superadmin: "general", dealer: "profile", subdealer: "profile" };
         }
-        if (!parsed._menuAccordionV1 || parsed.expandedMenus.network === undefined) {
-          parsed.expandedMenus = { hrm: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false };
-          parsed._menuAccordionV1 = true;
+        if (!parsed._menuAccordionV2 || parsed.expandedMenus.dealer === undefined) {
+          parsed.expandedMenus = { hrm: false, dealer: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false };
+          parsed._menuAccordionV2 = true;
         }
         return applyPhpSession(parsed);
       }
@@ -280,6 +293,22 @@
             <button onclick="AN.openModal('addStaff')">+ Add Staff Member</button>
           </div>` : ""}
 
+        <!-- DEALER & SUB-DEALER -->
+        <button onclick="AN.toggleMenu('dealer')" class="nav-btn ${["dealers","subdealers"].includes(state.view) ? "active" : ""}">
+          <span class="nav-btn-left">
+            <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+            Dealer
+          </span>
+          ${chev(state.expandedMenus.dealer)}
+        </button>
+        ${state.expandedMenus.dealer ? `
+          <div class="sub-nav">
+            <button onclick="AN.navigate('dealers')" class="${state.view === "dealers" ? "active" : ""}">${state.role === "admin" ? "All Dealers" : "My Dealer Account"}</button>
+            ${state.role === "admin" ? `<button onclick="AN.openModal('addDealer')">+ Add Dealer</button>` : ""}
+            <button onclick="AN.navigate('subdealers')" class="${state.view === "subdealers" ? "active" : ""}">Sub-Dealers</button>
+            <button onclick="AN.openModal('addSubDealer')">+ Add Sub-Dealer</button>
+          </div>` : ""}
+
         <!-- NETWORK -->
         <button onclick="AN.toggleMenu('network')" class="nav-btn ${["nas","netIpPools","netPopVlans","netStaticIps"].includes(state.view) ? "active" : ""}">
           <span class="nav-btn-left">
@@ -327,10 +356,6 @@
             <button onclick="AN.navigate('monOptical')" class="${state.view === "monOptical" ? "active" : ""}">Optical Signal Alerts (LOS)</button>
             <button onclick="AN.navigate('monRadius')" class="${state.view === "monRadius" ? "active" : ""}">RADIUS & IPTV Monitor</button>
           </div>` : ""}
-
-        <button onclick="AN.navigate('subdealers')" class="nav-btn ${state.view === "subdealers" ? "active" : ""}">
-          <span class="nav-btn-left">${menuIcon} Sub-Dealer</span>
-        </button>
       ` : ""}
 
       <button onclick="AN.toggleMenu('customer')" class="nav-btn ${["customers","profile","invalidLogins","connectionDetails","distributionReport"].includes(state.view) ? "active" : ""}">
@@ -402,6 +427,9 @@
     if (state.role === "admin") {
       html += `
         <div class="nav-section-label">ISP Super Admin</div>
+        <button onclick="AN.navigate('superadmins')" class="nav-btn ${state.view === "superadmins" ? "active" : ""}">
+          <span class="nav-btn-left">${menuIcon} Super Admin Users</span>
+        </button>
         <button onclick="AN.navigate('nas')" class="nav-btn ${state.view === "nas" ? "active" : ""}">
           <span class="nav-btn-left">${menuIcon} NAS Routers</span>
         </button>
@@ -936,26 +964,134 @@
     `;
   }
 
-  function viewSubDealers() {
+  function renderPassCell(key, passVal) {
+    const shown = !!(state.revealedPasswords && state.revealedPasswords[key]);
+    return `
+      <div style="display:flex;align-items:center;gap:5px;">
+        <code style="font-size:11.5px;">${shown ? (passVal || "—") : "••••••••"}</code>
+        <button type="button" onclick="AN.toggleRowPass('${key}')" class="btn btn-xs btn-outline" style="padding:1px 6px;font-size:10.5px;">${shown ? "Hide" : "Show"}</button>
+      </div>
+    `;
+  }
+
+  function viewSuperAdmins() {
+    const list = state.superAdmins || [];
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>SUB-DEALER MANAGEMENT</h1>
-          <button onclick="AN.openModal('addSubDealer')" class="btn btn-sm btn-primary">+ Add Sub-Dealer</button>
+          <h1>SUPER ADMIN ACCOUNTS (${list.length})</h1>
+          <button onclick="AN.openModal('addSuperAdmin')" class="btn btn-sm btn-primary">+ Add Super Admin</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Username</th><th>Business Name</th><th>Area</th><th>Wallet Balance</th><th>Users (Active)</th><th>Margin</th><th>Action</th></tr></thead>
+            <thead><tr><th>Username</th><th>Full Name</th><th>Role / Access</th><th>Phone / Email</th><th>Password</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              ${state.subDealers.map(sd => `
+              ${list.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--an-muted);padding:18px;">No Super Admin accounts found.</td></tr>` : list.map(sa => `
                 <tr>
-                  <td><strong>${sd.username}</strong></td>
-                  <td>${sd.name}</td>
+                  <td><strong><code>${sa.username}</code></strong></td>
+                  <td><strong>${sa.name}</strong></td>
+                  <td><span class="badge badge-registered">${sa.roleTitle || "Super Admin"}</span></td>
+                  <td style="font-size:12px;">${sa.phone || "-"}<br/><span style="color:var(--an-muted);">${sa.email || "-"}</span></td>
+                  <td>${renderPassCell("sa_" + sa.id, sa.password)}</td>
+                  <td><span class="badge ${sa.status === "Active" ? "badge-active" : "badge-disabled"}">${sa.status || "Active"}</span></td>
+                  <td>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <button onclick="AN.openModal('changeSuperAdminPass', '${sa.id}')" class="btn btn-xs btn-outline" title="Change Password">Change Pass</button>
+                      <button onclick="AN.openModal('editSuperAdmin', '${sa.id}')" class="btn btn-xs btn-warning" title="Edit Super Admin">Edit</button>
+                      <button onclick="AN.deleteSuperAdmin('${sa.id}')" class="btn btn-xs btn-danger" title="Delete Super Admin">Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewDealers() {
+    const isAdmin = state.role === "admin";
+    const allDealers = state.dealers || [];
+    const list = isAdmin ? allDealers : allDealers.slice(0, 1);
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>${isAdmin ? `DEALER MANAGEMENT (${list.length})` : "MY DEALER ACCOUNT"}</h1>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${isAdmin ? `<button onclick="AN.openModal('addDealer')" class="btn btn-sm btn-primary">+ Add Dealer</button>` : ""}
+            <button onclick="AN.openModal('addSubDealer')" class="btn btn-sm btn-success">+ Add Sub-Dealer</button>
+            <button onclick="AN.navigate('subdealers')" class="btn btn-sm btn-outline">Sub-Dealers (${(state.subDealers || []).length}) →</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Username</th><th>Dealer / Business Name</th><th>Password</th><th>Area / Phone</th><th>Wallet Balance</th><th>Margin</th><th>Sub-Dealers</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${list.length === 0 ? `<tr><td colspan="9" style="text-align:center;color:var(--an-muted);padding:18px;">No Dealers added yet. Click <strong>+ Add Dealer</strong> to create one.</td></tr>` : list.map(d => {
+                const sdCount = (state.subDealers || []).filter(sd => sd.parentDealer === d.name).length;
+                return `
+                  <tr>
+                    <td><strong><code>${d.username}</code></strong></td>
+                    <td><strong>${d.name}</strong><div style="font-size:11px;color:var(--an-muted);">${d.owner || ""}</div></td>
+                    <td>${renderPassCell("dl_" + d.id, d.password)}</td>
+                    <td style="font-size:12px;">${d.area || "-"}<div style="color:var(--an-muted);">${d.phone || ""}</div></td>
+                    <td style="font-weight:700;color:#16a34a;">${cur(d.balance || 0)}</td>
+                    <td>${d.marginPct || 0}%</td>
+                    <td><button onclick="AN.navigate('subdealers')" class="btn btn-xs btn-outline">${sdCount} Sub-Dealers</button></td>
+                    <td><span class="badge ${d.status === "Active" ? "badge-active" : "badge-disabled"}">${d.status || "Active"}</span></td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        ${isAdmin ? `<button onclick="AN.openModal('topupDealer', '${d.id}')" class="btn btn-xs btn-primary" title="Credit Dealer Wallet">+ Balance</button>` : ""}
+                        <button onclick="AN.openModal('changeDealerPass', '${d.id}')" class="btn btn-xs btn-outline" title="Change Password">Change Pass</button>
+                        <button onclick="AN.openModal('editDealer', '${d.id}')" class="btn btn-xs btn-warning" title="Edit Dealer">Edit</button>
+                        ${isAdmin ? `<button onclick="AN.deleteDealer('${d.id}')" class="btn btn-xs btn-danger" title="Delete Dealer">Delete</button>` : ""}
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function viewSubDealers() {
+    const list = state.subDealers || [];
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>SUB-DEALER MANAGEMENT (${list.length})</h1>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            ${state.role === "admin" ? `<button onclick="AN.navigate('dealers')" class="btn btn-sm btn-outline">← All Dealers</button>` : ""}
+            <button onclick="AN.openModal('addSubDealer')" class="btn btn-sm btn-primary">+ Add Sub-Dealer</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead><tr><th>Username</th><th>Business Name</th><th>Parent Dealer</th><th>Password</th><th>Area</th><th>Wallet Balance</th><th>Users (Active)</th><th>Margin</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${list.length === 0 ? `<tr><td colspan="10" style="text-align:center;color:var(--an-muted);padding:18px;">No Sub-Dealers added yet. Click <strong>+ Add Sub-Dealer</strong> to create one.</td></tr>` : list.map(sd => `
+                <tr>
+                  <td><strong><code>${sd.username}</code></strong></td>
+                  <td><strong>${sd.name}</strong><div style="font-size:11px;color:var(--an-muted);">${sd.phone || ""}</div></td>
+                  <td><span class="badge badge-info">${sd.parentDealer || "AirNova Main Dealer"}</span></td>
+                  <td>${renderPassCell("sd_" + sd.id, sd.password)}</td>
                   <td>${sd.area}</td>
-                  <td style="font-weight:700;color:#16a34a;">${cur(sd.balance)}</td>
-                  <td>${sd.customers} (<strong>${sd.active}</strong>)</td>
-                  <td>${sd.marginPct}%</td>
-                  <td><button onclick="AN.openModal('transferBalance', '${sd.id}')" class="btn btn-xs btn-primary">Transfer Balance</button></td>
+                  <td style="font-weight:700;color:#16a34a;">${cur(sd.balance || 0)}</td>
+                  <td>${sd.customers || 0} (<strong>${sd.active || 0}</strong>)</td>
+                  <td>${sd.marginPct || 10}%</td>
+                  <td><span class="badge ${(sd.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${sd.status || "Active"}</span></td>
+                  <td>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <button onclick="AN.openModal('transferBalance', '${sd.id}')" class="btn btn-xs btn-primary" title="Transfer Wallet Balance">Transfer</button>
+                      <button onclick="AN.openModal('changeSubDealerPass', '${sd.id}')" class="btn btn-xs btn-outline" title="Change Password">Change Pass</button>
+                      <button onclick="AN.openModal('editSubDealer', '${sd.id}')" class="btn btn-xs btn-warning" title="Edit Sub-Dealer">Edit</button>
+                      <button onclick="AN.deleteSubDealer('${sd.id}')" class="btn btn-xs btn-danger" title="Delete Sub-Dealer">Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join("")}
             </tbody>
@@ -1321,6 +1457,8 @@
       invalidLogins: viewInvalidLogins,
       connectionDetails: viewConnectionDetails,
       distributionReport: viewDistributionReport,
+      superadmins: viewSuperAdmins,
+      dealers: viewDealers,
       subdealers: viewSubDealers,
       hrm: viewHRM,
       bulk: viewBulk,
@@ -1582,14 +1720,202 @@
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Transfer</button></div>
         </form>
       `;
+    } else if (type === "addSuperAdmin") {
+      html = `
+        <div class="panel-header"><h3>ADD SUPER ADMIN ACCOUNT</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddSuperAdmin(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Username *</label><input id="saUser" class="form-ctrl" required placeholder="admin_ops" /></div>
+            <div><label class="form-label">Password *</label><input id="saPass" type="text" class="form-ctrl" required placeholder="Admin@2026" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Full Name *</label><input id="saName" class="form-ctrl" required placeholder="Operations Manager" /></div>
+            <div><label class="form-label">Role / Title</label><input id="saRoleTitle" class="form-ctrl" value="Super Admin" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Phone</label><input id="saPhone" class="form-ctrl" placeholder="0300-1112233" /></div>
+            <div><label class="form-label">Email</label><input id="saEmail" type="email" class="form-ctrl" placeholder="ops@airnova.pk" /></div>
+          </div>
+          <div>
+            <label class="form-label">Status</label>
+            <select id="saStatus" class="form-ctrl"><option value="Active">Active</option><option value="Disabled">Disabled</option></select>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Create Super Admin</button></div>
+        </form>
+      `;
+    } else if (type === "editSuperAdmin") {
+      const sa = (state.superAdmins || []).find(x => x.id === param);
+      if (!sa) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      html = `
+        <div class="panel-header"><h3>EDIT SUPER ADMIN — ${escAttr(sa.username)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditSuperAdmin(event, '${sa.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Username *</label><input id="editSaUser" class="form-ctrl" value="${escAttr(sa.username)}" required /></div>
+            <div><label class="form-label">Full Name *</label><input id="editSaName" class="form-ctrl" value="${escAttr(sa.name)}" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Role / Title</label><input id="editSaRoleTitle" class="form-ctrl" value="${escAttr(sa.roleTitle || "Super Admin")}" /></div>
+            <div><label class="form-label">Status</label><select id="editSaStatus" class="form-ctrl"><option value="Active" ${(sa.status || "Active") === "Active" ? "selected" : ""}>Active</option><option value="Disabled" ${sa.status === "Disabled" ? "selected" : ""}>Disabled</option></select></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Phone</label><input id="editSaPhone" class="form-ctrl" value="${escAttr(sa.phone)}" /></div>
+            <div><label class="form-label">Email</label><input id="editSaEmail" type="email" class="form-ctrl" value="${escAttr(sa.email)}" /></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+        </form>
+      `;
+    } else if (type === "changeSuperAdminPass") {
+      const sa = (state.superAdmins || []).find(x => x.id === param);
+      if (!sa) return;
+      html = `
+        <div class="panel-header"><h3>CHANGE PASSWORD — ${sa.username} (Super Admin)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitChangeSuperAdminPass(event, '${sa.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Current Password</label><input class="form-ctrl" value="${sa.password || ""}" readonly style="background:#f8fafc;" /></div>
+          <div><label class="form-label">New Password *</label><input id="saNewPass" type="text" class="form-ctrl" required minlength="4" placeholder="Enter new password" /></div>
+          <div><label class="form-label">Confirm New Password *</label><input id="saConfPass" type="text" class="form-ctrl" required minlength="4" placeholder="Re-enter new password" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Update Password</button></div>
+        </form>
+      `;
+    } else if (type === "addDealer") {
+      html = `
+        <div class="panel-header"><h3>ADD NEW DEALER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitAddDealer(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Username *</label><input id="dlUser" class="form-ctrl" required placeholder="lahore_fiber" /></div>
+            <div><label class="form-label">Password *</label><input id="dlPass" type="text" class="form-ctrl" required placeholder="Dealer@123" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Dealer / Business Name *</label><input id="dlName" class="form-ctrl" required placeholder="Lahore Fiber Networks" /></div>
+            <div><label class="form-label">Owner / Contact Name</label><input id="dlOwner" class="form-ctrl" placeholder="Kashif Ali" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Phone</label><input id="dlPhone" class="form-ctrl" placeholder="0300-5500300" /></div>
+            <div><label class="form-label">Area / City *</label><input id="dlArea" class="form-ctrl" required placeholder="Islamabad / Rawalpindi" /></div>
+          </div>
+          <div class="three-col">
+            <div><label class="form-label">Opening Balance (${state.brand.currency})</label><input id="dlBal" type="number" class="form-ctrl" value="10000" min="0" /></div>
+            <div><label class="form-label">Margin %</label><input id="dlMargin" type="number" class="form-ctrl" value="15" min="0" max="50" /></div>
+            <div><label class="form-label">Status</label><select id="dlStatus" class="form-ctrl"><option value="Active">Active</option><option value="Disabled">Disabled</option></select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Create Dealer</button></div>
+        </form>
+      `;
+    } else if (type === "editDealer") {
+      const d = (state.dealers || []).find(x => x.id === param);
+      if (!d) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      html = `
+        <div class="panel-header"><h3>EDIT DEALER — ${escAttr(d.username)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditDealer(event, '${d.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Username *</label><input id="editDlUser" class="form-ctrl" value="${escAttr(d.username)}" required /></div>
+            <div><label class="form-label">Dealer / Business Name *</label><input id="editDlName" class="form-ctrl" value="${escAttr(d.name)}" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Owner / Contact Name</label><input id="editDlOwner" class="form-ctrl" value="${escAttr(d.owner)}" /></div>
+            <div><label class="form-label">Phone</label><input id="editDlPhone" class="form-ctrl" value="${escAttr(d.phone)}" /></div>
+          </div>
+          <div><label class="form-label">Area / City *</label><input id="editDlArea" class="form-ctrl" value="${escAttr(d.area)}" required /></div>
+          <div class="three-col">
+            <div><label class="form-label">Wallet Balance (${state.brand.currency})</label><input id="editDlBal" type="number" class="form-ctrl" value="${d.balance || 0}" ${state.role !== "admin" ? "readonly" : ""} /></div>
+            <div><label class="form-label">Margin %</label><input id="editDlMargin" type="number" class="form-ctrl" value="${d.marginPct || 15}" min="0" max="50" /></div>
+            <div><label class="form-label">Status</label><select id="editDlStatus" class="form-ctrl"><option value="Active" ${(d.status || "Active") === "Active" ? "selected" : ""}>Active</option><option value="Disabled" ${d.status === "Disabled" ? "selected" : ""}>Disabled</option></select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+        </form>
+      `;
+    } else if (type === "changeDealerPass") {
+      const d = (state.dealers || []).find(x => x.id === param);
+      if (!d) return;
+      html = `
+        <div class="panel-header"><h3>CHANGE PASSWORD — ${d.username} (Dealer)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitChangeDealerPass(event, '${d.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Current Password</label><input class="form-ctrl" value="${d.password || ""}" readonly style="background:#f8fafc;" /></div>
+          <div><label class="form-label">New Password *</label><input id="dlNewPass" type="text" class="form-ctrl" required minlength="4" placeholder="Enter new password" /></div>
+          <div><label class="form-label">Confirm New Password *</label><input id="dlConfPass" type="text" class="form-ctrl" required minlength="4" placeholder="Re-enter new password" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Update Password</button></div>
+        </form>
+      `;
+    } else if (type === "topupDealer") {
+      const d = (state.dealers || []).find(x => x.id === param);
+      if (!d) return;
+      html = `
+        <div class="panel-header"><h3>ADD DEALER BALANCE → ${d.name}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitTopupDealer(event, '${d.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12px;color:var(--an-muted);">Current Balance: <strong>${cur(d.balance || 0)}</strong></div>
+          <div><label class="form-label">Credit Amount (${state.brand.currency}) *</label><input id="dlTopupAmt" type="number" class="form-ctrl" value="20000" min="100" required /></div>
+          <div><label class="form-label">Reference / Note</label><input id="dlTopupNote" class="form-ctrl" value="Super Admin Wallet Credit" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Credit Dealer</button></div>
+        </form>
+      `;
     } else if (type === "addSubDealer") {
+      const dealerNames = (state.dealers || []).map(d => d.name);
+      if (!dealerNames.length) dealerNames.push("AirNova Main Dealer");
       html = `
         <div class="panel-header"><h3>ADD SUB-DEALER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitAddSubDealer(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
-          <div><label class="form-label">Username</label><input id="sdUser" class="form-ctrl" required /></div>
-          <div><label class="form-label">Business Name</label><input id="sdName" class="form-ctrl" required /></div>
-          <div><label class="form-label">Area</label><input id="sdArea" class="form-ctrl" required /></div>
-          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save</button></div>
+          <div class="two-col">
+            <div><label class="form-label">Username *</label><input id="sdUser" class="form-ctrl" required placeholder="f11_fiber" /></div>
+            <div><label class="form-label">Password *</label><input id="sdPass" type="text" class="form-ctrl" required placeholder="Sub@1234" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Business / Shop Name *</label><input id="sdName" class="form-ctrl" required placeholder="F-11 Fiber Point" /></div>
+            <div>
+              <label class="form-label">Parent Dealer</label>
+              <select id="sdParent" class="form-ctrl">${dealerNames.map(dn => `<option value="${dn}">${dn}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Area *</label><input id="sdArea" class="form-ctrl" required placeholder="Sector F-11, Islamabad" /></div>
+            <div><label class="form-label">Phone</label><input id="sdPhone" class="form-ctrl" placeholder="0301-5509988" /></div>
+          </div>
+          <div class="three-col">
+            <div><label class="form-label">Opening Balance</label><input id="sdBal" type="number" class="form-ctrl" value="0" min="0" /></div>
+            <div><label class="form-label">Margin %</label><input id="sdMargin" type="number" class="form-ctrl" value="10" min="0" max="50" /></div>
+            <div><label class="form-label">Status</label><select id="sdStatus" class="form-ctrl"><option value="Active">Active</option><option value="Disabled">Disabled</option></select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Create Sub-Dealer</button></div>
+        </form>
+      `;
+    } else if (type === "editSubDealer") {
+      const sd = (state.subDealers || []).find(x => x.id === param);
+      if (!sd) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      const dealerNames = Array.from(new Set([...(state.dealers || []).map(d => d.name), sd.parentDealer, "AirNova Main Dealer"].filter(Boolean)));
+      html = `
+        <div class="panel-header"><h3>EDIT SUB-DEALER — ${escAttr(sd.username)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditSubDealer(event, '${sd.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">Username *</label><input id="editSdUser" class="form-ctrl" value="${escAttr(sd.username)}" required /></div>
+            <div><label class="form-label">Business / Shop Name *</label><input id="editSdName" class="form-ctrl" value="${escAttr(sd.name)}" required /></div>
+          </div>
+          <div class="two-col">
+            <div>
+              <label class="form-label">Parent Dealer</label>
+              <select id="editSdParent" class="form-ctrl">${dealerNames.map(dn => `<option value="${escAttr(dn)}" ${sd.parentDealer === dn ? "selected" : ""}>${dn}</option>`).join("")}</select>
+            </div>
+            <div><label class="form-label">Phone</label><input id="editSdPhone" class="form-ctrl" value="${escAttr(sd.phone)}" /></div>
+          </div>
+          <div><label class="form-label">Area *</label><input id="editSdArea" class="form-ctrl" value="${escAttr(sd.area)}" required /></div>
+          <div class="three-col">
+            <div><label class="form-label">Wallet Balance</label><input id="editSdBal" type="number" class="form-ctrl" value="${sd.balance || 0}" /></div>
+            <div><label class="form-label">Margin %</label><input id="editSdMargin" type="number" class="form-ctrl" value="${sd.marginPct || 10}" min="0" max="50" /></div>
+            <div><label class="form-label">Status</label><select id="editSdStatus" class="form-ctrl"><option value="Active" ${(sd.status || "Active") === "Active" ? "selected" : ""}>Active</option><option value="Disabled" ${sd.status === "Disabled" ? "selected" : ""}>Disabled</option></select></div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+        </form>
+      `;
+    } else if (type === "changeSubDealerPass") {
+      const sd = (state.subDealers || []).find(x => x.id === param);
+      if (!sd) return;
+      html = `
+        <div class="panel-header"><h3>CHANGE PASSWORD — ${sd.username} (Sub-Dealer)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitChangeSubDealerPass(event, '${sd.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><label class="form-label">Current Password</label><input class="form-ctrl" value="${sd.password || ""}" readonly style="background:#f8fafc;" /></div>
+          <div><label class="form-label">New Password *</label><input id="sdNewPass" type="text" class="form-ctrl" required minlength="4" placeholder="Enter new password" /></div>
+          <div><label class="form-label">Confirm New Password *</label><input id="sdConfPass" type="text" class="form-ctrl" required minlength="4" placeholder="Re-enter new password" /></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Update Password</button></div>
         </form>
       `;
     } else if (type === "addStaff") {
@@ -1957,10 +2283,10 @@
     setRole(r) {
       state.role = r;
       if (r === "dealer") {
-        if (state.view === "nas" || state.view === "packages") state.view = "dashboard";
+        if (["nas","packages","superadmins"].includes(state.view)) state.view = "dashboard";
         if (state.view === "settingsSuperAdmin") state.view = "settingsDealer";
       } else if (r === "subdealer") {
-        if (["nas","packages","subdealers","hrm"].includes(state.view)) state.view = "dashboard";
+        if (["nas","packages","superadmins","dealers","subdealers","hrm"].includes(state.view)) state.view = "dashboard";
         if (state.view === "settingsSuperAdmin" || state.view === "settingsDealer") state.view = "settingsSubDealer";
       } else if (r === "admin") {
         if (state.view === "settingsDealer" || state.view === "settingsSubDealer") state.view = "settingsSuperAdmin";
@@ -2246,10 +2572,211 @@
       state.accountingLedger.unshift({ date: nowStr(), type: "Debit", category: "Sub-Dealer Transfer", ref: "TRF-" + Math.floor(1000+Math.random()*9000), desc: `To ${sd.name}`, amount: amt, balanceAfter: state.dealerBalance });
       closeModal(); renderHeader(); renderMain(); toast(`Transferred ${cur(amt)} to ${sd.name}`);
     },
+    toggleRowPass(key) {
+      if (!state.revealedPasswords) state.revealedPasswords = {};
+      state.revealedPasswords[key] = !state.revealedPasswords[key];
+      renderMain();
+    },
+    submitAddSuperAdmin(e) {
+      e.preventDefault();
+      const username = document.getElementById("saUser").value.trim();
+      const password = document.getElementById("saPass").value;
+      if ((state.superAdmins || []).some(x => x.username.toLowerCase() === username.toLowerCase())) {
+        toast("Username already exists!", "error"); return;
+      }
+      const nextNum = Math.max(0, ...(state.superAdmins || []).map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
+      state.superAdmins.push({
+        id: "SA-" + nextNum,
+        username,
+        password,
+        name: document.getElementById("saName").value.trim(),
+        roleTitle: document.getElementById("saRoleTitle").value.trim() || "Super Admin",
+        phone: document.getElementById("saPhone").value.trim(),
+        email: document.getElementById("saEmail").value.trim(),
+        status: document.getElementById("saStatus").value || "Active"
+      });
+      logActivity("Super Admin", `Created Super Admin account ${username}`);
+      closeModal(); this.navigate("superadmins"); toast(`Super Admin ${username} created`);
+    },
+    submitEditSuperAdmin(e, saId) {
+      e.preventDefault();
+      const sa = (state.superAdmins || []).find(x => x.id === saId);
+      if (!sa) return;
+      const username = document.getElementById("editSaUser").value.trim();
+      if ((state.superAdmins || []).some(x => x.id !== saId && x.username.toLowerCase() === username.toLowerCase())) {
+        toast("Username already exists!", "error"); return;
+      }
+      sa.username = username;
+      sa.name = document.getElementById("editSaName").value.trim();
+      sa.roleTitle = document.getElementById("editSaRoleTitle").value.trim() || "Super Admin";
+      sa.phone = document.getElementById("editSaPhone").value.trim();
+      sa.email = document.getElementById("editSaEmail").value.trim();
+      sa.status = document.getElementById("editSaStatus").value || "Active";
+      logActivity("Super Admin", `Updated Super Admin account ${sa.username}`);
+      closeModal(); renderMain(); toast(`Super Admin ${sa.username} updated`);
+    },
+    submitChangeSuperAdminPass(e, saId) {
+      e.preventDefault();
+      const sa = (state.superAdmins || []).find(x => x.id === saId);
+      if (!sa) return;
+      const np = document.getElementById("saNewPass").value;
+      const cp = document.getElementById("saConfPass").value;
+      if (np !== cp) { toast("New password and confirm password do not match!", "error"); return; }
+      sa.password = np;
+      logActivity("Super Admin", `Changed password for Super Admin ${sa.username}`);
+      closeModal(); renderMain(); toast(`Password updated for ${sa.username}`);
+    },
+    deleteSuperAdmin(saId) {
+      const list = state.superAdmins || [];
+      const sa = list.find(x => x.id === saId);
+      if (!sa) return;
+      if (list.length <= 1) { toast("Cannot delete the last Super Admin account!", "error"); return; }
+      if (!confirm(`Delete Super Admin account "${sa.username}" (${sa.name})?`)) return;
+      state.superAdmins = list.filter(x => x.id !== saId);
+      logActivity("Super Admin", `Deleted Super Admin account ${sa.username}`);
+      renderMain(); toast(`Super Admin ${sa.username} deleted`, "warning");
+    },
+    submitAddDealer(e) {
+      e.preventDefault();
+      const username = document.getElementById("dlUser").value.trim();
+      const password = document.getElementById("dlPass").value;
+      if ((state.dealers || []).some(x => x.username.toLowerCase() === username.toLowerCase())) {
+        toast("Dealer username already exists!", "error"); return;
+      }
+      const nextNum = Math.max(0, ...(state.dealers || []).map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
+      const name = document.getElementById("dlName").value.trim();
+      state.dealers.push({
+        id: "DL-" + nextNum,
+        username,
+        password,
+        name,
+        owner: document.getElementById("dlOwner").value.trim(),
+        phone: document.getElementById("dlPhone").value.trim(),
+        area: document.getElementById("dlArea").value.trim(),
+        balance: Number(document.getElementById("dlBal").value || 0),
+        marginPct: Number(document.getElementById("dlMargin").value || 15),
+        status: document.getElementById("dlStatus").value || "Active"
+      });
+      logActivity("Dealer", `Created Dealer ${name} (${username})`);
+      closeModal(); this.navigate("dealers"); toast(`Dealer ${name} created`);
+    },
+    submitEditDealer(e, dlId) {
+      e.preventDefault();
+      const d = (state.dealers || []).find(x => x.id === dlId);
+      if (!d) return;
+      const username = document.getElementById("editDlUser").value.trim();
+      if ((state.dealers || []).some(x => x.id !== dlId && x.username.toLowerCase() === username.toLowerCase())) {
+        toast("Dealer username already exists!", "error"); return;
+      }
+      const oldName = d.name;
+      d.username = username;
+      d.name = document.getElementById("editDlName").value.trim();
+      d.owner = document.getElementById("editDlOwner").value.trim();
+      d.phone = document.getElementById("editDlPhone").value.trim();
+      d.area = document.getElementById("editDlArea").value.trim();
+      if (state.role === "admin") d.balance = Number(document.getElementById("editDlBal").value || 0);
+      d.marginPct = Number(document.getElementById("editDlMargin").value || 15);
+      d.status = document.getElementById("editDlStatus").value || "Active";
+      if (oldName !== d.name) {
+        (state.subDealers || []).forEach(sd => { if (sd.parentDealer === oldName) sd.parentDealer = d.name; });
+      }
+      logActivity("Dealer", `Updated Dealer ${d.name} (${d.username})`);
+      closeModal(); renderMain(); toast(`Dealer ${d.name} updated`);
+    },
+    submitChangeDealerPass(e, dlId) {
+      e.preventDefault();
+      const d = (state.dealers || []).find(x => x.id === dlId);
+      if (!d) return;
+      const np = document.getElementById("dlNewPass").value;
+      const cp = document.getElementById("dlConfPass").value;
+      if (np !== cp) { toast("New password and confirm password do not match!", "error"); return; }
+      d.password = np;
+      logActivity("Dealer", `Changed password for Dealer ${d.username}`);
+      closeModal(); renderMain(); toast(`Password updated for Dealer ${d.username}`);
+    },
+    submitTopupDealer(e, dlId) {
+      e.preventDefault();
+      const d = (state.dealers || []).find(x => x.id === dlId);
+      if (!d) return;
+      const amt = Number(document.getElementById("dlTopupAmt").value || 0);
+      if (amt <= 0) return;
+      d.balance = (d.balance || 0) + amt;
+      if (dlId === "DL-1") state.dealerBalance = d.balance;
+      logActivity("Dealer", `Credited ${cur(amt)} to Dealer ${d.name}`);
+      closeModal(); renderHeader(); renderMain(); toast(`Credited ${cur(amt)} to ${d.name}`);
+    },
+    deleteDealer(dlId) {
+      const d = (state.dealers || []).find(x => x.id === dlId);
+      if (!d) return;
+      if (!confirm(`Delete Dealer "${d.name}" (${d.username})?`)) return;
+      state.dealers = state.dealers.filter(x => x.id !== dlId);
+      logActivity("Dealer", `Deleted Dealer ${d.name} (${d.username})`);
+      renderMain(); toast(`Dealer ${d.name} deleted`, "warning");
+    },
     submitAddSubDealer(e) {
       e.preventDefault();
-      state.subDealers.push({ id: "SD-" + (state.subDealers.length + 1), username: document.getElementById("sdUser").value, name: document.getElementById("sdName").value, area: document.getElementById("sdArea").value, balance: 0, customers: 0, active: 0, marginPct: 10, status: "Active" });
-      closeModal(); renderMain(); toast("Sub-Dealer added");
+      const username = document.getElementById("sdUser").value.trim();
+      const password = document.getElementById("sdPass") ? document.getElementById("sdPass").value : "Sub@1234";
+      if ((state.subDealers || []).some(x => x.username.toLowerCase() === username.toLowerCase())) {
+        toast("Sub-Dealer username already exists!", "error"); return;
+      }
+      const nextNum = Math.max(0, ...(state.subDealers || []).map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
+      const name = document.getElementById("sdName").value.trim();
+      const parentDealer = document.getElementById("sdParent") ? document.getElementById("sdParent").value : ((state.dealers && state.dealers[0] && state.dealers[0].name) || "AirNova Main Dealer");
+      state.subDealers.push({
+        id: "SD-" + nextNum,
+        username,
+        password,
+        name,
+        parentDealer,
+        phone: document.getElementById("sdPhone") ? document.getElementById("sdPhone").value.trim() : "",
+        area: document.getElementById("sdArea").value.trim(),
+        balance: Number(document.getElementById("sdBal") ? document.getElementById("sdBal").value : 0),
+        customers: 0,
+        active: 0,
+        marginPct: Number(document.getElementById("sdMargin") ? document.getElementById("sdMargin").value : 10),
+        status: document.getElementById("sdStatus") ? document.getElementById("sdStatus").value : "Active"
+      });
+      logActivity("Sub-Dealer", `Created Sub-Dealer ${name} (${username}) under ${parentDealer}`);
+      closeModal(); this.navigate("subdealers"); toast(`Sub-Dealer ${name} added`);
+    },
+    submitEditSubDealer(e, sdId) {
+      e.preventDefault();
+      const sd = (state.subDealers || []).find(x => x.id === sdId);
+      if (!sd) return;
+      const username = document.getElementById("editSdUser").value.trim();
+      if ((state.subDealers || []).some(x => x.id !== sdId && x.username.toLowerCase() === username.toLowerCase())) {
+        toast("Sub-Dealer username already exists!", "error"); return;
+      }
+      sd.username = username;
+      sd.name = document.getElementById("editSdName").value.trim();
+      sd.parentDealer = document.getElementById("editSdParent").value;
+      sd.phone = document.getElementById("editSdPhone").value.trim();
+      sd.area = document.getElementById("editSdArea").value.trim();
+      sd.balance = Number(document.getElementById("editSdBal").value || 0);
+      sd.marginPct = Number(document.getElementById("editSdMargin").value || 10);
+      sd.status = document.getElementById("editSdStatus").value || "Active";
+      logActivity("Sub-Dealer", `Updated Sub-Dealer ${sd.name} (${sd.username})`);
+      closeModal(); renderMain(); toast(`Sub-Dealer ${sd.name} updated`);
+    },
+    submitChangeSubDealerPass(e, sdId) {
+      e.preventDefault();
+      const sd = (state.subDealers || []).find(x => x.id === sdId);
+      if (!sd) return;
+      const np = document.getElementById("sdNewPass").value;
+      const cp = document.getElementById("sdConfPass").value;
+      if (np !== cp) { toast("New password and confirm password do not match!", "error"); return; }
+      sd.password = np;
+      logActivity("Sub-Dealer", `Changed password for Sub-Dealer ${sd.username}`);
+      closeModal(); renderMain(); toast(`Password updated for Sub-Dealer ${sd.username}`);
+    },
+    deleteSubDealer(sdId) {
+      const sd = (state.subDealers || []).find(x => x.id === sdId);
+      if (!sd) return;
+      if (!confirm(`Delete Sub-Dealer "${sd.name}" (${sd.username})?`)) return;
+      state.subDealers = state.subDealers.filter(x => x.id !== sdId);
+      logActivity("Sub-Dealer", `Deleted Sub-Dealer ${sd.name} (${sd.username})`);
+      renderMain(); toast(`Sub-Dealer ${sd.name} deleted`, "warning");
     },
     submitAddStaff(e) {
       e.preventDefault();
