@@ -76,7 +76,7 @@ window.AIRNOVA_SETTINGS_VIEWS = {
             <label class="setting-toggle"><span>Reject login & log to Invalid Logins on MAC Mismatch</span><input id="sa_rejMac" type="checkbox" ${s.rejectOnMacMismatch ? "checked" : ""} /></label>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-            <button type="button" onclick="AN.navigate('nas')" class="btn btn-outline">Manage NAS / MikroTik Routers (${state.nasList.length}) →</button>
+            <button type="button" onclick="AN.navigate('nas')" class="btn btn-outline">Manage NAS Routers (${state.nasList.length}) →</button>
             <button type="submit" class="btn btn-primary">Save FreeRADIUS Settings</button>
           </div>
         </form>

@@ -21,6 +21,39 @@ if ($method === 'POST') {
     $entity = $body['entity'] ?? '';
 
     if ($entity === 'nas') {
+        $action = trim($body['action'] ?? 'create');
+
+        if ($action === 'update') {
+            $id = (int)($body['id'] ?? 0);
+            $ip = trim($body['nasname'] ?? '');
+            $short = trim($body['shortname'] ?? '');
+            $secret = trim($body['secret'] ?? 'airnova_radius_secret');
+            $port = (int)($body['ports'] ?? 3799);
+            $desc = trim($body['description'] ?? 'MikroTik PPPoE');
+            if ($id <= 0 || !$ip || !$short) {
+                json_response(['ok' => false, 'error' => 'id, nasname and shortname required'], 422);
+            }
+            $stmt = $pdo->prepare('UPDATE nas SET nasname = ?, shortname = ?, ports = ?, secret = ?, description = ? WHERE id = ?');
+            $stmt->execute([$ip, $short, $port, $secret, $desc, $id]);
+            log_activity($user, 'NAS Routers', "Updated NAS router #{$id} {$short} ({$ip})");
+            json_response(['ok' => true, 'updated' => $stmt->rowCount()]);
+        }
+
+        if ($action === 'delete') {
+            $id = (int)($body['id'] ?? 0);
+            if ($id <= 0) {
+                json_response(['ok' => false, 'error' => 'Valid NAS id required'], 422);
+            }
+            $existing = $pdo->prepare('SELECT shortname, nasname FROM nas WHERE id = ?');
+            $existing->execute([$id]);
+            $row = $existing->fetch();
+            $stmt = $pdo->prepare('DELETE FROM nas WHERE id = ?');
+            $stmt->execute([$id]);
+            $label = $row ? "{$row['shortname']} ({$row['nasname']})" : "#{$id}";
+            log_activity($user, 'NAS Routers', "Deleted NAS router {$label}");
+            json_response(['ok' => true, 'deleted' => $stmt->rowCount()]);
+        }
+
         $ip = trim($body['nasname'] ?? '');
         $short = trim($body['shortname'] ?? '');
         $secret = trim($body['secret'] ?? 'airnova_radius_secret');
@@ -30,7 +63,7 @@ if ($method === 'POST') {
 
         $pdo->prepare('INSERT INTO nas (nasname, shortname, type, ports, secret, description) VALUES (?, ?, "other", ?, ?, ?)')
             ->execute([$ip, $short, $port, $secret, $desc]);
-        log_activity($user, 'NAS', "Added NAS {$short} ({$ip})");
+        log_activity($user, 'NAS Routers', "Added NAS router {$short} ({$ip})");
         json_response(['ok' => true, 'id' => (int)$pdo->lastInsertId()], 201);
     }
 

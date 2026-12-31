@@ -287,7 +287,7 @@
         </button>
         ${state.expandedMenus.network ? `
           <div class="sub-nav">
-            <button onclick="AN.navigate('nas')" class="${state.view === "nas" ? "active" : ""}">NAS / Routers (MikroTik & BNG)</button>
+            <button onclick="AN.navigate('nas')" class="${state.view === "nas" ? "active" : ""}">NAS Routers</button>
             <button onclick="AN.navigate('netIpPools')" class="${state.view === "netIpPools" ? "active" : ""}">IP Pools & Subnets</button>
             <button onclick="AN.navigate('netPopVlans')" class="${state.view === "netPopVlans" ? "active" : ""}">VLANs & POP Areas</button>
             <button onclick="AN.navigate('netStaticIps')" class="${state.view === "netStaticIps" ? "active" : ""}">Static IP Assignments</button>
@@ -400,7 +400,7 @@
       html += `
         <div class="nav-section-label">ISP Super Admin</div>
         <button onclick="AN.navigate('nas')" class="nav-btn ${state.view === "nas" ? "active" : ""}">
-          <span class="nav-btn-left">${menuIcon} NAS / FreeRADIUS</span>
+          <span class="nav-btn-left">${menuIcon} NAS Routers</span>
         </button>
         <button onclick="AN.navigate('packages')" class="nav-btn ${state.view === "packages" ? "active" : ""}">
           <span class="nav-btn-left">${menuIcon} Packages & Bundles</span>
@@ -1144,18 +1144,28 @@
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>NAS / MIKROTIK / HUAWEI BNG (FREERADIUS)</h1>
-          <button onclick="AN.openModal('addNas')" class="btn btn-sm btn-primary">+ Add NAS</button>
+          <h1>NAS ROUTERS (${state.nasList.length})</h1>
+          <button onclick="AN.openModal('addNas')" class="btn btn-sm btn-primary">+ Add NAS Router</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
             <thead><tr><th>Name</th><th>IP Address</th><th>Vendor / Model</th><th>CoA Port</th><th>Active Sessions</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              ${state.nasList.map(n => `
+              ${state.nasList.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--an-muted);padding:18px;">No NAS routers added yet. Click <strong>+ Add NAS Router</strong> to add one.</td></tr>` : state.nasList.map(n => `
                 <tr>
-                  <td><strong>${n.name}</strong></td><td><code>${n.ip}</code></td><td>${n.vendor}</td><td>${n.coaPort}</td>
-                  <td><strong>${n.onlineSessions}</strong></td><td><span class="badge badge-active">${n.status}</span></td>
-                  <td><button onclick="AN.pingNas('${n.ip}', ${n.coaPort})" class="btn btn-xs btn-outline">Test CoA</button></td>
+                  <td><strong>${n.name}</strong></td>
+                  <td><code>${n.ip}</code></td>
+                  <td>${n.vendor}</td>
+                  <td>${n.coaPort || 3799}</td>
+                  <td><strong>${n.onlineSessions || 0}</strong></td>
+                  <td><span class="badge ${n.status === "Online" ? "badge-active" : "badge-expired"}">${n.status || "Online"}</span></td>
+                  <td>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <button onclick="AN.pingNas('${n.ip}', ${n.coaPort || 3799})" class="btn btn-xs btn-outline" title="Test CoA / Disconnect">Test CoA</button>
+                      <button onclick="AN.openModal('editNas', '${n.id}')" class="btn btn-xs btn-warning" title="Edit NAS Router">Edit</button>
+                      <button onclick="AN.deleteNas('${n.id}')" class="btn btn-xs btn-danger" title="Delete NAS Router">Delete</button>
+                    </div>
+                  </td>
                 </tr>
               `).join("")}
             </tbody>
@@ -1597,11 +1607,49 @@
         <div class="panel-header"><h3>ADD NAS ROUTER</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitAddNas(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
           <div class="two-col">
-            <div><label class="form-label">NAS Name</label><input id="nasName" class="form-ctrl" required placeholder="MT-ISB-03" /></div>
-            <div><label class="form-label">IP Address</label><input id="nasIp" class="form-ctrl" required placeholder="103.255.4.55" /></div>
+            <div><label class="form-label">NAS Name *</label><input id="nasName" class="form-ctrl" required placeholder="MT-ISB-03" /></div>
+            <div><label class="form-label">IP Address *</label><input id="nasIp" class="form-ctrl" required placeholder="103.255.4.55" /></div>
           </div>
-          <div><label class="form-label">Vendor / Model</label><input id="nasVendor" class="form-ctrl" value="MikroTik CCR2004" /></div>
-          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add NAS</button></div>
+          <div class="two-col">
+            <div><label class="form-label">Vendor / Model</label><input id="nasVendor" class="form-ctrl" value="MikroTik CCR2004" /></div>
+            <div><label class="form-label">CoA Port</label><input id="nasCoaPort" type="number" class="form-ctrl" value="3799" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">RADIUS Secret</label><input id="nasSecret" class="form-ctrl" value="airnova_radius_secret" required /></div>
+            <div>
+              <label class="form-label">Status</label>
+              <select id="nasStatus" class="form-ctrl"><option value="Online">Online</option><option value="Offline">Offline</option></select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Add NAS Router</button></div>
+        </form>
+      `;
+    } else if (type === "editNas") {
+      const n = state.nasList.find(x => x.id === param);
+      if (!n) return;
+      const escAttr = v => String(v ?? "").replace(/"/g, "&quot;");
+      html = `
+        <div class="panel-header"><h3>EDIT NAS ROUTER — ${escAttr(n.name)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitEditNas(event, '${n.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div><label class="form-label">NAS Name *</label><input id="editNasName" class="form-ctrl" value="${escAttr(n.name)}" required /></div>
+            <div><label class="form-label">IP Address *</label><input id="editNasIp" class="form-ctrl" value="${escAttr(n.ip)}" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Vendor / Model</label><input id="editNasVendor" class="form-ctrl" value="${escAttr(n.vendor)}" /></div>
+            <div><label class="form-label">CoA Port</label><input id="editNasCoaPort" type="number" class="form-ctrl" value="${n.coaPort || 3799}" required /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">RADIUS Secret</label><input id="editNasSecret" class="form-ctrl" value="${escAttr(n.secret || "airnova_radius_secret")}" required /></div>
+            <div>
+              <label class="form-label">Status</label>
+              <select id="editNasStatus" class="form-ctrl">
+                <option value="Online" ${(n.status || "Online") === "Online" ? "selected" : ""}>Online</option>
+                <option value="Offline" ${n.status === "Offline" ? "selected" : ""}>Offline</option>
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
         </form>
       `;
     } else if (type === "addPackage") {
@@ -1939,7 +1987,7 @@
         address: document.getElementById("acAddr").value.trim() || "Main Sector", city: document.getElementById("acCity").value.trim() || "Rawalpindi",
         mobile: document.getElementById("acMob").value.trim(), cnic: document.getElementById("acCnic").value.trim() || "37405-0000000-0",
         email: `${u}@airnova.pk`, createdAt: nowStr(), password: document.getElementById("acPass").value,
-        nas: state.nasList[0].ip + " (" + state.nasList[0].name + ")", connType: "Radius PPPoE", subDealer: document.getElementById("acSd").value,
+        nas: state.nasList[0] ? (state.nasList[0].ip + " (" + state.nasList[0].name + ")") : "Unassigned", connType: "Radius PPPoE", subDealer: document.getElementById("acSd").value,
         lastRenewed: act ? nowStr() : "-", lastRenewedBy: act ? actorName() : "-", mac: "Not Bound", framedIp: "-", cnicVerified: false,
         iptv: act && p.iptvBundled ? { enabled: true, username: "tv_" + u, plan: p.iptvPlan, status: "ACTIVE", screens: p.iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: exp } : { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
         ledger: act ? [{ date: nowStr(), desc: `Activation (${p.code})`, debit: p.customerRate, credit: 0, bal: -p.customerRate }] : [],
@@ -2014,8 +2062,37 @@
     },
     submitAddNas(e) {
       e.preventDefault();
-      state.nasList.push({ id: "NAS-" + (state.nasList.length + 1), name: document.getElementById("nasName").value, ip: document.getElementById("nasIp").value, vendor: document.getElementById("nasVendor").value, coaPort: 3799, type: "Radius PPPoE", onlineSessions: 0, status: "Online" });
-      closeModal(); renderMain(); toast("NAS router added");
+      const nextNum = Math.max(0, ...state.nasList.map(x => parseInt(String(x.id).replace(/\D/g, ""), 10) || 0)) + 1;
+      const name = document.getElementById("nasName").value.trim();
+      const ip = document.getElementById("nasIp").value.trim();
+      const vendor = document.getElementById("nasVendor").value.trim() || "MikroTik";
+      const coaPort = Number(document.getElementById("nasCoaPort").value) || 3799;
+      const secret = document.getElementById("nasSecret").value.trim() || "airnova_radius_secret";
+      const status = document.getElementById("nasStatus").value || "Online";
+      state.nasList.push({ id: "NAS-" + nextNum, name, ip, vendor, coaPort, secret, type: "Radius PPPoE", onlineSessions: 0, status });
+      logActivity("NAS Routers", `Added NAS router ${name} (${ip})`);
+      closeModal(); renderMain(); toast(`NAS router ${name} added`);
+    },
+    submitEditNas(e, nasId) {
+      e.preventDefault();
+      const n = state.nasList.find(x => x.id === nasId);
+      if (!n) return;
+      n.name = document.getElementById("editNasName").value.trim();
+      n.ip = document.getElementById("editNasIp").value.trim();
+      n.vendor = document.getElementById("editNasVendor").value.trim() || "MikroTik";
+      n.coaPort = Number(document.getElementById("editNasCoaPort").value) || 3799;
+      n.secret = document.getElementById("editNasSecret").value.trim() || "airnova_radius_secret";
+      n.status = document.getElementById("editNasStatus").value || "Online";
+      logActivity("NAS Routers", `Updated NAS router ${n.name} (${n.ip})`);
+      closeModal(); renderMain(); toast(`NAS router ${n.name} updated`);
+    },
+    deleteNas(nasId) {
+      const n = state.nasList.find(x => x.id === nasId);
+      if (!n) return;
+      if (!confirm(`Delete NAS router "${n.name}" (${n.ip})?`)) return;
+      state.nasList = state.nasList.filter(x => x.id !== nasId);
+      logActivity("NAS Routers", `Deleted NAS router ${n.name} (${n.ip})`);
+      renderMain(); toast(`NAS router ${n.name} deleted`, "warning");
     },
     submitAddPackage(e) {
       e.preventDefault();
@@ -2355,7 +2432,7 @@
       const u = document.getElementById("stIpCust").value;
       const ip = document.getElementById("stIpVal").value.trim();
       const c = state.customers.find(x => x.username === u);
-      state.staticIps.unshift({ username: u, customerName: c ? c.name : u, ip, pool: "public_static_pool", nas: state.nasList[0].name, assignedAt: nowStr().slice(0, 11) });
+      state.staticIps.unshift({ username: u, customerName: c ? c.name : u, ip, pool: "public_static_pool", nas: state.nasList[0] ? state.nasList[0].name : "Unassigned", assignedAt: nowStr().slice(0, 11) });
       logActivity("Network", `Assigned Static IP ${ip} to ${u}`);
       closeModal(); renderMain(); toast(`Static IP ${ip} assigned to ${u}`);
     },
