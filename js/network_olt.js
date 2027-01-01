@@ -163,18 +163,74 @@ window.AIRNOVA_NET_VIEWS = {
     return html;
   },
 
+  PK_WIFI_24_CHANNELS: [
+    { val: "Auto", label: "Auto (Best Channel)" },
+    { val: "1", label: "Ch 1 — 2412 MHz (Non-overlapping, Recommended)" },
+    { val: "2", label: "Ch 2 — 2417 MHz" },
+    { val: "3", label: "Ch 3 — 2422 MHz" },
+    { val: "4", label: "Ch 4 — 2427 MHz" },
+    { val: "5", label: "Ch 5 — 2432 MHz" },
+    { val: "6", label: "Ch 6 — 2437 MHz (Non-overlapping, Recommended)" },
+    { val: "7", label: "Ch 7 — 2442 MHz" },
+    { val: "8", label: "Ch 8 — 2447 MHz" },
+    { val: "9", label: "Ch 9 — 2452 MHz" },
+    { val: "10", label: "Ch 10 — 2457 MHz" },
+    { val: "11", label: "Ch 11 — 2462 MHz (Non-overlapping, Recommended)" },
+    { val: "12", label: "Ch 12 — 2467 MHz (Pakistan / PTA ETSI)" },
+    { val: "13", label: "Ch 13 — 2472 MHz (Pakistan / PTA ETSI)" }
+  ],
+
+  PK_WIFI_5G_CHANNELS: [
+    { val: "Auto", label: "Auto (Best 5GHz Channel)" },
+    { val: "36", label: "Ch 36 — 5180 MHz (UNII-1 Indoor, Non-DFS)" },
+    { val: "40", label: "Ch 40 — 5200 MHz (UNII-1 Indoor, Non-DFS)" },
+    { val: "44", label: "Ch 44 — 5220 MHz (UNII-1 Indoor, Non-DFS)" },
+    { val: "48", label: "Ch 48 — 5240 MHz (UNII-1 Indoor, Non-DFS)" },
+    { val: "52", label: "Ch 52 — 5260 MHz (UNII-2A DFS)" },
+    { val: "56", label: "Ch 56 — 5280 MHz (UNII-2A DFS)" },
+    { val: "60", label: "Ch 60 — 5300 MHz (UNII-2A DFS)" },
+    { val: "64", label: "Ch 64 — 5320 MHz (UNII-2A DFS)" },
+    { val: "100", label: "Ch 100 — 5500 MHz (UNII-2C DFS)" },
+    { val: "104", label: "Ch 104 — 5520 MHz (UNII-2C DFS)" },
+    { val: "108", label: "Ch 108 — 5540 MHz (UNII-2C DFS)" },
+    { val: "112", label: "Ch 112 — 5560 MHz (UNII-2C DFS)" },
+    { val: "116", label: "Ch 116 — 5580 MHz (UNII-2C DFS)" },
+    { val: "132", label: "Ch 132 — 5660 MHz (UNII-2C DFS)" },
+    { val: "136", label: "Ch 136 — 5680 MHz (UNII-2C DFS)" },
+    { val: "140", label: "Ch 140 — 5700 MHz (UNII-2C DFS)" },
+    { val: "144", label: "Ch 144 — 5720 MHz (UNII-2C DFS)" },
+    { val: "149", label: "Ch 149 — 5745 MHz (UNII-3 PK Best, Non-DFS)" },
+    { val: "153", label: "Ch 153 — 5765 MHz (UNII-3 PK Best, Non-DFS)" },
+    { val: "157", label: "Ch 157 — 5785 MHz (UNII-3 PK Best, Non-DFS)" },
+    { val: "161", label: "Ch 161 — 5805 MHz (UNII-3 PK Best, Non-DFS)" },
+    { val: "165", label: "Ch 165 — 5825 MHz (UNII-3 PK 20MHz, Non-DFS)" }
+  ],
+
   ensureOnuConfig(u) {
     if (!u) return u;
     if (!u.wifi) {
       u.wifi = {
         enabled: true,
-        ssid24: `AirNova_${(u.customerUser || "Fiber").slice(0, 12)}_2.4G`,
-        ssid5: `AirNova_${(u.customerUser || "Fiber").slice(0, 12)}_5G`,
+        ssid24: `${(u.customerName || u.customerUser || "AirNova").slice(0, 14)} 2.4`,
+        ssid5: `${(u.customerName || u.customerUser || "AirNova").slice(0, 14)}-5G`,
         password: u.wifiPass || "AirNova@1234",
+        password5: u.wifiPass || "AirNova@1234",
         security: "WPA2-PSK",
         channel: "Auto",
+        channel24: "Auto",
+        width24: "20 MHz",
+        channel5: "149",
+        width5: "80 MHz",
+        country: "PK",
         txPower: "100%"
       };
+    } else {
+      if (!u.wifi.channel24) u.wifi.channel24 = u.wifi.channel || "Auto";
+      if (!u.wifi.width24) u.wifi.width24 = "20 MHz";
+      if (!u.wifi.channel5) u.wifi.channel5 = "149";
+      if (!u.wifi.width5) u.wifi.width5 = "80 MHz";
+      if (!u.wifi.country) u.wifi.country = "PK";
+      if (!u.wifi.password5) u.wifi.password5 = u.wifi.password || "AirNova@1234";
     }
     if (!Array.isArray(u.vlans) || !u.vlans.length) {
       u.vlans = [
@@ -183,16 +239,40 @@ window.AIRNOVA_NET_VIEWS = {
     }
     if (!Array.isArray(u.wans) || !u.wans.length) {
       u.wans = [
-        { id: 1, name: "1_INTERNET_R_VID_" + (u.vlan || 110), mode: "PPPoE", service: "INTERNET", vlanId: Number(u.vlan || 110), pppUser: u.customerUser || "", pppPass: "••••••••", nat: true, ports: "LAN1-4, WiFi", status: u.status === "Online" ? "Connected" : "Disconnected" }
+        {
+          id: 1,
+          name: `[INTERNET] TR069,INTERNET`,
+          mode: "PPPoE",
+          service: "TR069,INTERNET",
+          vlanId: Number(u.vlan || 110),
+          pppUser: u.customerUser || "",
+          pppPass: "user1234",
+          nat: true,
+          enabled: u.status === "Online",
+          boundPorts: ["LAN 1", "LAN 2", "LAN 3", "LAN 4", "SSID 1", "SSID 5"],
+          ports: "LAN1-4, WiFi",
+          status: u.status === "Online" ? "Connected" : "Disconnected"
+        }
       ];
+    } else {
+      u.wans.forEach(w => {
+        if (typeof w.enabled !== "boolean") w.enabled = (w.status === "Connected");
+        if (!Array.isArray(w.boundPorts)) w.boundPorts = ["LAN 1", "LAN 2", "LAN 3", "LAN 4", "SSID 1", "SSID 5"];
+      });
     }
     if (!Array.isArray(u.connectedDevices)) {
       const base = (u.onuIndex || 10) % 200;
-      u.connectedDevices = u.status === "Online" ? [
-        { id: 1, name: "Samsung-Galaxy-A54", iface: "WiFi 5GHz", ip: `192.168.1.${10 + (base % 20)}`, mac: `A4:50:46:1B:${(10 + base % 80).toString(16).toUpperCase()}:2C`, signal: "-52 dBm", blocked: false },
-        { id: 2, name: "Smart-TV-IPTV", iface: "LAN1 (1Gbps)", ip: `192.168.1.${30 + (base % 20)}`, mac: `78:8A:20:44:${(15 + base % 70).toString(16).toUpperCase()}:9F`, signal: "Wired", blocked: false },
-        { id: 3, name: "iPhone-14", iface: "WiFi 2.4GHz", ip: `192.168.1.${50 + (base % 20)}`, mac: `F0:18:98:7C:${(20 + base % 60).toString(16).toUpperCase()}:11`, signal: "-61 dBm", blocked: false }
-      ] : [];
+      u.connectedDevices = [
+        { id: 1, name: "V2043-21", brand: "Vivo", iface: "WiFi 5GHz", ip: `192.168.1.${2 + (base % 20)}`, mac: `d2:80:11:7a:${(10 + base % 80).toString(16)}:ce`, speed: "433 Mbps", signal: "-52 dBm", online: u.status === "Online", blocked: false },
+        { id: 2, name: "OPPO-Reno5", brand: "Oppo", iface: "WiFi 2.4GHz", ip: `192.168.1.${4 + (base % 20)}`, mac: `9e:09:58:99:${(15 + base % 70).toString(16)}:44`, speed: "72 Mbps", signal: "-63 dBm", online: false, blocked: false },
+        { id: 3, name: "Redmi-14C", brand: "Xiaomi", iface: "LAN 1", ip: `192.168.1.${3 + (base % 20)}`, mac: `ea:43:8c:37:${(20 + base % 60).toString(16)}:cc`, speed: "1000 Mbps", signal: "Wired", online: false, blocked: false }
+      ];
+    } else {
+      u.connectedDevices.forEach(d => {
+        if (typeof d.online !== "boolean") d.online = !d.blocked && u.status === "Online";
+        if (!d.brand) d.brand = d.name.split("-")[0] || "Client";
+        if (!d.speed) d.speed = String(d.iface || "").includes("LAN") ? "1000 Mbps" : "144 Mbps";
+      });
     }
     return u;
   },
@@ -1548,53 +1628,885 @@ window.AIRNOVA_NET_VIEWS = {
     }
   },
 
+  ensureOnuUi(state) {
+    if (!state.onuUi || typeof state.onuUi !== "object") {
+      state.onuUi = {
+        mode: "list",
+        selectedOnuId: null,
+        search: "",
+        status: "all",
+        olt: "all",
+        pon: "all",
+        signal: "all",
+        signalTf: "24 hours",
+        usageTf: "14d",
+        selectedWanIdx: 0,
+        clientFilter: "all",
+        clientView: "table",
+        clientSearch: ""
+      };
+    }
+    if (!state.onuUi.mode) state.onuUi.mode = "list";
+    return state.onuUi;
+  },
+
+  onuManufacturer(u) {
+    const sn = String(u.serial || "").toUpperCase();
+    const m = String(u.model || "").toUpperCase();
+    if (sn.startsWith("HWTC") || m.startsWith("HG") || m.startsWith("EG") || m.startsWith("HS")) return "Huawei Technologies Co., Ltd";
+    if (sn.startsWith("ZTEG") || sn.startsWith("ZICG") || m.startsWith("F6")) return "ZTE Corporation";
+    if (sn.startsWith("VSOL") || m.startsWith("V28")) return "V-SOL Optical";
+    if (sn.startsWith("FHTT") || m.startsWith("AN55")) return "FiberHome";
+    if (sn.startsWith("CMDC") || m.startsWith("FD5")) return "C-Data Technology";
+    return "GPON / EPON ONT";
+  },
+
   renderOnus(state) {
     const onus = state.onus || [];
     onus.forEach(u => this.ensureOnuConfig(u));
-    return `
-      <section class="panel">
-        <div class="panel-header">
-          <h1>ONU / ONT OPTICAL LIST (${onus.length})</h1>
-          <button onclick="AN.navigate('oltUnconfigured')" class="btn btn-sm btn-warning">+ Authorize Unconfigured (${(state.unconfiguredOnus || []).length})</button>
-        </div>
-        <div class="table-wrap">
-          <table class="data-table" style="min-width:1180px;">
-            <thead><tr><th>ONU Serial (SN)</th><th>Customer</th><th>OLT / PON</th><th>Model</th><th>VLAN / WAN</th><th>WiFi / Devices</th><th>Rx Optical Power</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${onus.map(u => {
-                const cust = state.customers.find(c => c.username === u.customerUser);
-                return `
+    const ui = this.ensureOnuUi(state);
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    // ========================================================================
+    // PAGE 1 (Picture 1): ONU MANAGER — USER / ONU LIST
+    // ========================================================================
+    if (ui.mode !== "detail") {
+      const onlineCount = onus.filter(u => u.status === "Online").length;
+      const offlineCount = onus.length - onlineCount;
+      const oltNames = Array.from(new Set(onus.map(u => u.olt).filter(Boolean)));
+      const ponLabels = Array.from(new Set(onus.map(u => {
+        const oObj = (state.olts || []).find(o => o.name === u.olt);
+        return this.formatPonLabel(u.ponPort, oObj ? oObj.tech : "GPON");
+      }))).sort();
+
+      const q = (ui.search || "").trim().toLowerCase();
+      const filtered = onus.filter(u => {
+        const oObj = (state.olts || []).find(o => o.name === u.olt);
+        const pLabel = this.formatPonLabel(u.ponPort, oObj ? oObj.tech : "GPON");
+        const isOnline = u.status === "Online";
+        const rx = Number(u.rxDbm);
+        if (ui.status === "online" && !isOnline) return false;
+        if (ui.status === "offline" && isOnline) return false;
+        if (ui.status === "los" && u.status !== "LOS") return false;
+        if (ui.olt !== "all" && u.olt !== ui.olt) return false;
+        if (ui.pon !== "all" && pLabel !== ui.pon) return false;
+        if (ui.signal === "good" && (!isOnline || rx <= -24)) return false;
+        if (ui.signal === "weak" && (!isOnline || rx > -24 || rx <= -28)) return false;
+        if (ui.signal === "critical" && (rx > -28 && u.status !== "LOS")) return false;
+        if (q) {
+          const hay = `${u.customerName || ""} ${u.customerUser || ""} ${u.serial} ${u.model || ""} ${u.olt} ${pLabel}:${u.onuIndex} ${u.description || ""} vlan ${u.vlan || ""}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      return `
+        <div class="onu-page">
+          <!-- Header -->
+          <div class="onu-head-row">
+            <div>
+              <h1 style="font-size:21px;font-weight:800;color:#0f172a;margin:0 0 3px;">ONU Manager</h1>
+              <div style="font-size:12.5px;color:#64748b;">
+                Customer ONUs from your OLTs and TR-069 — status, signal, WiFi (Pakistan 2.4G/5G), reboot and connected devices
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button onclick="AN.diagnoseOnus()" class="btn btn-xs btn-warning" style="background:#ffedd5;color:#c2410c;border-color:#fed7aa;height:30px;padding:0 12px;">🩺 Diagnose</button>
+              <span class="onu-pill online" style="height:30px;padding:0 12px;font-size:11.5px;">${onlineCount} ONLINE</span>
+              <span class="onu-pill offline" style="height:30px;padding:0 12px;font-size:11.5px;">${offlineCount} OFFLINE</span>
+              <button onclick="AN.reloadOnuManager()" class="btn btn-xs btn-outline" style="height:30px;padding:0 12px;">↻ Reload</button>
+              <button onclick="AN.navigate('oltUnconfigured')" class="btn btn-xs btn-primary" style="height:30px;padding:0 12px;">+ Authorize (${(state.unconfiguredOnus || []).length})</button>
+            </div>
+          </div>
+
+          <!-- Filter Bar -->
+          <div class="olt-card" style="padding:14px 16px;">
+            <div class="onu-filter-row">
+              <div class="olt-filter-field">
+                <label>Search</label>
+                <input id="onuMgrSearchInput" type="text" value="${esc(ui.search || "")}"
+                  oninput="AN.setOnuMgrFilter('search', this.value)"
+                  placeholder="🔍 Customer, serial, PPPoE, description, VLAN...">
+              </div>
+              <div class="olt-filter-field">
+                <label>Status</label>
+                <select onchange="AN.setOnuMgrFilter('status', this.value)">
+                  <option value="all" ${ui.status === "all" ? "selected" : ""}>Any</option>
+                  <option value="online" ${ui.status === "online" ? "selected" : ""}>Online</option>
+                  <option value="offline" ${ui.status === "offline" ? "selected" : ""}>Offline</option>
+                  <option value="los" ${ui.status === "los" ? "selected" : ""}>LOS (Fiber Cut)</option>
+                </select>
+              </div>
+              <div class="olt-filter-field">
+                <label>OLT</label>
+                <select onchange="AN.setOnuMgrFilter('olt', this.value)">
+                  <option value="all" ${ui.olt === "all" ? "selected" : ""}>Any</option>
+                  ${oltNames.map(n => `<option value="${esc(n)}" ${ui.olt === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="olt-filter-field">
+                <label>PON port</label>
+                <select onchange="AN.setOnuMgrFilter('pon', this.value)">
+                  <option value="all" ${ui.pon === "all" ? "selected" : ""}>Any</option>
+                  ${ponLabels.map(p => `<option value="${esc(p)}" ${ui.pon === p ? "selected" : ""}>${esc(p)}</option>`).join("")}
+                </select>
+              </div>
+              <div class="olt-filter-field">
+                <label>Signal (Rx)</label>
+                <select onchange="AN.setOnuMgrFilter('signal', this.value)">
+                  <option value="all" ${ui.signal === "all" ? "selected" : ""}>Any</option>
+                  <option value="good" ${ui.signal === "good" ? "selected" : ""}>Good (&gt; -24 dBm)</option>
+                  <option value="weak" ${ui.signal === "weak" ? "selected" : ""}>Weak (-24..-28)</option>
+                  <option value="critical" ${ui.signal === "critical" ? "selected" : ""}>Critical / LOS</option>
+                </select>
+              </div>
+              <div>
+                <button onclick="AN.resetOnuMgrFilters()" class="btn btn-sm btn-outline" style="height:34px;white-space:nowrap;">⚙ All filters</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- ONU Manager Table -->
+          <div class="olt-card" style="padding:0;overflow:hidden;">
+            <div class="table-wrap">
+              <table class="olt-onu-table">
+                <thead>
                   <tr>
-                    <td><strong><code>${u.serial}</code></strong></td>
-                    <td>${cust ? `<button onclick="AN.navigate('profile', ${cust.id})" class="badge badge-user">${u.customerUser}</button>` : `<code>${u.customerUser}</code>`} <span style="color:var(--an-muted);margin-left:4px;">${u.customerName}</span></td>
-                    <td><code>${u.olt}</code><div style="font-size:11px;color:var(--an-muted);">${u.ponPort}:${u.onuIndex} (${(u.distanceM / 1000).toFixed(2)} km)</div></td>
-                    <td>${u.model}</td>
-                    <td>
-                      <span class="badge badge-info">VLAN ${u.vlan}</span>
-                      <div style="font-size:10.5px;color:var(--an-muted);margin-top:2px;">${u.vlans.length} VLAN • ${u.wans.length} WAN</div>
-                    </td>
-                    <td>
-                      <div style="font-size:11.5px;font-weight:600;">${u.wifi.enabled ? "📶 " + u.wifi.ssid24 : "WiFi OFF"}</div>
-                      <div style="font-size:10.5px;color:#0284c7;">📱 ${u.connectedDevices.length} Connected</div>
-                    </td>
-                    <td>${this.rxBadge(u.rxDbm)}</td>
-                    <td>${this.onuStatusBadge(u.status)}</td>
-                    <td>
-                      <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                        <button onclick="AN.openOnuManage('${u.id}','wifi')" class="btn btn-xs btn-primary" title="WiFi Change, VLANs, WAN & Connected Devices">⚙ Manage</button>
-                        <button onclick="AN.checkOnuSignal('${u.id}')" class="btn btn-xs btn-outline" title="Refresh Optical Rx">Rx</button>
-                        <button onclick="AN.rebootOnu('${u.id}')" class="btn btn-xs btn-warning" title="Reboot ONU">Reboot</button>
-                        <button onclick="AN.deleteOnu('${u.id}')" class="btn btn-xs btn-danger" title="Delete ONU">Del</button>
-                      </div>
-                    </td>
+                    <th>Status</th>
+                    <th>Customer / ONU</th>
+                    <th>Source</th>
+                    <th>Serial</th>
+                    <th>Model</th>
+                    <th>PPPoE</th>
+                    <th>Signal</th>
+                    <th>Last seen</th>
+                    <th style="text-align:right;">Actions</th>
                   </tr>
+                </thead>
+                <tbody>
+                  ${filtered.length === 0 ? `
+                    <tr><td colspan="9" style="text-align:center;padding:28px;color:#64748b;">No ONUs match the selected filter.</td></tr>
+                  ` : filtered.map(u => {
+                    const oObj = (state.olts || []).find(o => o.name === u.olt);
+                    const pLabel = this.formatPonLabel(u.ponPort, oObj ? oObj.tech : "GPON");
+                    const isOnline = u.status === "Online";
+                    const isLos = u.status === "LOS";
+                    const linked = !!(u.customerUser && u.customerUser.trim());
+                    const mfg = this.onuManufacturer(u);
+                    const rx = Number(u.rxDbm);
+                    const rxColor = rx <= -28 ? "#dc2626" : (rx <= -24 ? "#d97706" : "#059669");
+                    return `
+                      <tr onclick="AN.openOnuDetail('${u.id}')">
+                        <td>
+                          <span class="onu-pill ${isOnline ? "online" : (isLos ? "los" : "offline")}">${isOnline ? "ONLINE" : "OFFLINE"}</span>
+                        </td>
+                        <td>
+                          <div style="font-weight:700;color:#0f172a;font-size:13px;">${linked ? esc(u.customerName || u.customerUser) : "Unlinked ONU"}</div>
+                          <div style="font-size:11px;color:#64748b;margin-top:2px;">${esc(u.olt)} · ${pLabel}:${u.onuIndex} · ${esc(mfg)}</div>
+                        </td>
+                        <td>
+                          <span class="onu-pill ${linked ? "tr069" : "olt"}">${linked ? "OLT + TR-069" : "OLT"}</span>
+                        </td>
+                        <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#0f172a;">${esc(u.serial)}</td>
+                        <td style="font-weight:600;color:#334155;">${esc(u.model || "ONT")}</td>
+                        <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;color:#0f172a;">${linked ? esc(u.customerUser) : "—"}</td>
+                        <td style="font-size:12px;">
+                          ${isOnline
+                            ? `<span style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;color:${rxColor};">${rx.toFixed(2)} dBm</span>`
+                            : `<span style="color:#64748b;">${isLos ? "Fiber cut (LOS)" : "Dying gasp (power off)"}</span>`}
+                        </td>
+                        <td style="color:#64748b;font-size:12px;">${esc(u.since || (isOnline ? "2 min ago" : "4 h ago"))}</td>
+                        <td style="text-align:right;white-space:nowrap;" onclick="event.stopPropagation()">
+                          <button onclick="AN.openOnuDetail('${u.id}')" class="onu-icon-btn blue" title="Open ONU Details">👁️</button>
+                          ${linked ? `
+                            <button onclick="AN.rebootOnu('${u.id}')" class="onu-icon-btn amber" title="Reboot ONU">↻</button>
+                            <button onclick="AN.checkOnuSignal('${u.id}')" class="onu-icon-btn" title="Resync / Refresh Signal">🔄</button>
+                          ` : ""}
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // ========================================================================
+    // PAGE 2 (Pictures 2, 3, 4): FULL-PAGE ONU / ONT DETAIL VIEW
+    // ========================================================================
+    const u = onus.find(x => x.id === ui.selectedOnuId) || onus[0];
+    if (!u) {
+      ui.mode = "list";
+      return this.renderOnus(state);
+    }
+    this.ensureOnuConfig(u);
+    const oObj = (state.olts || []).find(o => o.name === u.olt);
+    const pLabel = this.formatPonLabel(u.ponPort, oObj ? oObj.tech : "GPON");
+    const cust = (state.customers || []).find(c => c.username === u.customerUser);
+    const isOnline = u.status === "Online";
+    const isLos = u.status === "LOS";
+    const linked = !!(u.customerUser && u.customerUser.trim());
+    const mfg = this.onuManufacturer(u);
+    const seed = Array.from(String(u.serial || u.id)).reduce((a, ch) => a + ch.charCodeAt(0), 0);
+    const liveClock = new Date().toLocaleTimeString([], { hour12: false });
+    const tempC = (34.5 + (seed % 45) * 0.1).toFixed(1);
+    const voltV = (3.25 + (seed % 10) * 0.01).toFixed(2);
+    const biasMa = (7.2 + (seed % 35) * 0.15).toFixed(2);
+    const dlNow = isOnline ? (seed % 2 === 0 ? `${(4 + (seed % 18) * 0.6).toFixed(1)} Mbps` : `${12 + (seed % 90)} kbps`) : "0 kbps";
+    const ulNow = isOnline ? (seed % 2 === 0 ? `${(0.8 + (seed % 9) * 0.3).toFixed(1)} Mbps` : `${24 + (seed % 70)} kbps`) : "0 kbps";
+    const wanIp = cust && cust.framedIp && cust.framedIp !== "-" ? cust.framedIp : `100.114.${120 + (seed % 120)}.${10 + (u.onuIndex || 1)}`;
+    const macBehind = `${((seed) % 89 + 10).toString(16).toUpperCase()}:27:B6:43:11:${((seed * 3) % 89 + 10).toString(16).toUpperCase()}`;
+
+    const wanIdx = Math.max(0, Math.min((u.wans.length || 1) - 1, ui.selectedWanIdx || 0));
+    const activeWan = u.wans[wanIdx] || u.wans[0];
+
+    // Client devices filter
+    const allDevs = u.connectedDevices || [];
+    const devOnlineCnt = allDevs.filter(d => d.online && !d.blocked).length;
+    const devOfflineCnt = allDevs.length - devOnlineCnt;
+    const devWifiCnt = allDevs.filter(d => String(d.iface || "").toLowerCase().includes("wifi")).length;
+    const devLanCnt = allDevs.filter(d => String(d.iface || "").toLowerCase().includes("lan")).length;
+    const cq = (ui.clientSearch || "").trim().toLowerCase();
+    const filteredDevs = allDevs.filter(d => {
+      const isOn = d.online && !d.blocked;
+      if (ui.clientFilter === "online" && !isOn) return false;
+      if (ui.clientFilter === "offline" && isOn) return false;
+      if (ui.clientFilter === "wifi" && !String(d.iface || "").toLowerCase().includes("wifi")) return false;
+      if (ui.clientFilter === "lan" && !String(d.iface || "").toLowerCase().includes("lan")) return false;
+      if (cq && !`${d.name} ${d.brand || ""} ${d.ip} ${d.mac} ${d.iface}`.toLowerCase().includes(cq)) return false;
+      return true;
+    });
+
+    const downGb = (3.4 + (seed % 90) * 0.12).toFixed(2);
+    const upGb = (1.8 + (seed % 50) * 0.09).toFixed(2);
+
+    const statusStrip = Array.from({ length: 24 }, (_, i) => {
+      if (!isOnline && i > 18) return "down";
+      if (i === 16) return "warn";
+      if (i === 20) return "down";
+      return "ok";
+    });
+
+    const allPorts = [
+      { key: "LAN 1", label: "🔌 LAN 1" },
+      { key: "LAN 2", label: "🔌 LAN 2" },
+      { key: "LAN 3", label: "🔌 LAN 3" },
+      { key: "LAN 4", label: "🔌 LAN 4" },
+      { key: "SSID 1", label: `📶 SSID 1 · ${u.wifi.ssid24}` },
+      { key: "SSID 5", label: `📶 SSID 5 · ${u.wifi.ssid5}` }
+    ];
+
+    return `
+      <div class="onu-page">
+        <!-- ==================== PICTURE 2: HEADER BAR ==================== -->
+        <div class="onu-head-row">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button onclick="AN.backToOnuList()" class="btn btn-sm btn-outline">← Back</button>
+            <div style="font-size:22px;">📡</div>
+            <div>
+              <div style="font-size:18px;font-weight:800;color:#0f172a;line-height:1.2;">
+                ${linked ? esc(u.customerName || u.customerUser) : esc(u.serial)}
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;">
+                <span class="onu-pill ${isOnline ? "online" : (isLos ? "los" : "offline")}">${isOnline ? "ONLINE" : "OFFLINE"}</span>
+                <span class="onu-pill ${linked ? "tr069" : "olt"}">${linked ? "OLT + TR-069" : "OLT"}</span>
+                <span class="onu-pill model">${esc(u.model || "ONT")}</span>
+                ${cust ? `<button onclick="AN.navigate('profile', ${cust.id})" class="btn btn-xs btn-outline" style="padding:1px 8px;font-size:10.5px;">Open Customer Profile →</button>` : ""}
+              </div>
+            </div>
+          </div>
+
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+            <button onclick="AN.diagnoseSingleOnu('${u.id}')" class="btn btn-xs btn-warning" style="background:#ffedd5;color:#c2410c;border-color:#fed7aa;height:32px;padding:0 12px;">🩺 Diagnose</button>
+            <button onclick="AN.openOnuRouterPage('${u.id}','${esc(wanIp)}')" class="btn btn-xs btn-primary" style="background:#0284c7;border-color:#0284c7;height:32px;padding:0 12px;">↗ Open router</button>
+            <button onclick="AN.rebootOnu('${u.id}')" class="btn btn-xs btn-warning" style="background:#ffedd5;color:#c2410c;border-color:#fed7aa;height:32px;padding:0 12px;">↻ Reboot</button>
+            <button onclick="AN.checkOnuSignal('${u.id}')" class="btn btn-xs btn-outline" style="height:32px;padding:0 12px;">🔄 Resync</button>
+            <button onclick="AN.deleteOnuFromDetail('${u.id}')" class="btn btn-xs btn-danger" style="background:#fee2e2;color:#b91c1c;border-color:#fecaca;height:32px;padding:0 12px;">🗑️ Delete</button>
+          </div>
+        </div>
+
+        <!-- ==================== LIVE FROM OLT ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div class="olt-card-title">
+              Live from OLT
+              <span class="onu-pill ${isOnline ? "online" : "offline"}">${isOnline ? "ONLINE" : "OFFLINE"}</span>
+            </div>
+            <div style="font-size:11.5px;color:#059669;font-weight:700;">● LIVE · ${liveClock} · every 5 s</div>
+          </div>
+
+          <div class="onu-live-grid">
+            <div>
+              <div class="onu-live-k">Rx (light at ONU)</div>
+              <div class="onu-live-v" style="color:${Number(u.rxDbm) <= -28 ? "#dc2626" : (Number(u.rxDbm) <= -24 ? "#d97706" : "#059669")};">
+                ${isOnline ? Number(u.rxDbm).toFixed(2) + " dBm" : "—"}
+              </div>
+            </div>
+            <div>
+              <div class="onu-live-k">Tx</div>
+              <div class="onu-live-v">${isOnline ? Number(u.txDbm || 2.1).toFixed(2) + " dBm" : "—"}</div>
+            </div>
+            <div>
+              <div class="onu-live-k">Download now</div>
+              <div class="onu-live-v">${dlNow}</div>
+            </div>
+            <div>
+              <div class="onu-live-k">Upload now</div>
+              <div class="onu-live-v">${ulNow}</div>
+            </div>
+            <div>
+              <div class="onu-live-k">Distance</div>
+              <div class="onu-live-v">${u.distanceM || 1420} m</div>
+            </div>
+            <div>
+              <div class="onu-live-k">Temperature</div>
+              <div class="onu-live-v">${tempC} °C</div>
+            </div>
+            <div>
+              <div class="onu-live-k">Voltage</div>
+              <div class="onu-live-v">${voltV} V</div>
+            </div>
+            <div>
+              <div class="onu-live-k">Bias current</div>
+              <div class="onu-live-v">${biasMa} mA</div>
+            </div>
+          </div>
+
+          <canvas id="onuLiveRxSpark" style="width:100%;height:32px;display:block;"></canvas>
+          <div style="text-align:right;font-size:10.5px;color:#64748b;margin-top:2px;">Rx, last 2 min</div>
+        </div>
+
+        <!-- ==================== TRAFFIC / SIGNAL ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div class="olt-card-title">Traffic / Signal</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="font-size:11.5px;color:#2563eb;background:#eff6ff;padding:4px 10px;border-radius:7px;font-weight:600;">See by day and time</span>
+              <div class="olt-tf-group">
+                ${["24 hours", "7 days", "30 days", "90 days", "1 year"].map(tf => `
+                  <button onclick="AN.setOnuDetailTf('signalTf','${tf}')" class="olt-tf-btn ${ui.signalTf === tf ? "active" : ""}">${tf}</button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+
+          <div class="olt-two-col">
+            <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;">
+              <div style="text-align:center;font-size:12.5px;font-weight:700;color:#0f172a;margin-bottom:8px;">Traffic history</div>
+              <canvas id="onuTrafficHistChart" style="width:100%;height:155px;display:block;"></canvas>
+              <div class="olt-chart-legend" style="margin-top:8px;font-size:11px;">
+                <span><span style="color:#2563eb;">■</span> Download · now ${dlNow}</span>
+                <span><span style="color:#f97316;">■</span> Upload · now ${ulNow}</span>
+              </div>
+            </div>
+
+            <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px 14px;">
+              <div style="text-align:center;font-size:12.5px;font-weight:700;color:#0f172a;margin-bottom:8px;">Signal &amp; status history</div>
+              <canvas id="onuSignalHistChart" style="width:100%;height:138px;display:block;"></canvas>
+              <div class="onu-status-strip">
+                ${statusStrip.map(st => `<div class="onu-status-seg ${st}" title="${st === "ok" ? "Online" : (st === "warn" ? "Weak signal" : "Offline")}"></div>`).join("")}
+              </div>
+              <div class="olt-chart-legend" style="margin-top:8px;font-size:11px;">
+                <span><span style="color:#2563eb;">■</span> ONU Rx · now ${Number(u.rxDbm).toFixed(2)} dBm · worst ${(Number(u.rxDbm) - 0.38).toFixed(2)} dBm</span>
+                <span><span style="color:#f97316;">■</span> ONU Tx · now ${Number(u.txDbm || 2.1).toFixed(2)} dBm</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== DEVICE & FIBER / OLT INFO ==================== -->
+        <div class="olt-two-col">
+          <div class="olt-card">
+            <div class="olt-card-head"><div class="olt-card-title">Device</div></div>
+            <div class="olt-kv-list">
+              <div class="olt-kv-row"><span class="olt-kv-k">Serial</span><span class="olt-kv-v">${esc(u.serial)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Manufacturer</span><span class="olt-kv-v">${esc(mfg)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Model</span><span class="olt-kv-v">${esc(u.model || "ONT")}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Software</span><span class="olt-kv-v">V9.0.0P1T6</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Hardware</span><span class="olt-kv-v">V9.0</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Type</span><span class="olt-kv-v">HGU</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">PPPoE user</span><span class="olt-kv-v">${esc(u.customerUser || "—")}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">WAN IP</span><span class="olt-kv-v">${isOnline ? esc(wanIp) : "—"}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Uptime</span><span class="olt-kv-v">${isOnline ? "2h 36m" : "0m"}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Last check-in</span><span class="olt-kv-v">just now</span></div>
+            </div>
+          </div>
+
+          <div class="olt-card">
+            <div class="olt-card-head"><div class="olt-card-title">Fiber / OLT</div></div>
+            <div class="olt-kv-list">
+              <div class="olt-kv-row"><span class="olt-kv-k">OLT</span><span class="olt-kv-v">${esc(u.olt)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">PON port</span><span class="olt-kv-v">${pLabel}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">ONU number</span><span class="olt-kv-v">${u.onuIndex}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Description</span><span class="olt-kv-v">${esc(u.description || "—")}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Last OLT read</span><span class="olt-kv-v">2 min ago</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">VLAN</span><span class="olt-kv-v">${esc(u.vlan || "—")}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Distance</span><span class="olt-kv-v">${((u.distanceM || 1420) / 1000).toFixed(2)} km</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">RX signal</span><span class="olt-kv-v">${isOnline ? Number(u.rxDbm).toFixed(2) + " dBm" : "—"}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">TX signal</span><span class="olt-kv-v">${isOnline ? Number(u.txDbm || 2.1).toFixed(2) + " dBm" : "—"}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">MACs behind ONU</span><span class="olt-kv-v">${macBehind}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Last down</span><span class="olt-kv-v" style="color:#ea580c;">${isLos ? "Fiber cut (LOS)" : "Dying gasp (power off)"}</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== PICTURE 3: INTERNET USAGE ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div class="olt-card-title">📈 Internet usage</div>
+            <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+              <span style="font-size:12px;font-weight:700;color:#0f172a;">Down ${downGb} GB <span style="font-weight:500;color:#64748b;margin-left:6px;">Up ${upGb} GB</span></span>
+              <div class="olt-tf-group">
+                ${["7d", "14d", "30d"].map(tf => `
+                  <button onclick="AN.setOnuDetailTf('usageTf','${tf}')" class="olt-tf-btn ${ui.usageTf === tf ? "active" : ""}">${tf}</button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+          <canvas id="onuUsageBarChart" style="width:100%;height:230px;display:block;"></canvas>
+          <div style="display:flex;align-items:center;gap:14px;font-size:11.5px;color:#334155;margin-top:8px;">
+            <span><span style="color:#1d4ed8;">■</span> Download</span>
+            <span><span style="color:#14b8a6;">■</span> Upload</span>
+          </div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">From the ONU's own counters, read every 5 minutes.</div>
+        </div>
+
+        <!-- ==================== PICTURE 3: WIFI (2.4 GHz & 5 GHz — PAKISTAN PTA CHANNELS) ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div class="olt-card-title">WiFi</div>
+            <span class="onu-pill online">🇵🇰 Pakistan (PTA Regulatory Domain — 2.4 GHz Ch 1–13 &amp; 5 GHz UNII-1/2/3)</span>
+          </div>
+
+          <div class="onu-wifi-grid">
+            <!-- 2.4 GHz Card -->
+            <form onsubmit="AN.saveOnuWifiBand(event, '${u.id}', '24')" class="onu-wifi-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-weight:700;font-size:13.5px;color:#0f172a;">📶 WiFi</span>
+                <span class="onu-pill model">2.4 GHZ</span>
+              </div>
+              <div class="olt-filter-field">
+                <label>Network name (SSID)</label>
+                <input id="onuW24Ssid" type="text" value="${esc(u.wifi.ssid24)}" required>
+              </div>
+              <div class="olt-filter-field">
+                <label>Password</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="onuW24Pass" type="password" placeholder="Leave empty to keep the current password" style="flex:1;">
+                  <button type="button" onclick="AN.togglePwdField('onuW24Pass')" class="btn btn-xs btn-outline" title="Show/Hide Password">👁️</button>
+                </div>
+              </div>
+              <div class="two-col" style="gap:10px;">
+                <div class="olt-filter-field">
+                  <label>Pakistan 2.4 GHz Channel (PTA)</label>
+                  <select id="onuW24Chan">
+                    ${this.PK_WIFI_24_CHANNELS.map(ch => `<option value="${ch.val}" ${String(u.wifi.channel24 || "Auto") === ch.val ? "selected" : ""}>${ch.label}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="olt-filter-field">
+                  <label>Channel Width</label>
+                  <select id="onuW24Width">
+                    ${["20 MHz", "20/40 MHz Auto", "40 MHz"].map(w => `<option value="${w}" ${(u.wifi.width24 || "20 MHz") === w ? "selected" : ""}>${w}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="onu-wifi-save">Save WiFi</button>
+            </form>
+
+            <!-- 5 GHz Card -->
+            <form onsubmit="AN.saveOnuWifiBand(event, '${u.id}', '5')" class="onu-wifi-card">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <span style="font-weight:700;font-size:13.5px;color:#0f172a;">📶 WiFi</span>
+                <span class="onu-pill model">5 GHZ</span>
+              </div>
+              <div class="olt-filter-field">
+                <label>Network name (SSID)</label>
+                <input id="onuW5Ssid" type="text" value="${esc(u.wifi.ssid5)}" required>
+              </div>
+              <div class="olt-filter-field">
+                <label>Password</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="onuW5Pass" type="password" placeholder="Leave empty to keep the current password" style="flex:1;">
+                  <button type="button" onclick="AN.togglePwdField('onuW5Pass')" class="btn btn-xs btn-outline" title="Show/Hide Password">👁️</button>
+                </div>
+              </div>
+              <div class="two-col" style="gap:10px;">
+                <div class="olt-filter-field">
+                  <label>Pakistan 5 GHz Channel (PTA)</label>
+                  <select id="onuW5Chan">
+                    ${this.PK_WIFI_5G_CHANNELS.map(ch => `<option value="${ch.val}" ${String(u.wifi.channel5 || "149") === ch.val ? "selected" : ""}>${ch.label}</option>`).join("")}
+                  </select>
+                </div>
+                <div class="olt-filter-field">
+                  <label>Channel Width</label>
+                  <select id="onuW5Width">
+                    ${["20 MHz", "40 MHz", "80 MHz", "160 MHz"].map(w => `<option value="${w}" ${(u.wifi.width5 || "80 MHz") === w ? "selected" : ""}>${w}</option>`).join("")}
+                  </select>
+                </div>
+              </div>
+              <button type="submit" class="onu-wifi-save">Save WiFi</button>
+            </form>
+          </div>
+        </div>
+
+        <!-- ==================== PICTURE 4: WAN & INTERNET CONNECTION PROFILES ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div class="olt-card-title">🌐 WAN &amp; Internet Connection Profiles</div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button onclick="AN.readOnuWanFromDevice('${u.id}')" class="btn btn-xs btn-outline" style="height:30px;">↻ Read from ONU</button>
+              <button onclick="AN.openOnuRouterPage('${u.id}','${esc(wanIp)}')" class="btn btn-xs btn-outline" style="height:30px;color:#0284c7;border-color:#bae6fd;background:#f0f9ff;">↗ Router page</button>
+              <button onclick="AN.addNewOnuWanProfile('${u.id}')" class="btn btn-xs btn-success" style="height:30px;">+ Add New WAN Profile</button>
+              <span class="onu-pill online" style="height:30px;padding:0 12px;">${u.wans.length} WAN PROFILE${u.wans.length > 1 ? "S" : ""} DETECTED</span>
+            </div>
+          </div>
+
+          <div style="background:#e0f2fe;border:1px solid #bae6fd;color:#0369a1;border-radius:9px;padding:10px 14px;font-size:12px;margin-bottom:14px;">
+            ⓘ Some details (connection mode, service type, port binding) can be refreshed live from this ONU. Press <strong>Read from ONU</strong> to reload them.
+          </div>
+
+          <div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;margin-bottom:14px;background:#f8fafc;">
+            <div style="font-size:11.5px;font-weight:700;color:#334155;margin-bottom:6px;">Select active WAN connection profile</div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <select onchange="AN.selectOnuWanProfile(this.value)" style="flex:1;min-width:240px;height:36px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;font-size:12.5px;background:#fff;">
+                ${u.wans.map((w, idx) => `<option value="${idx}" ${idx === wanIdx ? "selected" : ""}>${esc(w.name)} · ${w.enabled ? "Enabled" : "Disabled"} (VLAN ${w.vlanId})</option>`).join("")}
+              </select>
+              <span class="onu-pill ${activeWan.enabled ? "online" : "offline"}">${activeWan.enabled ? "ENABLED" : "DISABLED"}</span>
+              <button type="button" onclick="AN.deleteOnuWanProfile('${u.id}', ${activeWan.id})" class="btn btn-xs btn-danger" style="height:34px;background:#fee2e2;color:#b91c1c;border-color:#fecaca;">🗑️ Delete Profile</button>
+            </div>
+          </div>
+
+          <form onsubmit="AN.saveOnuWanDetail(event, '${u.id}', ${activeWan.id})" style="display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+              <div style="font-size:12.5px;font-weight:700;color:#0f172a;">
+                Profile ${esc(activeWan.service || "TR069,INTERNET")} · <span style="color:#64748b;">${esc(activeWan.mode || "PPPoE")}</span>
+              </div>
+              <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;cursor:pointer;">
+                <input id="onuWanEnabled" type="checkbox" ${activeWan.enabled ? "checked" : ""}> Profile enabled
+              </label>
+            </div>
+
+            <div class="onu-wan-grid">
+              <div class="olt-filter-field">
+                <label>Connection Mode</label>
+                <select id="onuWanMode">
+                  ${["PPPoE", "IPoE / DHCP", "Bridge", "Static IP"].map(m => `<option value="${m}" ${(activeWan.mode || "PPPoE") === m ? "selected" : ""}>${m}</option>`).join("")}
+                </select>
+              </div>
+              <div class="olt-filter-field">
+                <label>Service Type</label>
+                <select id="onuWanService">
+                  ${["TR069,INTERNET", "INTERNET", "IPTV", "VOIP", "TR069"].map(s => `<option value="${s}" ${(activeWan.service || "TR069,INTERNET") === s ? "selected" : ""}>${s}</option>`).join("")}
+                </select>
+              </div>
+              <div class="olt-filter-field">
+                <label>Service VLAN ID</label>
+                <input id="onuWanVlan" type="number" min="0" max="4094" value="${esc(activeWan.vlanId || u.vlan || 110)}" placeholder="Must match OLT VLAN">
+              </div>
+              <div class="olt-filter-field">
+                <label>PPPoE Username</label>
+                <input id="onuWanUser" type="text" value="${esc(activeWan.pppUser || u.customerUser || "")}">
+              </div>
+              <div class="olt-filter-field">
+                <label>PPPoE Password</label>
+                <div style="display:flex;gap:5px;">
+                  <input id="onuWanPass" type="password" placeholder="Leave blank to keep" style="flex:1;">
+                  <button type="button" onclick="AN.togglePwdField('onuWanPass')" class="btn btn-xs btn-outline">👁️</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="onu-port-bind-box">
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+                <div style="font-size:12.5px;font-weight:700;color:#0f172a;">🔌 Physical LAN &amp; Wi-Fi Port Binding</div>
+                <div style="font-size:11px;color:#64748b;">Which ports get internet through this WAN</div>
+              </div>
+              <div class="onu-port-chips">
+                ${allPorts.map(p => {
+                  const chk = (activeWan.boundPorts || []).includes(p.key);
+                  return `
+                    <label class="onu-port-chip ${chk ? "checked" : ""}">
+                      <input type="checkbox" name="onuWanPorts" value="${p.key}" ${chk ? "checked" : ""}>
+                      <span>${esc(p.label)}</span>
+                    </label>
+                  `;
+                }).join("")}
+              </div>
+            </div>
+
+            <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding-top:4px;">
+              <div style="font-size:12px;color:#475569;">
+                Active WAN IP: <strong style="color:#059669;font-family:monospace;">${isOnline ? esc(wanIp) : "—"}</strong>
+                <span style="margin-left:14px;">Gateway: <strong>${isOnline ? "100.114.0.1" : "—"}</strong></span>
+              </div>
+              <button type="submit" class="btn btn-sm btn-primary">💾 Save WAN (${esc(activeWan.service || "INTERNET")}) Settings</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- ==================== PICTURE 4: CONNECTED DEVICES & CLIENT HOSTS ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div class="olt-card-title">
+              📱 Connected Devices &amp; Client Hosts
+              <span class="onu-pill model">${devOnlineCnt} Online (${allDevs.length} Total Registered)</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <div class="olt-tf-group">
+                <button onclick="AN.setOnuClientUi('clientView','table')" class="olt-tf-btn ${ui.clientView !== "cards" ? "active" : ""}">Table</button>
+                <button onclick="AN.setOnuClientUi('clientView','cards')" class="olt-tf-btn ${ui.clientView === "cards" ? "active" : ""}">Cards</button>
+              </div>
+              <input id="onuClientSearchInput" type="text" value="${esc(ui.clientSearch || "")}"
+                oninput="AN.setOnuClientUi('clientSearch', this.value)"
+                placeholder="🔍 Search device, IP or MAC..."
+                style="height:30px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;font-size:12px;width:190px;">
+              <button onclick="AN.refreshOnuClientsPage('${u.id}')" class="btn btn-xs btn-outline" style="height:30px;">↻ Refresh Clients</button>
+            </div>
+          </div>
+
+          <div class="onu-client-pills">
+            <button onclick="AN.setOnuClientUi('clientFilter','all')" class="onu-client-pill ${ui.clientFilter === "all" ? "active" : ""}">All Devices (${allDevs.length})</button>
+            <button onclick="AN.setOnuClientUi('clientFilter','online')" class="onu-client-pill c-on ${ui.clientFilter === "online" ? "active" : ""}">Online (${devOnlineCnt})</button>
+            <button onclick="AN.setOnuClientUi('clientFilter','offline')" class="onu-client-pill c-off ${ui.clientFilter === "offline" ? "active" : ""}">Offline (${devOfflineCnt})</button>
+            <button onclick="AN.setOnuClientUi('clientFilter','wifi')" class="onu-client-pill c-wifi ${ui.clientFilter === "wifi" ? "active" : ""}">Wi-Fi (${devWifiCnt})</button>
+            <button onclick="AN.setOnuClientUi('clientFilter','lan')" class="onu-client-pill c-lan ${ui.clientFilter === "lan" ? "active" : ""}">LAN (${devLanCnt})</button>
+          </div>
+
+          ${ui.clientView === "cards" ? `
+            <div class="three-col" style="gap:10px;">
+              ${filteredDevs.map(d => {
+                const isOn = d.online && !d.blocked;
+                return `
+                  <div style="border:1px solid #e2e8f0;border-radius:10px;padding:12px;background:#f8fafc;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                      <strong style="font-size:13px;color:#0f172a;">📱 ${esc(d.name)}</strong>
+                      <span class="onu-pill ${isOn ? "online" : "offline"}">${d.blocked ? "BLOCKED" : (isOn ? "ONLINE" : "OFFLINE")}</span>
+                    </div>
+                    <div style="font-size:11.5px;color:#64748b;">${esc(d.brand)} · ${esc(d.iface)}</div>
+                    <div style="font-family:monospace;font-size:11.5px;margin-top:6px;color:#2563eb;">${esc(d.ip)}</div>
+                    <div style="font-family:monospace;font-size:11px;color:#475569;">${esc(d.mac)}</div>
+                    <div style="margin-top:8px;display:flex;justify-content:space-between;align-items:center;">
+                      <span style="font-size:11px;color:#64748b;">${esc(d.speed)} · ${esc(d.signal)}</span>
+                      <button onclick="AN.toggleBlockOnuClientPage('${u.id}', ${d.id})" class="btn btn-xs ${d.blocked ? "btn-success" : "btn-danger"}">${d.blocked ? "Unblock" : "Block"}</button>
+                    </div>
+                  </div>
                 `;
               }).join("")}
-            </tbody>
-          </table>
+            </div>
+          ` : `
+            <div class="table-wrap">
+              <table class="olt-onu-table">
+                <thead>
+                  <tr>
+                    <th>Host / Device Brand</th>
+                    <th>IP &amp; Allocation</th>
+                    <th>MAC Address</th>
+                    <th>Interface / Band</th>
+                    <th>Speed / Rate</th>
+                    <th>Signal</th>
+                    <th>Status</th>
+                    <th style="text-align:right;">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filteredDevs.length === 0 ? `
+                    <tr><td colspan="8" style="text-align:center;padding:20px;color:#64748b;">No client devices found.</td></tr>
+                  ` : filteredDevs.map(d => {
+                    const isOn = d.online && !d.blocked;
+                    return `
+                      <tr>
+                        <td>
+                          <div style="display:flex;align-items:center;gap:10px;">
+                            <div style="width:28px;height:28px;border-radius:7px;background:#eff6ff;color:#2563eb;display:flex;align-items:center;justify-content:center;font-size:13px;">📱</div>
+                            <div>
+                              <div style="font-weight:700;color:#0f172a;">${esc(d.name)}</div>
+                              <div style="font-size:11px;color:#64748b;">${esc(d.brand || "Client")}</div>
+                            </div>
+                          </div>
+                        </td>
+                        <td>
+                          <div style="font-family:monospace;color:#2563eb;font-weight:600;">${esc(d.ip)}</div>
+                          <div style="font-size:10.5px;color:#94a3b8;">DHCP</div>
+                        </td>
+                        <td style="font-family:monospace;color:#334155;">${esc(d.mac)}</td>
+                        <td style="color:#475569;">${esc(d.iface || "—")}</td>
+                        <td style="color:#475569;">${isOn ? esc(d.speed || "—") : "—"}</td>
+                        <td style="color:#475569;">${isOn ? esc(d.signal || "—") : "—"}</td>
+                        <td>
+                          <span class="onu-pill ${d.blocked ? "los" : (isOn ? "online" : "offline")}">
+                            ● ${d.blocked ? "BLOCKED" : (isOn ? "ONLINE" : "OFFLINE")}
+                          </span>
+                        </td>
+                        <td style="text-align:right;">
+                          <button onclick="AN.toggleBlockOnuClientPage('${u.id}', ${d.id})" class="btn btn-xs ${d.blocked ? "btn-success" : "btn-outline"}">
+                            ${d.blocked ? "Unblock" : "Block"}
+                          </button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          `}
         </div>
-      </section>
+      </div>
     `;
+  },
+
+  drawOnuDetailCharts(state) {
+    const ui = this.ensureOnuUi(state);
+    if (ui.mode !== "detail") return;
+    const u = (state.onus || []).find(x => x.id === ui.selectedOnuId) || (state.onus || [])[0];
+    if (!u) return;
+    const seed = Array.from(String(u.serial || u.id)).reduce((a, ch) => a + ch.charCodeAt(0), 0);
+    const setupHiDPI = (canvas, cssH) => {
+      if (!canvas) return null;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.parentElement ? canvas.parentElement.clientWidth : 420;
+      canvas.width = Math.max(240, w) * dpr;
+      canvas.height = cssH * dpr;
+      canvas.style.width = Math.max(240, w) + "px";
+      canvas.style.height = cssH + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      return { ctx, w: Math.max(240, w), h: cssH };
+    };
+
+    // 1. Live Rx Sparkline
+    const sp = setupHiDPI(document.getElementById("onuLiveRxSpark"), 32);
+    if (sp) {
+      const { ctx, w, h } = sp;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#10b981";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let i = 0; i < 40; i++) {
+        const x = (i / 39) * w;
+        const y = h * 0.5 + Math.sin(i * 0.4 + seed) * 2.5;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+
+    // 2. Traffic History
+    const tc = setupHiDPI(document.getElementById("onuTrafficHistChart"), 155);
+    if (tc) {
+      const { ctx, w, h } = tc;
+      const pad = { l: 34, r: 10, t: 10, b: 22 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#e2e8f0"; ctx.fillStyle = "#64748b"; ctx.font = "10px sans-serif";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch / 4) * i;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText((20 - i * 5) + "M", 3, y + 3);
+      }
+      const pts = 32;
+      const dl = Array.from({ length: pts }, (_, i) => u.status === "Online" ? Math.max(0.4, 3 + Math.sin(i * 0.35 + seed) * 4 + (i > 22 ? 6 : 1)) : 0);
+      const ul = dl.map(v => v * 0.25);
+      const drawL = (arr, col, fill) => {
+        ctx.beginPath();
+        arr.forEach((v, i) => {
+          const x = pad.l + (i / (pts - 1)) * cw;
+          const y = pad.t + ch - Math.min(1, v / 20) * ch;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        if (fill) {
+          ctx.save(); ctx.lineTo(pad.l + cw, pad.t + ch); ctx.lineTo(pad.l, pad.t + ch); ctx.closePath();
+          ctx.fillStyle = fill; ctx.fill(); ctx.restore();
+        }
+        ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.stroke();
+      };
+      drawL(dl, "#2563eb", "rgba(37,99,235,0.12)");
+      drawL(ul, "#f97316", null);
+      ["01:00", "05:00", "09:00", "13:00", "17:00", "21:00"].forEach((lb, i) => {
+        ctx.fillText(lb, pad.l + (i / 5) * (cw - 28), h - 6);
+      });
+    }
+
+    // 3. Signal & Status History (ONU Rx blue + ONU Tx orange)
+    const sc = setupHiDPI(document.getElementById("onuSignalHistChart"), 138);
+    if (sc) {
+      const { ctx, w, h } = sc;
+      const pad = { l: 30, r: 24, t: 8, b: 20 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#e2e8f0"; ctx.fillStyle = "#64748b"; ctx.font = "9.5px sans-serif";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch / 4) * i;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(String(-14 - i), 4, y + 3);
+        ctx.fillStyle = "#ea580c"; ctx.fillText(String(4 - i), w - 16, y + 3); ctx.fillStyle = "#64748b";
+      }
+      const pts = 24;
+      const baseRx = Number(u.rxDbm || -18);
+      const baseTx = Number(u.txDbm || 2.1);
+      ctx.beginPath();
+      for (let i = 0; i < pts; i++) {
+        const x = pad.l + (i / (pts - 1)) * cw;
+        const val = baseRx + Math.sin(i * 0.4 + seed) * 0.25;
+        const norm = Math.max(0.05, Math.min(0.95, (val - (-22)) / 8));
+        const y = pad.t + ch * (1 - norm);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "#2563eb"; ctx.lineWidth = 1.6; ctx.stroke();
+
+      ctx.beginPath();
+      for (let i = 0; i < pts; i++) {
+        const x = pad.l + (i / (pts - 1)) * cw;
+        const val = baseTx + Math.cos(i * 0.35 + seed) * 0.1;
+        const norm = Math.max(0.1, Math.min(0.9, (val - 1) / 3));
+        const y = pad.t + ch * (1 - norm);
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.strokeStyle = "#f97316"; ctx.lineWidth = 1.5; ctx.stroke();
+
+      ["01:00", "05:00", "09:00", "13:00", "17:00", "21:00", "23:00"].forEach((lb, i) => {
+        ctx.fillText(lb, pad.l + (i / 6) * (cw - 24), h - 5);
+      });
+    }
+
+    // 4. Internet Usage Stacked Bar Chart (Download blue + Upload teal)
+    const uc = setupHiDPI(document.getElementById("onuUsageBarChart"), 230);
+    if (uc) {
+      const { ctx, w, h } = uc;
+      const pad = { l: 18, r: 18, t: 14, b: 28 };
+      const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+      const nDays = ui.usageTf === "7d" ? 7 : (ui.usageTf === "30d" ? 30 : 14);
+      const peakIdx = Math.floor(nDays * 0.45);
+      const bars = Array.from({ length: nDays }, (_, i) => {
+        if (i === peakIdx) return { d: 52, u: 44 };
+        const base = 3 + ((i * 7 + seed) % 7);
+        return { d: base, u: Math.max(2, Math.round(base * 0.65)) };
+      });
+      const maxT = Math.max(...bars.map(b => b.d + b.u), 20);
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#e2e8f0";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch / 4) * i;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      }
+      const slotW = cw / nDays;
+      const barW = Math.min(44, Math.max(8, slotW * 0.56));
+      ctx.fillStyle = "#64748b"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+      bars.forEach((b, i) => {
+        const cx = pad.l + slotW * i + slotW / 2;
+        const dh = (b.d / maxT) * ch;
+        const uh = (b.u / maxT) * ch;
+        ctx.fillStyle = "#1d63dc";
+        ctx.fillRect(cx - barW / 2, pad.t + ch - dh, barW, dh);
+        ctx.fillStyle = "#14c8b0";
+        ctx.fillRect(cx - barW / 2, pad.t + ch - dh - uh, barW, uh);
+        const dayNum = ((18 + i) % 31) + 1;
+        ctx.fillStyle = "#475569";
+        ctx.fillText(String(dayNum).padStart(2, "0"), cx, h - 8);
+      });
+      ctx.textAlign = "left";
+    }
   },
 
   renderUnconfiguredOnus(state) {

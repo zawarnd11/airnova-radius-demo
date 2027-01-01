@@ -2549,6 +2549,8 @@
       window.AIRNOVA_NET_VIEWS.drawLiveTrafficChart();
     } else if (state.view === "oltDevices" && window.AIRNOVA_NET_VIEWS && window.AIRNOVA_NET_VIEWS.drawOltDashboardCharts) {
       requestAnimationFrame(() => window.AIRNOVA_NET_VIEWS.drawOltDashboardCharts(state));
+    } else if (state.view === "oltOnus" && window.AIRNOVA_NET_VIEWS && window.AIRNOVA_NET_VIEWS.drawOnuDetailCharts) {
+      requestAnimationFrame(() => window.AIRNOVA_NET_VIEWS.drawOnuDetailCharts(state));
     }
     saveState();
   }
@@ -3625,6 +3627,9 @@
         const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
         ui.mode = "list";
         ui.openCardMenuId = null;
+      }
+      if (v === "oltOnus" && window.AIRNOVA_NET_VIEWS && window.AIRNOVA_NET_VIEWS.ensureOnuUi) {
+        window.AIRNOVA_NET_VIEWS.ensureOnuUi(state).mode = "list";
       }
       if (custId !== undefined && custId !== null) state.selectedCustomerId = custId;
       this.toggleSidebar(false);
@@ -6340,6 +6345,235 @@
       closeModal();
       renderMain();
       toast(`ONU ${u.serial} linked to ${u.customerName} (${custUser})`);
+    },
+    openOnuDetail(onuId) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.selectedOnuId = onuId;
+      ui.mode = "detail";
+      ui.selectedWanIdx = 0;
+      ui.clientFilter = "all";
+      ui.clientSearch = "";
+      if (state.view !== "oltOnus") {
+        state.view = "oltOnus";
+        renderSidebar();
+      }
+      renderMain();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    backToOnuList() {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.mode = "list";
+      renderMain();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    setOnuMgrFilter(key, val) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui[key] = val;
+      const pos = (key === "search" && document.activeElement) ? document.activeElement.selectionStart : null;
+      renderMain();
+      if (key === "search") {
+        const el = document.getElementById("onuMgrSearchInput");
+        if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+      }
+    },
+    resetOnuMgrFilters() {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.search = ""; ui.status = "all"; ui.olt = "all"; ui.pon = "all"; ui.signal = "all";
+      renderMain();
+      toast("All ONU filters reset");
+    },
+    diagnoseOnus() {
+      const onus = state.onus || [];
+      const los = onus.filter(u => u.status === "LOS").length;
+      const off = onus.filter(u => u.status === "Power-Off").length;
+      const weak = onus.filter(u => u.status === "Online" && Number(u.rxDbm) <= -24).length;
+      toast(`ONU Diagnostic: ${onus.length} total • ${los} LOS • ${off} Dying Gasp • ${weak} Weak Rx`, (los || weak) ? "warning" : "");
+    },
+    diagnoseSingleOnu(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      const msg = u.status === "Online"
+        ? `OK: ${u.serial} Online • Rx ${Number(u.rxDbm).toFixed(2)} dBm • Tx ${Number(u.txDbm || 2.1).toFixed(2)} dBm • VLAN ${u.vlan}`
+        : `FAULT: ${u.serial} is ${u.status} (${u.status === "LOS" ? "Check fiber drop / splitter" : "Check customer power / adapter"})`;
+      toast(msg, u.status === "Online" ? "" : "warning");
+    },
+    reloadOnuManager() {
+      (state.onus || []).forEach(u => {
+        if (u.status === "Online") u.rxDbm = Number((Number(u.rxDbm) + (Math.random() - 0.5) * 0.25).toFixed(2));
+      });
+      renderMain();
+      toast("ONU Manager refreshed from OLT & TR-069");
+    },
+    openOnuRouterPage(onuId, ip) {
+      toast(`TR-069 Remote WebUI proxy ready for ONU ${ip} (Port 80/8080)`, "");
+    },
+    deleteOnuFromDetail(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (!confirm(`Delete ONU "${u.serial}" from OLT ${u.olt}?`)) return;
+      state.onus = (state.onus || []).filter(x => x.id !== onuId);
+      logActivity("OLT & ONU", `Deleted ONU ${u.serial}`);
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.mode = "list";
+      renderSidebar(); renderMain();
+      toast(`ONU ${u.serial} deleted`, "warning");
+    },
+    setOnuDetailTf(key, tf) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui[key] = tf;
+      renderMain();
+    },
+    togglePwdField(inputId) {
+      const el = document.getElementById(inputId);
+      if (el) el.type = el.type === "password" ? "text" : "password";
+    },
+    saveOnuWifiBand(e, onuId, band) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      if (band === "24") {
+        u.wifi.ssid24 = (document.getElementById("onuW24Ssid").value || "").trim() || u.wifi.ssid24;
+        const p = document.getElementById("onuW24Pass").value;
+        if (p && p.length < 8) { toast("WiFi password kam az kam 8 characters ka hona chahiye", "error"); return; }
+        if (p) u.wifi.password = p;
+        u.wifi.channel24 = document.getElementById("onuW24Chan").value;
+        u.wifi.width24 = document.getElementById("onuW24Width").value;
+        u.wifi.country = "PK";
+        logActivity("OLT & ONU", `Updated 2.4GHz WiFi on ${u.serial}: SSID=${u.wifi.ssid24}, PK Ch=${u.wifi.channel24} (${u.wifi.width24})`);
+        renderMain();
+        toast(`2.4 GHz WiFi saved (SSID: ${u.wifi.ssid24} • PK Ch ${u.wifi.channel24} / ${u.wifi.width24})`);
+      } else {
+        u.wifi.ssid5 = (document.getElementById("onuW5Ssid").value || "").trim() || u.wifi.ssid5;
+        const p = document.getElementById("onuW5Pass").value;
+        if (p && p.length < 8) { toast("WiFi password kam az kam 8 characters ka hona chahiye", "error"); return; }
+        if (p) u.wifi.password5 = p;
+        u.wifi.channel5 = document.getElementById("onuW5Chan").value;
+        u.wifi.width5 = document.getElementById("onuW5Width").value;
+        u.wifi.country = "PK";
+        logActivity("OLT & ONU", `Updated 5GHz WiFi on ${u.serial}: SSID=${u.wifi.ssid5}, PK Ch=${u.wifi.channel5} (${u.wifi.width5})`);
+        renderMain();
+        toast(`5 GHz WiFi saved (SSID: ${u.wifi.ssid5} • PK Ch ${u.wifi.channel5} / ${u.wifi.width5})`);
+      }
+    },
+    selectOnuWanProfile(idx) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.selectedWanIdx = parseInt(idx, 10) || 0;
+      renderMain();
+    },
+    readOnuWanFromDevice(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      logActivity("OLT & ONU", `TR-069 Read WAN profiles from ${u.serial}`);
+      renderMain();
+      toast(`Live TR-069 WAN profiles loaded from ${u.serial}`);
+    },
+    addNewOnuWanProfile(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const nextId = Math.max(0, ...u.wans.map(w => w.id || 0)) + 1;
+      const vid = Number(u.vlan || 110) + nextId * 10;
+      u.wans.push({
+        id: nextId,
+        name: `[INTERNET] WAN_${nextId}_VID_${vid}`,
+        mode: "PPPoE",
+        service: "INTERNET",
+        vlanId: vid,
+        pppUser: u.customerUser || "",
+        pppPass: "user1234",
+        nat: true,
+        enabled: true,
+        boundPorts: ["LAN 1", "LAN 2", "SSID 1", "SSID 5"],
+        status: "Connected"
+      });
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.selectedWanIdx = u.wans.length - 1;
+      logActivity("OLT & ONU", `Added WAN profile #${nextId} (VLAN ${vid}) on ${u.serial}`);
+      renderMain();
+      toast(`New WAN profile added (VLAN ${vid})`);
+    },
+    deleteOnuWanProfile(onuId, wanId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u || !u.wans) return;
+      if (u.wans.length <= 1) { toast("Kam az kam 1 WAN profile hona zaroori hai", "warning"); return; }
+      if (!confirm("Delete this WAN connection profile from ONU?")) return;
+      u.wans = u.wans.filter(w => w.id !== wanId);
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui.selectedWanIdx = 0;
+      renderMain();
+      toast("WAN profile deleted", "warning");
+    },
+    saveOnuWanDetail(e, onuId, wanId) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const w = u.wans.find(x => x.id === wanId) || u.wans[0];
+      if (!w) return;
+      w.enabled = !!(document.getElementById("onuWanEnabled") && document.getElementById("onuWanEnabled").checked);
+      w.mode = document.getElementById("onuWanMode").value;
+      w.service = document.getElementById("onuWanService").value;
+      const vid = parseInt(document.getElementById("onuWanVlan").value, 10);
+      if (!isNaN(vid)) {
+        w.vlanId = vid;
+        u.vlan = vid;
+      }
+      w.pppUser = (document.getElementById("onuWanUser").value || "").trim();
+      const p = document.getElementById("onuWanPass").value;
+      if (p) w.pppPass = p;
+      w.boundPorts = Array.from(document.querySelectorAll('input[name="onuWanPorts"]:checked')).map(cb => cb.value);
+      w.name = `[${w.service}] ${w.mode}_VID_${w.vlanId}`;
+      w.status = w.enabled ? "Connected" : "Disconnected";
+      logActivity("OLT & ONU", `Saved WAN profile ${w.name} on ${u.serial} (Ports: ${w.boundPorts.join(", ")})`);
+      renderMain();
+      toast(`WAN settings saved (${w.mode} • VLAN ${w.vlanId} • ${w.boundPorts.length} ports bound)`);
+    },
+    setOnuClientUi(key, val) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOnuUi(state);
+      ui[key] = val;
+      const pos = (key === "clientSearch" && document.activeElement) ? document.activeElement.selectionStart : null;
+      renderMain();
+      if (key === "clientSearch") {
+        const el = document.getElementById("onuClientSearchInput");
+        if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+      }
+    },
+    refreshOnuClientsPage(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const nextId = Math.max(0, ...u.connectedDevices.map(d => d.id || 0)) + 1;
+      const pool = [
+        { name: "Infinix-Hot40", brand: "Infinix", iface: "WiFi 5GHz", speed: "433 Mbps", signal: "-55 dBm" },
+        { name: "Tecno-Spark20", brand: "Tecno", iface: "WiFi 2.4GHz", speed: "72 Mbps", signal: "-61 dBm" },
+        { name: "HP-Laptop-WiFi", brand: "HP", iface: "WiFi 5GHz", speed: "866 Mbps", signal: "-48 dBm" },
+        { name: "Smart-TV-LAN2", brand: "TCL", iface: "LAN 2", speed: "1000 Mbps", signal: "Wired" }
+      ];
+      const pick = pool[nextId % pool.length];
+      u.connectedDevices.unshift({
+        id: nextId,
+        name: pick.name,
+        brand: pick.brand,
+        iface: pick.iface,
+        ip: `192.168.1.${10 + (nextId * 3) % 200}`,
+        mac: `a4:50:46:${(10 + nextId % 80).toString(16)}:22:${(20 + nextId % 70).toString(16)}`,
+        speed: pick.speed,
+        signal: pick.signal,
+        online: true,
+        blocked: false
+      });
+      renderMain();
+      toast(`Client hosts refreshed (${u.connectedDevices.length} registered)`);
+    },
+    toggleBlockOnuClientPage(onuId, devId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u || !u.connectedDevices) return;
+      const d = u.connectedDevices.find(x => x.id === devId);
+      if (!d) return;
+      d.blocked = !d.blocked;
+      renderMain();
+      toast(`${d.name} (${d.mac}) ${d.blocked ? "blocked" : "unblocked"}`, d.blocked ? "warning" : "");
     },
     checkOnuSignal(onuId) {
       const u = state.onus.find(x => x.id === onuId);

@@ -1511,3 +1511,183 @@ table.data-table tbody tr:hover { background: #f8fafc; }
 @media (max-width: 640px) {
   .olt-list-grid { grid-template-columns: 1fr; }
 }
+
+/* ============================================================================
+   ONU MANAGER & FULL-PAGE ONU / ONT DETAIL (TR-069 + OLT + WiFi PK + WAN + Clients)
+   ============================================================================ */
+.onu-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.onu-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.onu-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.25px;
+}
+.onu-pill.online { background: #dcfce7; color: #15803d; }
+.onu-pill.offline { background: #f1f5f9; color: #475569; }
+.onu-pill.los { background: #fee2e2; color: #b91c1c; }
+.onu-pill.tr069 { background: #f3e8ff; color: #7e22ce; }
+.onu-pill.olt { background: #d1fae5; color: #047857; }
+.onu-pill.model { background: #dbeafe; color: #1d4ed8; }
+.onu-pill.warn { background: #ffedd5; color: #c2410c; }
+
+.onu-filter-row {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) repeat(4, minmax(110px, 145px)) auto;
+  gap: 10px;
+  align-items: end;
+}
+.onu-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  color: #334155;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.12s ease;
+}
+.onu-icon-btn:hover { background: #e2e8f0; }
+.onu-icon-btn.blue { background: #eff6ff; border-color: #dbeafe; color: #2563eb; }
+.onu-icon-btn.amber { background: #fff7ed; border-color: #fed7aa; color: #ea580c; }
+
+.onu-live-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px 18px;
+  margin-bottom: 14px;
+}
+.onu-live-k { font-size: 11px; color: #64748b; margin-bottom: 3px; }
+.onu-live-v { font-size: 14px; font-weight: 800; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.onu-status-strip {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2px;
+  margin-top: 8px;
+}
+.onu-status-seg {
+  height: 8px;
+  border-radius: 2px;
+}
+.onu-status-seg.ok { background: #10b981; }
+.onu-status-seg.warn { background: #f59e0b; }
+.onu-status-seg.down { background: #ef4444; }
+
+.onu-wifi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.onu-wifi-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.onu-wifi-save {
+  width: 100%;
+  height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: #5b73b8;
+  color: #ffffff;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.onu-wifi-save:hover { background: #4760a8; }
+
+.onu-wan-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+.onu-port-bind-box {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 12px 14px;
+  background: #ffffff;
+}
+.onu-port-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.onu-port-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  background: #f8fafc;
+  cursor: pointer;
+}
+.onu-port-chip.checked {
+  border-color: #2563eb;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.onu-client-pills {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.onu-client-pill {
+  border: none;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  background: #f1f5f9;
+  color: #475569;
+}
+.onu-client-pill.active { background: #475569; color: #ffffff; }
+.onu-client-pill.c-on { background: #dcfce7; color: #15803d; }
+.onu-client-pill.c-on.active { background: #16a34a; color: #ffffff; }
+.onu-client-pill.c-off { background: #fee2e2; color: #b91c1c; }
+.onu-client-pill.c-off.active { background: #dc2626; color: #ffffff; }
+.onu-client-pill.c-wifi { background: #ffedd5; color: #c2410c; }
+.onu-client-pill.c-wifi.active { background: #ea580c; color: #ffffff; }
+.onu-client-pill.c-lan { background: #f3e8ff; color: #7e22ce; }
+.onu-client-pill.c-lan.active { background: #7e22ce; color: #ffffff; }
+
+@media (max-width: 1150px) {
+  .onu-filter-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onu-wan-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onu-wifi-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 640px) {
+  .onu-live-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .onu-filter-row, .onu-wan-grid { grid-template-columns: 1fr; }
+}
