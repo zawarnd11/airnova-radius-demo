@@ -1070,6 +1070,7 @@
             <div class="profile-meta-line"><strong>CNIC:</strong> ${c.cnic || "—"}</div>
             <div class="profile-meta-line"><strong>Mobile Number:</strong> ${c.mobile || "—"}</div>
             <div class="profile-meta-line"><strong>Email:</strong> ${c.email || "—"}</div>
+            <div class="profile-meta-line"><strong>Dealer / Sub-Dealer:</strong> <span class="badge badge-info">${c.subDealer || "Direct (Main Dealer)"}</span></div>
             <div class="profile-meta-line"><strong>Creation Datetime:</strong> ${c.createdAt || "—"}</div>
             <div class="profile-meta-line"><strong>Address:</strong> ${c.address}${c.city ? `, ${c.city}` : ""}</div>
             <div class="profile-meta-line" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
@@ -1083,11 +1084,14 @@
               <button onclick="AN.toggleActive(${c.id})" class="btn ${c.profileStatus === "DISABLED" ? "btn-success" : "btn-danger"}" style="width:100%;">
                 ${c.profileStatus === "DISABLED" ? "Activate" : "Deactivate"}
               </button>
-              <button onclick="AN.disconnect(${c.id})" class="btn btn-danger" style="width:100%;">Disconnect</button>
+              ${isOnline ? `<button onclick="AN.disconnect(${c.id})" class="btn btn-danger" style="width:100%;">Disconnect</button>` : ""}
               ${state.role === "admin" ? `<button onclick="AN.deleteCustomer(${c.id})" class="btn btn-outline" style="width:100%;border-color:#dc2645;color:#dc2645;font-weight:700;">Delete Customer</button>` : ""}
             </div>
 
-            <!-- Real-Time Speed Meter (Directly Below Disconnect) -->
+            <!-- Real-Time Speed Meter -->
+            ${(() => {
+              const hasPkg = !!(c.pkg && String(c.pkg).trim() !== "" && c.profileStatus !== "REGISTERED");
+              return `
             <div class="speed-meter-box">
               <div class="speed-meter-hdr">
                 <span>REAL-TIME SPEED METER</span>
@@ -1107,8 +1111,8 @@
                     <circle cx="100" cy="102" r="2.5" fill="#ffffff"></circle>
                   </g>
                   <text x="18" y="119" font-size="9.5" fill="#64748b" font-weight="600">0</text>
-                  <text x="100" y="17" font-size="9.5" fill="#64748b" font-weight="600" text-anchor="middle">${Math.round(maxMbps / 2)}M</text>
-                  <text x="184" y="119" font-size="9.5" fill="#64748b" font-weight="600" text-anchor="end">${maxMbps}M</text>
+                  <text x="100" y="17" font-size="9.5" fill="#64748b" font-weight="600" text-anchor="middle">${hasPkg ? Math.round(maxMbps / 2) + "M" : "N/L"}</text>
+                  <text x="184" y="119" font-size="9.5" fill="#64748b" font-weight="600" text-anchor="end">${hasPkg ? maxMbps + "M" : "N/L"}</text>
                 </svg>
                 <div style="margin-top:-14px;">
                   <span id="smMainMbps" style="font-size:22px;font-weight:800;color:#0f172a;">0.00</span>
@@ -1131,7 +1135,7 @@
                 <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--an-muted);margin-bottom:4px;">
                   <span>Ping: <strong id="smPingVal" style="color:#1e293b;">—</strong></span>
                   <span>Peak: <strong id="smPeakVal" style="color:#16a34a;">0.0 Mbps</strong></span>
-                  <span>Cap: <strong style="color:#1e293b;">${maxMbps} Mbps</strong></span>
+                  <span>Cap: <strong style="color:#1e293b;">${hasPkg ? maxMbps + " Mbps" : "N/L"}</strong></span>
                 </div>
                 <svg viewBox="0 0 260 40" width="100%" height="40" style="display:block;">
                   <line x1="0" y1="20" x2="260" y2="20" stroke="#f1f5f9" stroke-width="1"></line>
@@ -1145,51 +1149,52 @@
 
         <!-- Right Column -->
         <div>
-          <!-- DATA USAGE (Matches Reference Screenshot) -->
+          <!-- DATA USAGE -->
           <section class="panel">
             <div class="panel-header">
               <h2>DATA USAGE</h2>
             </div>
             <div class="panel-body">
               <div class="data-usage-layout">
-                ${buildDataUsagePieSvg(usage.pct)}
+                ${buildDataUsagePieSvg(hasPkg ? usage.pct : 0)}
                 <div class="data-usage-stats">
                   <div>
                     <div class="du-item-lbl">Total Volume</div>
-                    <div class="du-item-val">${usage.totalGb}GB</div>
+                    <div class="du-item-val">${hasPkg ? usage.totalGb + "GB" : "N/L"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">Consumed Volume</div>
-                    <div class="du-item-val">${usage.consumedGb}GB</div>
+                    <div class="du-item-val">${hasPkg ? usage.consumedGb + "GB" : "N/L"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">Package Volume</div>
-                    <div class="du-item-val">${usage.pkgGb}GB</div>
+                    <div class="du-item-val">${hasPkg ? usage.pkgGb + "GB" : "N/L"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">Extended Volume</div>
-                    <div class="du-item-val">${usage.extendedGb}GB</div>
+                    <div class="du-item-val">${hasPkg ? usage.extendedGb + "GB" : "N/L"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">Remaining Volume</div>
-                    <div class="du-item-val">${usage.remainingGb}GB</div>
+                    <div class="du-item-val">${hasPkg ? usage.remainingGb + "GB" : "N/L"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">No. of Bucket Purchase</div>
-                    <div class="du-item-val">${usage.buckets}</div>
+                    <div class="du-item-val">${hasPkg ? usage.buckets : "0"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">Bandwidth</div>
-                    <div class="du-item-val">${maxMbps} Mbps</div>
+                    <div class="du-item-val">${hasPkg ? maxMbps + " Mbps" : "N/L"}</div>
                   </div>
                   <div>
                     <div class="du-item-lbl">Calculated since</div>
-                    <div class="du-item-val">${c.lastRenewed || c.createdAt || "—"}</div>
+                    <div class="du-item-val">${hasPkg ? (c.lastRenewed || c.createdAt || "—") : "N/L"}</div>
                   </div>
                 </div>
               </div>
             </div>
-          </section>
+          </section>`;
+            })()}
 
           <!-- SERVICE DETAILS (Matches Reference Screenshot) -->
           <section class="panel">
@@ -2391,7 +2396,7 @@
                     <td><strong>${p.name}</strong></td>
                     <td><strong>↓ ${p.downMbps}M</strong> / ↑ ${p.upMbps}M</td>
                     <td style="font-size:12px;"><strong>${limitLabel}</strong></td>
-                    <td style="font-size:12px;">${ipLabel}<div style="font-size:11px;color:var(--an-muted);">${p.ipPool || "pppoe_pool_default"}</div></td>
+                    <td style="font-size:12px;">${ipLabel}<div style="font-size:11px;color:var(--an-muted);">Pool: ${p.ipPool || "pppoe_pool_default"}</div><div style="font-size:10.5px;color:#b91c1c;">Exp: ${p.expiredPool || "expired_walled_garden"}</div></td>
                     <td style="font-size:12px;">Dealer: ${cur(p.dealerRate)}<div>Cust: <strong>${cur(p.customerRate)}</strong></div></td>
                     <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span><div style="font-size:11px;color:var(--an-muted);">${p.iptvScreens || 1} Screen(s)</div>` : "Internet Only"}</td>
                     <td>
@@ -3225,11 +3230,18 @@
                 ${pools.map(pl => `<option value="${pl}" ${p.ipPool === pl ? "selected" : ""}>${pl}</option>`).join("")}
               </select>
             </div>
-            <div class="three-col" style="gap:6px;">
-              <div><label class="form-label">Dealer Rate *</label><input id="pkDR" type="number" min="0" class="form-ctrl" value="${p.dealerRate || 0}" required /></div>
-              <div><label class="form-label">Sub-Dealer</label><input id="pkSR" type="number" min="0" class="form-ctrl" value="${p.subDealerRate || Math.round((p.dealerRate || 0) * 1.05)}" /></div>
-              <div><label class="form-label">Customer *</label><input id="pkCR" type="number" min="0" class="form-ctrl" value="${p.customerRate || 0}" required /></div>
+            <div>
+              <label class="form-label">Expired IP Pool (Expired-Pool)</label>
+              <select id="pkExpiredPool" class="form-ctrl">
+                ${Array.from(new Set(["expired_walled_garden", "expired_pool", "pool_expired_clients", ...pools, p.expiredPool].filter(Boolean))).map(pl => `<option value="${pl}" ${(p.expiredPool || "expired_walled_garden") === pl ? "selected" : ""}>${pl}</option>`).join("")}
+              </select>
             </div>
+          </div>
+
+          <div class="three-col" style="gap:8px;">
+            <div><label class="form-label">Dealer Rate *</label><input id="pkDR" type="number" min="0" class="form-ctrl" value="${p.dealerRate || 0}" required /></div>
+            <div><label class="form-label">Sub-Dealer Rate</label><input id="pkSR" type="number" min="0" class="form-ctrl" value="${p.subDealerRate || Math.round((p.dealerRate || 0) * 1.05)}" /></div>
+            <div><label class="form-label">Customer Rate *</label><input id="pkCR" type="number" min="0" class="form-ctrl" value="${p.customerRate || 0}" required /></div>
           </div>
 
           <div class="two-col">
@@ -5059,6 +5071,7 @@
         fupSpeed: gv("pkFup") || "",
         staticIp: gv("pkStaticIp") === "1",
         ipPool: gv("pkPool") || "pppoe_pool_default",
+        expiredPool: gv("pkExpiredPool") || "expired_walled_garden",
         dealerRate: Number(gv("pkDR")) || 0,
         subDealerRate: Number(gv("pkSR")) || Math.round((Number(gv("pkDR")) || 0) * 1.05),
         customerRate: Number(gv("pkCR")) || 0,
@@ -5092,6 +5105,7 @@
       p.fupSpeed = gv("pkFup") || "";
       p.staticIp = gv("pkStaticIp") === "1";
       p.ipPool = gv("pkPool") || "pppoe_pool_default";
+      p.expiredPool = gv("pkExpiredPool") || "expired_walled_garden";
       p.dealerRate = Number(gv("pkDR")) || 0;
       p.subDealerRate = Number(gv("pkSR")) || Math.round(p.dealerRate * 1.05);
       p.customerRate = Number(gv("pkCR")) || 0;
@@ -6771,9 +6785,16 @@
       }
 
       const normPanel = (p) => String(p || "Local RADIUS").trim().toLowerCase();
+      const existsInPanel = (uname, panel, ignoreId) => (state.customers || []).some(x =>
+        x.id !== ignoreId &&
+        String(x.username || "").trim().toLowerCase() === String(uname || "").trim().toLowerCase() &&
+        normPanel(x.panelName) === normPanel(panel)
+      );
+
       const targets = (state.customers || []).filter(c => ids.includes(c.id));
       let done = 0;
       let skipped = 0;
+      let lastAffectedId = null;
 
       targets.forEach(c => {
         const origPanel = c.panelName || "Local RADIUS";
@@ -6784,13 +6805,9 @@
 
         if (actionMode === "move") {
           if (samePanel && destOwner === origOwner) { skipped++; return; }
-          if (!samePanel) {
-            const dup = (state.customers || []).some(x =>
-              x.id !== c.id &&
-              String(x.username || "").trim().toLowerCase() === String(c.username || "").trim().toLowerCase() &&
-              normPanel(x.panelName) === normPanel(destPanel)
-            );
-            if (dup) { skipped++; return; }
+          if (!samePanel && existsInPanel(c.username, destPanel, c.id)) {
+            skipped++;
+            return;
           }
           c.panelName = destPanel;
           c.subDealer = destOwner;
@@ -6800,6 +6817,7 @@
             by: actorName(),
             action: `Moved user: [${origOwner} / ${origPanel}] → [${destOwner} / ${destPanel}]`
           });
+          lastAffectedId = c.id;
           done++;
         } else {
           // Copy mode
@@ -6808,16 +6826,16 @@
             if (suffix) {
               newUsername = `${c.username}${suffix}`;
             } else {
-              // Same panel without suffix would duplicate username — block
-              skipped++;
-              return;
+              // Auto-generate unique username for same-panel Dealer<->Sub-Dealer copy
+              let n = 2;
+              while (existsInPanel(`${c.username}_${n}`, destPanel, -1)) n++;
+              newUsername = `${c.username}_${n}`;
             }
           }
-          const dup = (state.customers || []).some(x =>
-            String(x.username || "").trim().toLowerCase() === String(newUsername || "").trim().toLowerCase() &&
-            normPanel(x.panelName) === normPanel(destPanel)
-          );
-          if (dup) { skipped++; return; }
+          if (existsInPanel(newUsername, destPanel, -1)) {
+            skipped++;
+            return;
+          }
 
           const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
           const clone = JSON.parse(JSON.stringify(c));
@@ -6835,6 +6853,7 @@
             action: `Copied from ${c.username} [${origOwner} / ${origPanel}] → [${destOwner} / ${destPanel}]`
           }];
           state.customers.unshift(clone);
+          lastAffectedId = newId;
           done++;
         }
       });
@@ -6845,11 +6864,14 @@
         saveState();
       }
       closeModal();
+      if (done === 1 && lastAffectedId && state.view === "profile") {
+        state.selectedCustomerId = lastAffectedId;
+      }
       renderHeader();
       renderSidebar();
       renderMain();
       if (done === 0 && skipped > 0) {
-        toast(`Koi user ${actionMode} nahi hua (${skipped} skipped — same panel duplicate ya same target)`, "warning");
+        toast(`Koi user ${actionMode} nahi hua (${skipped} skipped — target panel mai yeh username pehle se maujood hai ya same target hai)`, "warning");
       } else {
         toast(`${done} user(s) successfully ${actionMode === "copy" ? "copied" : "moved"}!` + (skipped ? ` (${skipped} skipped due to same-panel duplicate)` : ""));
       }
@@ -6857,8 +6879,16 @@
     // What's New Live Update Notification (Super Admin + Dealer + Sub-Dealer)
     _latestVersionInfo: null,
     _dismissedBuild: null,
+    _setUpdateBadge(count) {
+      const b = document.getElementById("anUpdateBadge");
+      if (!b) return;
+      const n = Number(count) || 0;
+      b.textContent = String(n);
+      if (n > 0) b.classList.add("has-update");
+      else b.classList.remove("has-update");
+    },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.34";
+      const CURRENT_BUILD = "2027-01-01.35";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
@@ -6871,6 +6901,8 @@
         const seenBuild = localStorage.getItem("airnova_seen_build") || "";
         const hasNewerServerBuild = info.build !== CURRENT_BUILD;
         const unseenBuild = info.build !== seenBuild;
+        const pending = hasNewerServerBuild || unseenBuild;
+        this._setUpdateBadge(pending ? 1 : 0);
         if (manual || hasNewerServerBuild || (unseenBuild && this._dismissedBuild !== info.build)) {
           this.showWhatsNewCard(info, hasNewerServerBuild);
         }
@@ -6895,7 +6927,7 @@
           <button type="button" onclick="AN.dismissPortalUpdate()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:26px;height:26px;border-radius:6px;cursor:pointer;font-weight:700;">✕</button>
         </div>
         <div class="an-update-body">
-          <div style="font-weight:600;color:#0f172a;">Nayi update aa gayi hai — <strong>Update Now</strong> par click karein:</div>
+          <div style="font-weight:600;color:#0f172a;">${needsReload ? "Nayi update aa gayi hai — <strong>Update Now</strong> par click karein:" : "Latest release notes:"}</div>
           <ul class="an-update-list">
             ${items.map(ch => `<li>${esc(ch)}</li>`).join("")}
           </ul>
@@ -6918,8 +6950,11 @@
       if (this._latestVersionInfo && this._latestVersionInfo.build) {
         localStorage.setItem("airnova_seen_build", this._latestVersionInfo.build);
       }
+      this._setUpdateBadge(0);
       const el = document.getElementById("anUpdateCard");
       if (el) el.remove();
+      const loader = document.getElementById("anPageLoader");
+      if (loader) loader.classList.remove("hidden");
       const base = window.location.pathname || "index.php";
       window.location.href = `${base}?u=${Date.now()}`;
     },
@@ -6929,6 +6964,39 @@
     _toast(msg, type) { toast(msg, type); },
     _closeModal() { closeModal(); }
   };
+
+  // Slow-internet top progress bar on fetch calls
+  (function installFetchLoader() {
+    if (!window.fetch || window._anFetchWrapped) return;
+    window._anFetchWrapped = true;
+    const origFetch = window.fetch.bind(window);
+    let inflight = 0;
+    let showTimer = null;
+    const setBar = (active, pct) => {
+      const bar = document.getElementById("anTopLoader");
+      if (!bar) return;
+      if (active) {
+        bar.classList.add("active");
+        bar.style.width = pct + "%";
+      } else {
+        bar.style.width = "100%";
+        setTimeout(() => { bar.classList.remove("active"); bar.style.width = "0%"; }, 220);
+      }
+    };
+    window.fetch = function(...args) {
+      inflight++;
+      if (inflight === 1) {
+        showTimer = setTimeout(() => { if (inflight > 0) setBar(true, 68); }, 180);
+      }
+      return origFetch(...args).finally(() => {
+        inflight = Math.max(0, inflight - 1);
+        if (inflight === 0) {
+          if (showTimer) { clearTimeout(showTimer); showTimer = null; }
+          setBar(false, 100);
+        }
+      });
+    };
+  })();
 
   document.addEventListener("DOMContentLoaded", () => {
     const ov = document.getElementById("modalOverlay");
@@ -6940,6 +7008,8 @@
     renderHeader();
     renderSidebar();
     renderMain();
+    const loader = document.getElementById("anPageLoader");
+    if (loader) setTimeout(() => loader.classList.add("hidden"), 120);
     if (window.AIRNOVA_PHP_SESSION && window.AN && window.AN.refreshChromePanelStatus) {
       window.AN.refreshChromePanelStatus(true);
       setInterval(() => window.AN.refreshChromePanelStatus(true), 10000);

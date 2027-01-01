@@ -19,9 +19,14 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AirNova ISP — RADIUS + IPTV Portal (PHP)</title>
-  <link rel="stylesheet" href="css/styles.css?v=25" />
+  <link rel="stylesheet" href="css/styles.css?v=26" />
 </head>
 <body>
+  <div id="anTopLoader" class="an-top-loader"></div>
+  <div id="anPageLoader" class="an-page-loader">
+    <div class="an-spinner"></div>
+    <div style="font-size:13px;font-weight:700;color:#1e293b;">Loading AirNova ISP Portal...</div>
+  </div>
   <div class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
@@ -49,7 +54,7 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
       </div>
 
       <div class="topbar-right">
-        <button type="button" onclick="AN.checkForPortalUpdates(true)" class="btn btn-xs btn-ghost-light" title="Check What's New & Updates">✨ What's New</button>
+        <button type="button" onclick="AN.checkForPortalUpdates(true)" class="btn btn-xs btn-ghost-light" title="Check What's New & Updates">✨ What's New <span id="anUpdateBadge" class="an-upd-badge">0</span></button>
         <span class="badge badge-active" title="Connected to PHP + MySQL + FreeRADIUS">PHP Live</span>
         <?php if ($user['role'] === 'super_admin'): ?>
           <div class="role-switch">
@@ -113,12 +118,12 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
     ], JSON_UNESCAPED_UNICODE) ?>;
   </script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="js/config.js?v=34"></script>
-  <script src="js/data.js?v=34"></script>
-  <script src="js/settings.js?v=34"></script>
-  <script src="js/network_olt.js?v=34"></script>
-  <script src="js/area_perms.js?v=34"></script>
-  <script src="js/app.js?v=34"></script>
-  <script src="js/accounts_db.js?v=34"></script>
+  <script src="js/config.js?v=35"></script>
+  <script src="js/data.js?v=35"></script>
+  <script src="js/settings.js?v=35"></script>
+  <script src="js/network_olt.js?v=35"></script>
+  <script src="js/area_perms.js?v=35"></script>
+  <script src="js/app.js?v=35"></script>
+  <script src="js/accounts_db.js?v=35"></script>
 </body>
 </html>

@@ -1744,3 +1744,68 @@ table.data-table tbody tr:hover { background: #f8fafc; }
   justify-content: flex-end;
   gap: 8px;
 }
+.an-upd-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  margin-left: 5px;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
+.an-upd-badge.has-update {
+  background: #ef4444;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.35);
+}
+
+/* Slow-Internet Loading Animation (Top Bar + Initial Overlay) */
+.an-top-loader {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 3px;
+  width: 0%;
+  background: linear-gradient(90deg, #38bdf8, #2563eb, #10b981);
+  z-index: 10001;
+  opacity: 0;
+  transition: width 0.25s ease, opacity 0.2s ease;
+  pointer-events: none;
+}
+.an-top-loader.active {
+  opacity: 1;
+}
+.an-page-loader {
+  position: fixed;
+  inset: 0;
+  background: rgba(248, 250, 252, 0.92);
+  backdrop-filter: blur(2px);
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  transition: opacity 0.25s ease, visibility 0.25s ease;
+}
+.an-page-loader.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.an-spinner {
+  width: 40px;
+  height: 40px;
+  border: 3.5px solid #e2e8f0;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: anSpin 0.75s linear infinite;
+}
+@keyframes anSpin {
+  to { transform: rotate(360deg); }
+}

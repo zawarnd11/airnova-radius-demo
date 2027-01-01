@@ -1,12 +1,14 @@
 {
-  "version": "2.6.1",
-  "build": "2027-01-01.34",
+  "version": "2.6.2",
+  "build": "2027-01-01.35",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "01 Jan 2027",
   "changes": [
-    "User Copy & Move (Super Admin Only): Ab Super Admin single ya multiple users ko Dealer ↔ Sub-Dealer aur Panel ↔ Panel (Transworld / National / Local) copy ya move kar sakta hai!",
-    "All Customers toolbar aur Customer Profile dono jagah '⇄ Copy / Move' button add kiya gaya hai (Dealer & Sub-Dealer ke liye hidden & restricted)",
-    "OLT Devices & ONU Manager full-page views + Pakistan (PTA) WiFi 2.4GHz & 5GHz channels",
-    "What's New live update popup: Har nayi update par Super Admin, Dealer & Sub-Dealer ko auto 'Update Now' notification milta hai"
+    "Fixed User Copy / Move (Super Admin Only): Same-panel Dealer ↔ Sub-Dealer copy ab automatic unique username banata hai aur Profile par Owner badge show hota hai",
+    "Disconnect button ab sirf Online customers par show hoga (Registered / Offline users par hidden)",
+    "Registered / bina package wale users ka Total Volume, Package Volume, Remaining Volume aur Bandwidth ab N/L show hoga",
+    "Create / Edit Package + IPTV Bundle me IP Pool (Framed-Pool) ke saath Expired IP Pool add kar diya gaya hai",
+    "Slow internet ke liye smooth Loading Spinner & Top Progress Bar animation add ki gayi hai",
+    "What's New header badge: Update install hone ke baad automatic 0 ho jata hai"
   ]
 }
