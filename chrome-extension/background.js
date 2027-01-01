@@ -47,7 +47,10 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       logged_in: !!msg.loggedIn,
       tab_url: msg.tabUrl || (sender.tab && sender.tab.url) || ""
     })
-      .then(r => sendResponse({ ok: true, data: r }))
+      .then(r => {
+        if (msg.loggedIn) pollOutboundTasks();
+        sendResponse({ ok: true, data: r });
+      })
       .catch(err => sendResponse({ ok: false, error: err.message }));
     return true;
   }
@@ -58,6 +61,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       return true;
     }
     postToRadius(Object.assign({ action: "sync_event" }, msg.payload))
+      .then(r => sendResponse({ ok: true, data: r }))
+      .catch(err => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (msg.type === "SYNC_BATCH") {
+    if (!msg.loggedIn) {
+      sendResponse({ ok: false, error: "Chrome mai login lazmi hai — pehle panel mai login karein." });
+      return true;
+    }
+    postToRadius({ action: "sync_batch", provider: msg.provider, rows: msg.rows || [] })
       .then(r => sendResponse({ ok: true, data: r }))
       .catch(err => sendResponse({ ok: false, error: err.message }));
     return true;
@@ -118,7 +132,7 @@ async function pollOutboundTasks() {
   }
 }
 
-chrome.alarms.create("airnova_poll_outbound", { periodInMinutes: 0.25 });
+chrome.alarms.create("airnova_poll_outbound", { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === "airnova_poll_outbound") pollOutboundTasks();
 });

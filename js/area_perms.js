@@ -1014,46 +1014,31 @@
     ensureCustomerPanels(state);
     const active = state.activePanel || "ALL";
     const activePanels = (state.ispPanels || []).filter(p => (p.status || "Active") === "Active");
-    const pinned = activePanels.filter(p => p.pinnedHeader);
-    const quickTabs = pinned.slice(0, 3);
-    const shortName = (n) => String(n || "").replace(/\s*\([^)]*\)/g, "").trim().slice(0, 18);
-
     const allStats = getPanelStats(state, "ALL");
     const localStats = getPanelStats(state, "Local RADIUS");
+    const curStats = getPanelStats(state, active);
+    const activeLabel = active === "ALL" ? "All Panels" : active;
 
     return `
-      <div class="header-panel-tabs">
-        <button type="button" class="hp-tab ${active === "ALL" ? "active" : ""}" onclick="AN.selectActivePanel('ALL', true)" title="Show All Panels on Homepage">
-          All <span class="hp-cnt">${allStats.total}</span>
-        </button>
-        <button type="button" class="hp-tab ${active === "Local RADIUS" ? "active" : ""}" onclick="AN.selectActivePanel('Local RADIUS', true)" title="Switch to Local RADIUS Users">
-          Local <span class="hp-cnt">${localStats.total}</span>
-        </button>
-        ${quickTabs.map(p => {
-          const st = getPanelStats(state, p.name);
-          const isAct = active === p.name;
-          return `
-            <button type="button" class="hp-tab ${isAct ? "active" : ""}" onclick="AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', true)" title="Switch Homepage to ${esc(p.name)}">
-              ${esc(shortName(p.name))} <span class="hp-cnt">${st.total}</span>
-            </button>
-          `;
-        }).join("")}
-        <button type="button" class="hp-tab hp-more" onclick="AN.toggleHeaderPanels(event)" title="All Panels & Manage">
-          Panels ▾
-        </button>
-      </div>
+      <button type="button" class="hp-tab active" style="padding:5px 11px;border:1px solid rgba(255,255,255,0.22);" onclick="AN.toggleHeaderPanels(event)" title="Switch Active ISP Panel Group">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>Panel: ${esc(activeLabel)}</span>
+        <span class="hp-cnt">${curStats.total}</span>
+        <span style="font-size:10px;opacity:0.85;">▾</span>
+      </button>
       <div id="headerPanelMenu" class="header-panel-menu">
         <div style="padding:5px 10px;font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;border-bottom:1px solid #e2e8f0;margin-bottom:4px;">
-          Switch Active Homepage Panel
+          ISP Panels Group (Click to Switch Home)
         </div>
         <button type="button" class="header-panel-item" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('ALL', true)">
-          <span><strong>All Panels (Combined)</strong><span style="display:block;font-size:10.5px;color:#64748b;">Active: ${allStats.active} · Exp: ${allStats.expired} · Pend: ${allStats.pending}</span></span>
+          <span><strong>All Panels (Combined)</strong><span style="display:block;font-size:10.5px;color:#64748b;">Total: ${allStats.total} · Act: ${allStats.active} · Off: ${allStats.offline} · Exp: ${allStats.expired}</span></span>
           ${active === "ALL" ? `<span class="badge badge-active">Active</span>` : ""}
         </button>
         <button type="button" class="header-panel-item" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('Local RADIUS', true)">
-          <span><strong>Local RADIUS</strong><span style="display:block;font-size:10.5px;color:#64748b;">Active: ${localStats.active} · Exp: ${localStats.expired} · Pend: ${localStats.pending}</span></span>
+          <span><strong>Local RADIUS</strong><span style="display:block;font-size:10.5px;color:#64748b;">Total: ${localStats.total} · Act: ${localStats.active} · Off: ${localStats.offline} · Exp: ${localStats.expired}</span></span>
           ${active === "Local RADIUS" ? `<span class="badge badge-active">Active</span>` : ""}
         </button>
+        <div style="border-top:1px solid #f1f5f9;margin:4px 0;"></div>
         ${activePanels.map(p => {
           const st = getPanelStats(state, p.name);
           const isAct = active === p.name;

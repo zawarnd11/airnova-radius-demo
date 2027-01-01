@@ -68,6 +68,19 @@ try {
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS panel_synced_users (
+                username TEXT PRIMARY KEY,
+                provider TEXT NOT NULL,
+                full_name TEXT DEFAULT '',
+                mobile TEXT DEFAULT '',
+                password TEXT DEFAULT '',
+                package_code TEXT DEFAULT '',
+                profile_status TEXT DEFAULT 'ACTIVE',
+                expires_at TEXT DEFAULT '',
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
     } else {
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS panel_sync_logs (
@@ -105,6 +118,19 @@ try {
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS panel_synced_users (
+                username VARCHAR(80) PRIMARY KEY,
+                provider VARCHAR(120) NOT NULL,
+                full_name VARCHAR(160) DEFAULT '',
+                mobile VARCHAR(40) DEFAULT '',
+                password VARCHAR(120) DEFAULT '',
+                package_code VARCHAR(80) DEFAULT '',
+                profile_status VARCHAR(32) DEFAULT 'ACTIVE',
+                expires_at VARCHAR(40) DEFAULT '',
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
     }
 } catch (Throwable $e) {
     // Ignore if already exists
@@ -126,6 +152,7 @@ if (!$user) {
 }
 
 function sync_user_to_radius(PDO $pdo, array $item): array {
+    $drv      = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
     $provider = trim((string)($item['provider'] ?? 'Transworld Home (TES)'));
     $event    = strtoupper(trim((string)($item['event'] ?? 'ACTIVATE')));
     $u        = trim((string)($item['username'] ?? ''));
@@ -209,6 +236,17 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
         }
     } catch (Throwable $e) {}
 
+    // 5) Upsert panel_synced_users so Portal UI auto-pulls synced users live
+    try {
+        if ($drv === 'sqlite') {
+            $pdo->prepare('INSERT INTO panel_synced_users (username, provider, full_name, mobile, password, package_code, profile_status, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(username) DO UPDATE SET provider = excluded.provider, full_name = COALESCE(NULLIF(excluded.full_name, ""), panel_synced_users.full_name), mobile = COALESCE(NULLIF(excluded.mobile, ""), panel_synced_users.mobile), password = COALESCE(NULLIF(excluded.password, ""), panel_synced_users.password), package_code = COALESCE(NULLIF(excluded.package_code, ""), panel_synced_users.package_code), profile_status = excluded.profile_status, expires_at = COALESCE(NULLIF(excluded.expires_at, ""), panel_synced_users.expires_at), updated_at = excluded.updated_at')
+                ->execute([$u, $provider, $fullName, $mobile, $pass, $pkg, $profileStatus, $expiry, $nowTs]);
+        } else {
+            $pdo->prepare('INSERT INTO panel_synced_users (username, provider, full_name, mobile, password, package_code, profile_status, expires_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE provider = VALUES(provider), full_name = IF(VALUES(full_name)!="", VALUES(full_name), full_name), mobile = IF(VALUES(mobile)!="", VALUES(mobile), mobile), password = IF(VALUES(password)!="", VALUES(password), password), package_code = IF(VALUES(package_code)!="", VALUES(package_code), package_code), profile_status = VALUES(profile_status), expires_at = IF(VALUES(expires_at)!="", VALUES(expires_at), expires_at), updated_at = VALUES(updated_at)')
+                ->execute([$u, $provider, $fullName, $mobile, $pass, $pkg, $profileStatus, $expiry, $nowTs]);
+        }
+    } catch (Throwable $e) {}
+
     $actSummary = implode(' | ', $radiusActions) ?: 'RADIUS Synced';
     $detail = "{$provider} -> {$event} ({$profileStatus})" . ($pkg ? " [{$pkg}]" : '');
     $pdo->prepare('INSERT INTO panel_sync_logs (provider, event_type, username, package_code, radius_action, status, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -244,12 +282,13 @@ if ($method === 'GET') {
         $now = time();
         foreach ($ext as &$e) {
             $seenTs = strtotime((string)($e['last_seen'] ?? ''));
-            $e['online'] = ($seenTs && ($now - $seenTs) <= 45);
+            $e['online'] = ($seenTs && ($now - $seenTs) <= 60);
             $e['logged_in'] = (bool)$e['logged_in'] && $e['online'];
         }
         $logs = $pdo->query('SELECT * FROM panel_sync_logs ORDER BY id DESC LIMIT 50')->fetchAll();
         $outbound = $pdo->query('SELECT * FROM panel_outbound_queue ORDER BY id DESC LIMIT 30')->fetchAll();
-        json_response(['ok' => true, 'extension_status' => $ext, 'logs' => $logs, 'outbound' => $outbound]);
+        $syncedUsers = $pdo->query('SELECT * FROM panel_synced_users ORDER BY updated_at DESC LIMIT 500')->fetchAll();
+        json_response(['ok' => true, 'extension_status' => $ext, 'logs' => $logs, 'outbound' => $outbound, 'synced_users' => $syncedUsers]);
     }
 
     $logs = $pdo->query('SELECT * FROM panel_sync_logs ORDER BY id DESC LIMIT 100')->fetchAll();

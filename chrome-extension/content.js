@@ -76,6 +76,61 @@
     };
   }
 
+  function extractTableUsersFromDom() {
+    const rowsOut = [];
+    const seen = new Set();
+    const tables = document.querySelectorAll("table");
+    tables.forEach(tbl => {
+      const headers = Array.from(tbl.querySelectorAll("thead th, tr:first-child th")).map(h => (h.innerText || "").trim().toLowerCase());
+      const uIdx = headers.findIndex(h => h.includes("user"));
+      const nIdx = headers.findIndex(h => h.includes("name") && !h.includes("user"));
+      const sIdx = headers.findIndex(h => h.includes("profile") || h === "status");
+      const pIdx = headers.findIndex(h => h.includes("package") || h.includes("plan"));
+      const eIdx = headers.findIndex(h => h.includes("expir"));
+      const mIdx = headers.findIndex(h => h.includes("mob") || h.includes("phone"));
+
+      tbl.querySelectorAll("tbody tr").forEach(tr => {
+        const tds = Array.from(tr.querySelectorAll("td")).map(td => (td.innerText || "").trim());
+        if (tds.length < 3) return;
+        const username = (uIdx >= 0 && tds[uIdx]) ? tds[uIdx].split(/\s+/)[0] : "";
+        if (!username || username.length < 3 || seen.has(username.toLowerCase())) return;
+        seen.add(username.toLowerCase());
+        const statusTxt = (sIdx >= 0 ? tds[sIdx] : tds.join(" ")).toUpperCase();
+        const event = statusTxt.includes("EXPIRED") ? "EXPIRE" : (statusTxt.includes("DISABLED") || statusTxt.includes("INACTIVE")) ? "DISABLE" : statusTxt.includes("REGISTERED") ? "CREATE" : "ACTIVATE";
+        rowsOut.push({
+          provider: PROVIDER,
+          event,
+          username,
+          full_name: (nIdx >= 0 && tds[nIdx]) ? tds[nIdx] : username,
+          mobile: (mIdx >= 0 && tds[mIdx]) ? tds[mIdx] : "",
+          package_code: (pIdx >= 0 && tds[pIdx]) ? tds[pIdx] : "",
+          expires_at: (eIdx >= 0 && tds[eIdx]) ? tds[eIdx] : ""
+        });
+      });
+    });
+    return rowsOut;
+  }
+
+  function triggerTableSync() {
+    if (!isLoggedInPage()) {
+      setSubText("Login Required in Chrome!", true);
+      return;
+    }
+    const rows = extractTableUsersFromDom();
+    if (!rows.length) {
+      setSubText("Table mai users nahi mile — All Customers page kholein", true);
+      return;
+    }
+    setSubText(`Syncing ${rows.length} users → AirNova RADIUS...`, false);
+    chrome.runtime.sendMessage({ type: "SYNC_BATCH", loggedIn: true, provider: PROVIDER, rows }, (resp) => {
+      if (resp && resp.ok && resp.data && resp.data.ok) {
+        setSubText(`✓ Synced ${resp.data.synced}/${rows.length} users → RADIUS!`, false);
+      } else {
+        setSubText(`Sync failed: ${(resp && resp.error) || "Check AirNova PHP server"}`, true);
+      }
+    });
+  }
+
   // Floating status badge (bottom-right)
   function renderBadge() {
     let box = document.getElementById("airnova-sync-pill");
@@ -86,7 +141,7 @@
         "position:fixed", "right:16px", "bottom:16px", "z-index:2147483647",
         "background:#1e293b", "color:#ffffff", "padding:9px 12px", "border-radius:8px",
         "box-shadow:0 8px 24px rgba(0,0,0,0.28)", "font-family:system-ui,sans-serif",
-        "font-size:12px", "display:flex", "align-items:center", "gap:10px", "border:1px solid #334155"
+        "font-size:12px", "display:flex", "align-items:center", "gap:8px", "border:1px solid #334155"
       ].join(";");
       document.body.appendChild(box);
     }
@@ -99,12 +154,13 @@
           ${logged ? "Chrome Logged In • Auto-Sync Active" : "Not Logged In — Login First!"}
         </div>
       </div>
-      ${logged ? `<button id="airnova-sync-now-btn" type="button" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:5px 9px;font-size:11px;font-weight:700;cursor:pointer;">⟳ Sync User</button>` : ""}
+      ${logged ? `<button id="airnova-sync-now-btn" type="button" style="background:#0284c7;color:#fff;border:none;border-radius:5px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">⟳ User</button>` : ""}
+      ${logged ? `<button id="airnova-sync-tbl-btn" type="button" style="background:#16a34a;color:#fff;border:none;border-radius:5px;padding:5px 8px;font-size:11px;font-weight:700;cursor:pointer;">⟳ Sync Table</button>` : ""}
     `;
     const btn = document.getElementById("airnova-sync-now-btn");
-    if (btn) {
-      btn.onclick = () => triggerManualOrAutoSync("MANUAL");
-    }
+    if (btn) btn.onclick = () => triggerManualOrAutoSync("MANUAL");
+    const tbtn = document.getElementById("airnova-sync-tbl-btn");
+    if (tbtn) tbtn.onclick = () => triggerTableSync();
   }
 
   function setSubText(msg, isErr) {

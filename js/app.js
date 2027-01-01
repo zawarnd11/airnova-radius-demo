@@ -727,6 +727,8 @@
               </label>
               <button onclick="AN.bulkStatus('ACTIVE')" class="btn btn-sm btn-dark">Activate</button>
               <button onclick="AN.bulkStatus('DISABLED')" class="btn btn-sm btn-dark">Inactivate</button>
+              <button onclick="AN.exportFilteredCustomersExcel()" class="btn btn-sm btn-success">Export Excel</button>
+              <button onclick="AN.bulkDeleteCustomers()" class="btn btn-sm btn-danger">Delete</button>
             </div>
             <div style="font-size:12px;color:var(--an-muted);">1-${rows.length} of ${state.customers.length} records</div>
           </div>
@@ -3487,6 +3489,38 @@
       renderMain();
       toast(`Updated ${n} account(s) to ${target} & synced IPTV`);
     },
+    exportFilteredCustomersExcel() {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const list = (state.selectedIds && state.selectedIds.length > 0)
+        ? (state.customers || []).filter(c => state.selectedIds.includes(c.id))
+        : getFilteredCustomers();
+      if (!list.length) { toast("Export karne ke liye koi customer nahi mila", "warning"); return; }
+      const rows = [
+        ["username", "full_name", "panel", "network", "status", "package", "expiry", "mobile", "cnic", "city", "address", "balance"]
+      ];
+      list.forEach(c => {
+        rows.push([c.username, c.name, c.panelName || "Local RADIUS", c.networkStatus, c.profileStatus, c.pkg || "", c.expiry || "", c.mobile || "", c.cnic || "", c.city || "", c.address || "", c.balance || 0]);
+      });
+      const tag = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel.replace(/[^a-z0-9]+/gi, "_").toLowerCase() : "all";
+      AP.downloadCsvFile(`airnova_customers_${tag}.csv`, rows);
+      toast(`Exported ${list.length} customers to Excel/CSV`);
+    },
+    bulkDeleteCustomers() {
+      if (!state.selectedIds || state.selectedIds.length === 0) {
+        toast("Pehle delete karne ke liye customers select karein", "warning"); return;
+      }
+      const count = state.selectedIds.length;
+      if (!confirm(`Kya aap selected ${count} customer(s) ko permanently delete karna chahte hain?`)) return;
+      const toDel = (state.customers || []).filter(c => state.selectedIds.includes(c.id));
+      toDel.forEach(c => {
+        if (c.iptv && c.iptv.enabled && this.pushIptvApi) this.pushIptvApi("DELETE", c);
+      });
+      state.customers = (state.customers || []).filter(c => !state.selectedIds.includes(c.id));
+      state.selectedIds = [];
+      logActivity("Bulk Operations", `Deleted ${count} selected customers`);
+      renderHeader(); renderMain(); toast(`${count} customer(s) delete ho gaye`, "warning");
+    },
     downloadCSV() {
       const rows = getFilteredCustomers();
       const hdr = ["Username","Name","Balance","Network","Status","Package","Expiry","IPTV","Address","City","Mobile","CNIC"];
@@ -4816,18 +4850,23 @@
       saveState();
       toast("Panel RADIUS sync rule updated");
     },
-    async refreshChromePanelStatus() {
+    async refreshChromePanelStatus(silent) {
       if (!window.AIRNOVA_PHP_SESSION) {
-        toast("Chrome status check karne ke liye PHP server (http://127.0.0.1:8080/index.php) par kholein", "warning");
+        if (!silent) toast("Chrome status check karne ke liye PHP server (http://127.0.0.1:8080/index.php) par kholein", "warning");
         return;
       }
       try {
         const res = await fetch("api/panel_sync.php?mode=status", { credentials: "same-origin" });
+        if (!res.ok) return;
         const d = await res.json();
         if (d && d.ok) {
+          let changed = false;
+          const prevExt = JSON.stringify(state.chromePanelStatus || []);
           state.chromePanelStatus = d.extension_status || [];
+          if (JSON.stringify(state.chromePanelStatus) !== prevExt) changed = true;
+
           if (Array.isArray(d.logs) && d.logs.length) {
-            state.panelSyncLogs = d.logs.map(l => ({
+            const mappedLogs = d.logs.map(l => ({
               time: l.created_at,
               provider: l.provider,
               event: l.event_type,
@@ -4835,13 +4874,66 @@
               radiusAction: l.radius_action || l.detail,
               status: l.status || "SYNCED"
             }));
+            if (mappedLogs.length !== (state.panelSyncLogs || []).length || (mappedLogs[0] && state.panelSyncLogs[0] && mappedLogs[0].time !== state.panelSyncLogs[0].time)) {
+              state.panelSyncLogs = mappedLogs;
+              changed = true;
+            }
           }
-          renderMain();
-          const loggedCnt = state.chromePanelStatus.filter(x => x.logged_in).length;
-          toast(loggedCnt > 0 ? `Chrome Extension Connected (${loggedCnt} panel logged in)` : "Chrome Extension mai koi panel login nahi mila — pehle Chrome mai login karein", loggedCnt > 0 ? "" : "warning");
+
+          if (Array.isArray(d.synced_users) && d.synced_users.length) {
+            d.synced_users.forEach(su => {
+              const u = String(su.username || "").trim();
+              if (!u) return;
+              let c = (state.customers || []).find(x => x.username.toLowerCase() === u.toLowerCase());
+              const st = su.profile_status || "ACTIVE";
+              if (!c) {
+                const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
+                state.customers.unshift({
+                  id: newId, username: u, name: su.full_name || u, balance: 0,
+                  panelName: su.provider || "Transworld Home (TES)",
+                  networkStatus: st === "ACTIVE" ? "Online" : "Offline",
+                  profileStatus: st, pkg: su.package_code || "", expiry: su.expires_at || "",
+                  expirySoon: false, address: su.provider || "Panel Synced", city: "Rawalpindi",
+                  mobile: su.mobile || "0300-0000000", cnic: "37405-0000000-0",
+                  email: `${u}@airnova.pk`, createdAt: su.updated_at || nowStr(), password: su.password || "user1234",
+                  nas: state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "Unassigned",
+                  connType: "Radius PPPoE", subDealer: su.provider || "Panel Sync",
+                  lastRenewed: su.updated_at || nowStr(), lastRenewedBy: su.provider || "Chrome Sync",
+                  mac: "Not Bound", framedIp: "-", cnicVerified: false, docs: [],
+                  iptv: { enabled: false, username: u, password: su.password || "user1234", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+                  ledger: [], sessions: [],
+                  activity: [{ date: su.updated_at || nowStr(), by: su.provider || "Chrome Sync", action: `Auto-synced from Chrome (${st})` }]
+                });
+                changed = true;
+              } else {
+                if (c.panelName !== su.provider || c.profileStatus !== st || (su.package_code && c.pkg !== su.package_code) || (su.expires_at && c.expiry !== su.expires_at)) {
+                  if (su.provider) c.panelName = su.provider;
+                  c.profileStatus = st;
+                  if (st === "EXPIRED" || st === "DISABLED") c.networkStatus = "Offline";
+                  if (su.package_code) c.pkg = su.package_code;
+                  if (su.expires_at) c.expiry = su.expires_at;
+                  if (su.password) c.password = su.password;
+                  if (su.full_name) c.name = su.full_name;
+                  if (su.mobile) c.mobile = su.mobile;
+                  changed = true;
+                }
+              }
+            });
+          }
+
+          if (changed || !silent) {
+            saveState();
+            renderHeader();
+            renderMain();
+          }
+          if (!silent) {
+            const loggedCnt = state.chromePanelStatus.filter(x => x.logged_in).length;
+            const syncedCnt = (d.synced_users || []).length;
+            toast(loggedCnt > 0 ? `Chrome Connected (${loggedCnt} panel) • ${syncedCnt} users synced` : `Chrome mai koi panel login nahi mila (${syncedCnt} synced users in DB)`, loggedCnt > 0 ? "" : "warning");
+          }
         }
       } catch (err) {
-        toast("Status check failed: " + err.message, "error");
+        if (!silent) toast("Status check failed: " + err.message, "error");
       }
     },
     async queuePanelOutbound(provider, event, cust) {
@@ -5508,5 +5600,9 @@
     renderHeader();
     renderSidebar();
     renderMain();
+    if (window.AIRNOVA_PHP_SESSION && window.AN && window.AN.refreshChromePanelStatus) {
+      window.AN.refreshChromePanelStatus(true);
+      setInterval(() => window.AN.refreshChromePanelStatus(true), 10000);
+    }
   });
 })();
