@@ -9,11 +9,31 @@ $user = require_auth(['super_admin', 'dealer', 'sub_dealer']);
 $pdo = db();
 $method = $_SERVER['REQUEST_METHOD'];
 
+// Ensure plain_password column exists so Super Admin / Dealer can view passwords via Show button
+(function (PDO $pdo): void {
+    try {
+        $drv = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        if ($drv === 'sqlite') {
+            $cols = array_column($pdo->query('PRAGMA table_info(resellers)')->fetchAll(), 'name');
+            if (!in_array('plain_password', $cols, true)) {
+                $pdo->exec('ALTER TABLE resellers ADD COLUMN plain_password TEXT DEFAULT NULL');
+            }
+        } else {
+            $chk = $pdo->query("SHOW COLUMNS FROM resellers LIKE 'plain_password'")->fetch();
+            if (!$chk) {
+                $pdo->exec('ALTER TABLE resellers ADD COLUMN plain_password VARCHAR(120) DEFAULT NULL AFTER password_hash');
+            }
+        }
+    } catch (Throwable $e) {
+        // Ignore if already migrated
+    }
+})($pdo);
+
 if ($method === 'GET') {
     $type = $_GET['type'] ?? 'sub_dealers';
 
     if ($type === 'all_accounts') {
-        $sqlBase = "SELECT r.id, r.parent_id, r.role, r.username, r.business_name, r.contact_name, r.phone, r.area, r.city, r.wallet_balance, r.credit_limit, r.margin_percent, r.is_active, r.created_at,
+        $sqlBase = "SELECT r.id, r.parent_id, r.role, r.username, r.password_hash, r.plain_password, r.business_name, r.contact_name, r.phone, r.area, r.city, r.wallet_balance, r.credit_limit, r.margin_percent, r.is_active, r.created_at,
                            p.business_name AS parent_name,
                            (SELECT COUNT(*) FROM customers c WHERE c.reseller_id = r.id) AS customer_count,
                            (SELECT COUNT(*) FROM customers c WHERE c.reseller_id = r.id AND c.profile_status = 'ACTIVE') AS active_count
@@ -42,12 +62,24 @@ if ($method === 'GET') {
             $subDealers = $stS->fetchAll();
         }
 
+        $formatRows = function (array $rows): array {
+            foreach ($rows as &$row) {
+                $plain = (string)($row['plain_password'] ?? '');
+                if ($plain === '' && !empty($row['password_hash']) && password_verify('Admin@123', (string)$row['password_hash'])) {
+                    $plain = 'Admin@123';
+                }
+                $row['plain_password'] = $plain;
+                unset($row['password_hash']);
+            }
+            return $rows;
+        };
+
         json_response([
             'ok' => true,
             'current_user_id' => (int)$user['id'],
-            'super_admins' => $superAdmins,
-            'dealers' => $dealers,
-            'sub_dealers' => $subDealers,
+            'super_admins' => $formatRows($superAdmins),
+            'dealers' => $formatRows($dealers),
+            'sub_dealers' => $formatRows($subDealers),
         ]);
     }
 
@@ -207,12 +239,13 @@ if ($method === 'POST') {
             }
         }
 
-        $pdo->prepare('INSERT INTO resellers (parent_id, role, username, password_hash, business_name, contact_name, phone, area, city, wallet_balance, margin_percent, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        $pdo->prepare('INSERT INTO resellers (parent_id, role, username, password_hash, plain_password, business_name, contact_name, phone, area, city, wallet_balance, margin_percent, is_active) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([
                 $parentId,
                 $role,
                 $u,
                 password_hash($pass, PASSWORD_BCRYPT),
+                $pass,
                 $biz,
                 trim($body['contact_name'] ?? ''),
                 trim($body['phone'] ?? ''),
@@ -279,8 +312,8 @@ if ($method === 'POST') {
         $newPass = (string)($body['password'] ?? '');
         if ($newPass !== '') {
             if (strlen($newPass) < 4) json_response(['ok' => false, 'error' => 'Password must be at least 4 characters'], 422);
-            $pdo->prepare('UPDATE resellers SET parent_id = ?, username = ?, password_hash = ?, business_name = ?, contact_name = ?, phone = ?, area = ?, city = ?, wallet_balance = ?, margin_percent = ?, is_active = ? WHERE id = ?')
-                ->execute([$parentId, $u, password_hash($newPass, PASSWORD_BCRYPT), $biz, $contact, $phone, $area, $city, $wallet, $margin, $active, $id]);
+            $pdo->prepare('UPDATE resellers SET parent_id = ?, username = ?, password_hash = ?, plain_password = ?, business_name = ?, contact_name = ?, phone = ?, area = ?, city = ?, wallet_balance = ?, margin_percent = ?, is_active = ? WHERE id = ?')
+                ->execute([$parentId, $u, password_hash($newPass, PASSWORD_BCRYPT), $newPass, $biz, $contact, $phone, $area, $city, $wallet, $margin, $active, $id]);
         } else {
             $pdo->prepare('UPDATE resellers SET parent_id = ?, username = ?, business_name = ?, contact_name = ?, phone = ?, area = ?, city = ?, wallet_balance = ?, margin_percent = ?, is_active = ? WHERE id = ?')
                 ->execute([$parentId, $u, $biz, $contact, $phone, $area, $city, $wallet, $margin, $active, $id]);
@@ -306,8 +339,8 @@ if ($method === 'POST') {
             json_response(['ok' => false, 'error' => 'Forbidden'], 403);
         }
 
-        $pdo->prepare('UPDATE resellers SET password_hash = ? WHERE id = ?')
-            ->execute([password_hash($newPass, PASSWORD_BCRYPT), $id]);
+        $pdo->prepare('UPDATE resellers SET password_hash = ?, plain_password = ? WHERE id = ?')
+            ->execute([password_hash($newPass, PASSWORD_BCRYPT), $newPass, $id]);
         log_activity($user, 'Accounts', "Changed password for {$target['role']} {$target['username']}");
         json_response(['ok' => true]);
     }

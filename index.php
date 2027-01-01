@@ -110,11 +110,11 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
       'uiRole' => $uiRole,
     ], JSON_UNESCAPED_UNICODE) ?>;
   </script>
-  <script src="js/config.js?v=11"></script>
-  <script src="js/data.js?v=11"></script>
-  <script src="js/settings.js?v=11"></script>
-  <script src="js/network_olt.js?v=11"></script>
-  <script src="js/app.js?v=11"></script>
-  <script src="js/accounts_db.js?v=11"></script>
+  <script src="js/config.js?v=12"></script>
+  <script src="js/data.js?v=12"></script>
+  <script src="js/settings.js?v=12"></script>
+  <script src="js/network_olt.js?v=12"></script>
+  <script src="js/app.js?v=12"></script>
+  <script src="js/accounts_db.js?v=12"></script>
 </body>
 </html>

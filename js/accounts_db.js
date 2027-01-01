@@ -8,7 +8,7 @@
   if (!window.AIRNOVA_PHP_SESSION || !window.AN || !window.AN._getState) return;
 
   const AN = window.AN;
-  const LOCK = "🔒 Encrypted (DB)";
+  const FALLBACK_PASS = "Pass se set karein";
   const $ = (id) => document.getElementById(id);
   const val = (id) => ($(id) ? String($(id).value).trim() : "");
   const raw = (id) => ($(id) ? String($(id).value) : "");
@@ -45,12 +45,12 @@
       const d = await res.json();
       const state = AN._getState();
       state.superAdmins = (d.super_admins || []).map(r => ({
-        id: String(r.id), username: r.username, password: LOCK,
+        id: String(r.id), username: r.username, password: r.plain_password || FALLBACK_PASS,
         name: r.business_name || "", roleTitle: r.contact_name || "Super Admin",
         phone: r.phone || "", email: r.city || "", status: status(r)
       }));
       state.dealers = (d.dealers || []).map(r => ({
-        id: String(r.id), username: r.username, password: LOCK,
+        id: String(r.id), username: r.username, password: r.plain_password || FALLBACK_PASS,
         name: r.business_name || r.username, owner: r.contact_name || "",
         phone: r.phone || "", area: r.area || "",
         balance: +r.wallet_balance || 0, marginPct: +r.margin_percent || 0,
@@ -58,7 +58,7 @@
         status: status(r)
       }));
       state.subDealers = (d.sub_dealers || []).map(r => ({
-        id: String(r.id), username: r.username, password: LOCK,
+        id: String(r.id), username: r.username, password: r.plain_password || FALLBACK_PASS,
         name: r.business_name || r.username, parentDealer: r.parent_name || "",
         phone: r.phone || "", area: r.area || "",
         balance: +r.wallet_balance || 0, marginPct: +r.margin_percent || 0,
