@@ -689,7 +689,16 @@
           </div>
         </div>
         <div class="panel-body" style="border-bottom:1px solid var(--an-border);">
-          <div class="three-col" style="margin-bottom:12px;">
+          <div class="four-col" style="margin-bottom:12px;">
+            <div>
+              <label class="form-label">ISP Panel (Separate Data):</label>
+              <select class="form-ctrl" onchange="AN.selectActivePanel(this.value, false)" style="font-weight:600;border-color:#0284c7;">
+                <option value="ALL" ${(!apName) ? "selected" : ""}>All Panels (Combined)</option>
+                ${Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name)])).map(pn =>
+                  `<option value="${pn.replace(/"/g, "&quot;")}" ${apName === pn ? "selected" : ""}>${pn}</option>`
+                ).join("")}
+              </select>
+            </div>
             <div>
               <label class="form-label">Report Type:</label>
               <select class="form-ctrl" onchange="AN.setFilter('reportType', this.value)">
@@ -3608,32 +3617,37 @@
       renderMain();
     },
     bulkStatus(target) {
-      if (state.selectedIds.length === 0) { toast("Select customers first", "warning"); return; }
+      const scopedSet = new Set(getScopedCustomers().map(c => c.id));
+      const validIds = (state.selectedIds || []).filter(id => scopedSet.has(id));
+      if (validIds.length === 0) { toast("Select customers first", "warning"); return; }
       let n = 0;
       state.customers.forEach(c => {
-        if (state.selectedIds.includes(c.id)) {
+        if (validIds.includes(c.id)) {
           c.profileStatus = target;
           if (target === "DISABLED") {
             c.networkStatus = "Offline";
-            if (c.iptv.enabled && state.iptvConfig.autoSuspendOnExpiry) { c.iptv.status = "DISABLED"; c.iptv.activeStreams = 0; c.iptv.syncedAt = nowStr(); logIptvSync("BULK_DISABLE", c.username, "IPTV suspended via RADIUS"); }
+            if (c.iptv && c.iptv.enabled && state.iptvConfig.autoSuspendOnExpiry) { c.iptv.status = "DISABLED"; c.iptv.activeStreams = 0; c.iptv.syncedAt = nowStr(); logIptvSync("BULK_DISABLE", c.username, "IPTV suspended via RADIUS"); }
           } else {
             if (!c.pkg) c.pkg = state.packages[0].code;
             if (!c.expiry) c.expiry = futureExpiry30();
-            if (c.iptv.enabled) { c.iptv.status = "ACTIVE"; c.iptv.expiry = c.expiry; c.iptv.syncedAt = nowStr(); logIptvSync("BULK_ACTIVATE", c.username, "IPTV activated via RADIUS"); }
+            if (c.iptv && c.iptv.enabled) { c.iptv.status = "ACTIVE"; c.iptv.expiry = c.expiry; c.iptv.syncedAt = nowStr(); logIptvSync("BULK_ACTIVATE", c.username, "IPTV activated via RADIUS"); }
           }
           n++;
         }
       });
       state.selectedIds = [];
-      logActivity("Bulk Operations", `Updated ${n} account(s) to ${target}`);
-      renderMain();
+      logActivity("Bulk Operations", `Updated ${n} account(s) in ${state.activePanel || "ALL"} to ${target}`);
+      renderHeader(); renderMain();
       toast(`Updated ${n} account(s) to ${target} & synced IPTV`);
     },
     exportFilteredCustomersExcel() {
       const AP = window.AIRNOVA_AREA_PERMS;
       if (!AP) return;
-      const list = (state.selectedIds && state.selectedIds.length > 0)
-        ? (state.customers || []).filter(c => state.selectedIds.includes(c.id))
+      const scoped = getScopedCustomers();
+      const scopedSet = new Set(scoped.map(c => c.id));
+      const validIds = (state.selectedIds || []).filter(id => scopedSet.has(id));
+      const list = validIds.length > 0
+        ? scoped.filter(c => validIds.includes(c.id))
         : getFilteredCustomers();
       if (!list.length) { toast("Export karne ke liye koi customer nahi mila", "warning"); return; }
       const rows = [
@@ -3647,19 +3661,27 @@
       toast(`Exported ${list.length} customers to Excel/CSV`);
     },
     bulkDeleteCustomers() {
-      if (!state.selectedIds || state.selectedIds.length === 0) {
-        toast("Pehle delete karne ke liye customers select karein", "warning"); return;
+      const scoped = getScopedCustomers();
+      const scopedSet = new Set(scoped.map(c => c.id));
+      const validIds = (state.selectedIds || []).filter(id => scopedSet.has(id));
+      if (validIds.length === 0) {
+        toast("Pehle delete karne ke liye is panel ke customers select karein", "warning"); return;
       }
-      const count = state.selectedIds.length;
-      if (!confirm(`Kya aap selected ${count} customer(s) ko permanently delete karna chahte hain?`)) return;
-      const toDel = (state.customers || []).filter(c => state.selectedIds.includes(c.id));
+      const ap = state.activePanel && state.activePanel !== "ALL" ? state.activePanel : null;
+      const toDel = scoped.filter(c => validIds.includes(c.id));
+      const msg = ap
+        ? `Kya aap SIRF "${ap}" panel ke selected ${toDel.length} customer(s) ko delete karna chahte hain? (Baqi panels ka data safe rahega)`
+        : `WARNING: Aap "All Panels (Combined)" par hain! Is se selected ${toDel.length} customer(s) delete honge. Agar sirf ek panel se delete karna hai to pehle us panel ko select karein. Phir bhi delete karein?`;
+      if (!confirm(msg)) return;
+      const delIdSet = new Set(toDel.map(c => c.id));
       toDel.forEach(c => {
         if (c.iptv && c.iptv.enabled && this.pushIptvApi) this.pushIptvApi("DELETE", c);
       });
-      state.customers = (state.customers || []).filter(c => !state.selectedIds.includes(c.id));
+      state.customers = (state.customers || []).filter(c => !delIdSet.has(c.id));
       state.selectedIds = [];
-      logActivity("Bulk Operations", `Deleted ${count} selected customers`);
-      renderHeader(); renderMain(); toast(`${count} customer(s) delete ho gaye`, "warning");
+      logActivity("Bulk Operations", `Deleted ${toDel.length} customer(s) from ${ap || "All Panels"}`);
+      renderHeader(); renderMain();
+      toast(`${toDel.length} customer(s) ${ap ? `"${ap}" panel se` : ""} delete ho gaye`, "warning");
     },
     downloadCSV() {
       const rows = getFilteredCustomers();
@@ -4144,8 +4166,9 @@
       if (pass !== conf) { toast("Password aur Confirm Password match nahi kar rahe", "error"); return; }
       if (AP && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
       if (AP && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return; }
-      if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase())) {
-        toast("Yeh username pehle se maujood hai", "error"); return;
+      const selPanel = gv("ccPanelName") || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
+      if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase() && String(x.panelName || "Local RADIUS").toLowerCase() === selPanel.toLowerCase())) {
+        toast(`Yeh username "${selPanel}" panel mai pehle se maujood hai`, "error"); return;
       }
       const macLock = gv("ccMacLock") || "Disable";
       const macVal = gv("ccMac");
@@ -4156,7 +4179,6 @@
       const iptvEnabled = iptvAuto || !!iptvPkg;
       const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
       const uploadedDocs = _createCustDocs.filter(d => d.fileName || d.dataUrl);
-      const selPanel = gv("ccPanelName") || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
       const newCust = {
         id: newId,
         panelName: selPanel,
@@ -4530,13 +4552,14 @@
         const cols = line.split(",").map(s => (s || "").trim());
         const [u, nm, mb, ct, cnic, addr, pass, pkgCode, panelCol] = cols;
         if (!u || !nm || u.toLowerCase() === "username") return;
-        if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase())) { skipped++; return; }
+        const rowPanel = panelCol || targetPanel;
+        if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase() && String(x.panelName || "Local RADIUS").toLowerCase() === rowPanel.toLowerCase())) { skipped++; return; }
         const p = pkgCode ? (state.packages || []).find(x => x.code.toLowerCase() === pkgCode.toLowerCase()) : null;
         const act = !!p;
         const exp = act ? futureExpiry30() : "";
         const newCust = {
           id: Math.max(0, ...(state.customers || []).map(x => x.id)) + 1,
-          panelName: panelCol || targetPanel,
+          panelName: rowPanel,
           username: u, name: nm, balance: 0,
           networkStatus: "Offline", profileStatus: act ? "ACTIVE" : "REGISTERED",
           pkg: act ? p.code : (pkgCode || ""), expiry: exp, expirySoon: false,
@@ -5039,30 +5062,30 @@
             d.synced_users.forEach(su => {
               const u = String(su.username || "").trim();
               if (!u) return;
-              let c = (state.customers || []).find(x => x.username.toLowerCase() === u.toLowerCase());
+              const pName = su.provider || "Transworld Home (TES)";
+              let c = (state.customers || []).find(x => x.username.toLowerCase() === u.toLowerCase() && String(x.panelName || "Local RADIUS").toLowerCase() === pName.toLowerCase());
               const st = su.profile_status || "ACTIVE";
               if (!c) {
                 const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
                 state.customers.unshift({
                   id: newId, username: u, name: su.full_name || u, balance: 0,
-                  panelName: su.provider || "Transworld Home (TES)",
+                  panelName: pName,
                   networkStatus: st === "ACTIVE" ? "Online" : "Offline",
                   profileStatus: st, pkg: su.package_code || "", expiry: su.expires_at || "",
-                  expirySoon: false, address: su.provider || "Panel Synced", city: "Rawalpindi",
+                  expirySoon: false, address: pName, city: "Rawalpindi",
                   mobile: su.mobile || "0300-0000000", cnic: "37405-0000000-0",
                   email: `${u}@airnova.pk`, createdAt: su.updated_at || nowStr(), password: su.password || "user1234",
                   nas: state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "Unassigned",
-                  connType: "Radius PPPoE", subDealer: su.provider || "Panel Sync",
-                  lastRenewed: su.updated_at || nowStr(), lastRenewedBy: su.provider || "Chrome Sync",
+                  connType: "Radius PPPoE", subDealer: pName,
+                  lastRenewed: su.updated_at || nowStr(), lastRenewedBy: pName,
                   mac: "Not Bound", framedIp: "-", cnicVerified: false, docs: [],
                   iptv: { enabled: false, username: u, password: su.password || "user1234", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
                   ledger: [], sessions: [],
-                  activity: [{ date: su.updated_at || nowStr(), by: su.provider || "Chrome Sync", action: `Auto-synced from Chrome (${st})` }]
+                  activity: [{ date: su.updated_at || nowStr(), by: pName, action: `Auto-synced from Chrome (${st})` }]
                 });
                 changed = true;
               } else {
-                if (c.panelName !== su.provider || c.profileStatus !== st || (su.package_code && c.pkg !== su.package_code) || (su.expires_at && c.expiry !== su.expires_at)) {
-                  if (su.provider) c.panelName = su.provider;
+                if (c.profileStatus !== st || (su.package_code && c.pkg !== su.package_code) || (su.expires_at && c.expiry !== su.expires_at)) {
                   c.profileStatus = st;
                   if (st === "EXPIRED" || st === "DISABLED") c.networkStatus = "Offline";
                   if (su.package_code) c.pkg = su.package_code;
@@ -5112,18 +5135,20 @@
     },
     selectActivePanel(panelName, goHome) {
       state.activePanel = panelName || "ALL";
+      state.selectedIds = [];
+      state.expandedRows = {};
       if (goHome) state.view = "dashboard";
       renderHeader();
       renderSidebar();
       renderMain();
-      toast(state.activePanel === "ALL" ? "All Panels view active" : `Switched Homepage to: ${state.activePanel}`);
+      toast(state.activePanel === "ALL" ? "All Panels view active" : `Switched Panel to: ${state.activePanel}`);
     },
     _applyPanelSyncLocal(providerName, item) {
       const u = String(item.username || "").trim();
       if (!u) return;
       const ev = String(item.event || "ACTIVATE").toUpperCase();
       const nextStatus = ev === "EXPIRE" ? "EXPIRED" : ev === "DISABLE" ? "DISABLED" : (ev === "CREATE" && !item.package_code ? "REGISTERED" : "ACTIVE");
-      let c = (state.customers || []).find(x => x.username.toLowerCase() === u.toLowerCase());
+      let c = (state.customers || []).find(x => x.username.toLowerCase() === u.toLowerCase() && String(x.panelName || "Local RADIUS").toLowerCase() === String(providerName || "Local RADIUS").toLowerCase());
       if (!c) {
         const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
         c = {
