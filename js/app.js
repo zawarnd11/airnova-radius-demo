@@ -1705,7 +1705,7 @@
         <div class="panel-header">
           <h2>CREATE CUSTOMER</h2>
         </div>
-        <form id="createCustomerPageForm" onsubmit="AN.submitCreateCustomerPage(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+        <form id="createCustomerPageForm" onsubmit="return AN.submitCreateCustomerPage(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
           <!-- Row 0: ISP Panel Selection -->
           ${(() => {
             const defPanel = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS";
@@ -4190,93 +4190,106 @@
       }
     },
     submitCreateCustomerPage(e) {
-      e.preventDefault();
-      const AP = window.AIRNOVA_AREA_PERMS;
-      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
-      const u = gv("ccUser");
-      const pass = document.getElementById("ccPass") ? document.getElementById("ccPass").value : "";
-      const conf = document.getElementById("ccPassConf") ? document.getElementById("ccPassConf").value : "";
-      const cnic = gv("ccCnic");
-      const mob = gv("ccMob");
-      if (!u) { toast("Username required", "error"); return; }
-      if (pass.length < 4) { toast("Password kam az kam 4 characters ka hona chahiye", "error"); return; }
-      if (pass !== conf) { toast("Password aur Confirm Password match nahi kar rahe", "error"); return; }
-      if (AP && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
-      if (AP && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return; }
-      const selPanel = gv("ccPanelName") || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
-      if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase() && String(x.panelName || "Local RADIUS").toLowerCase() === selPanel.toLowerCase())) {
-        toast(`Yeh username "${selPanel}" panel mai pehle se maujood hai`, "error"); return;
+      if (e && e.preventDefault) e.preventDefault();
+      try {
+        const AP = window.AIRNOVA_AREA_PERMS;
+        const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+        const normPanel = (p) => String(p || "Local RADIUS").trim().toLowerCase();
+        const u = gv("ccUser");
+        const pass = document.getElementById("ccPass") ? document.getElementById("ccPass").value : "";
+        const conf = document.getElementById("ccPassConf") ? document.getElementById("ccPassConf").value : "";
+        const cnic = gv("ccCnic");
+        const mob = gv("ccMob");
+        if (!u) { toast("Username required", "error"); return false; }
+        if (pass.length < 4) { toast("Password kam az kam 4 characters ka hona chahiye", "error"); return false; }
+        if (pass !== conf) { toast("Password aur Confirm Password match nahi kar rahe", "error"); return false; }
+        if (AP && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return false; }
+        if (AP && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return false; }
+        const selPanel = gv("ccPanelName") || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
+        const dupSamePanel = (state.customers || []).some(x =>
+          String(x.username || "").trim().toLowerCase() === u.toLowerCase() &&
+          normPanel(x.panelName) === normPanel(selPanel)
+        );
+        if (dupSamePanel) {
+          toast(`User "${u}" pehle se "${selPanel}" panel mai maujood hai! Same panel mai dobara nahi ban sakta.`, "error");
+          return false;
+        }
+        const macLock = gv("ccMacLock") || "Disable";
+        const macVal = gv("ccMac");
+        const billRadio = document.querySelector('input[name="ccBillingType"]:checked');
+        const iptvPkg = gv("ccIptvPkg");
+        const iptvScreens = Math.max(1, parseInt(gv("ccIptvScreens"), 10) || 1);
+        const iptvAuto = !!(document.getElementById("ccIptvAuto") && document.getElementById("ccIptvAuto").checked);
+        const iptvEnabled = iptvAuto || !!iptvPkg;
+        const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
+        const uploadedDocs = _createCustDocs.filter(d => d.fileName || d.dataUrl);
+        const newCust = {
+          id: newId,
+          panelName: selPanel,
+          username: u,
+          name: gv("ccName"),
+          balance: 0,
+          networkStatus: "Offline",
+          profileStatus: "REGISTERED",
+          pkg: "",
+          expiry: "",
+          expirySoon: false,
+          address: gv("ccAddr"),
+          city: gv("ccCity") || "Rawalpindi",
+          area: gv("ccArea") || "AMMAR PURA",
+          subArea: gv("ccSubArea") || "",
+          mobile: mob,
+          cnic,
+          email: gv("ccEmail") || `${u}@airnova.pk`,
+          createdAt: nowStr(),
+          password: pass,
+          macLock,
+          mac: (macLock === "Enable" && macVal) ? macVal : "Not Bound",
+          billingType: billRadio ? billRadio.value : "Variable",
+          comment: gv("ccComment"),
+          connType: gv("ccConnType") || "Radius PPPoE",
+          nas: gv("ccNas") || (state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "Unassigned"),
+          boxPopNumber: gv("ccBoxPopNo"),
+          boxPopAddress: gv("ccBoxPopAddr"),
+          electricitySocket: gv("ccElecSocket"),
+          cableType: gv("ccCableType"),
+          uplinkPort: gv("ccUplinkPort"),
+          fiberCodeId: gv("ccFiberCode"),
+          fiberColors: gv("ccFiberColors"),
+          onuBoard: gv("ccOnuBoard"),
+          onuPort: gv("ccOnuPort"),
+          backupConn: gv("ccBackupConn"),
+          subDealer: actorName(),
+          lastRenewed: "-",
+          lastRenewedBy: "-",
+          framedIp: "-",
+          cnicVerified: uploadedDocs.length > 0,
+          docs: uploadedDocs.map(d => Object.assign({}, d)),
+          iptv: iptvEnabled
+            ? { enabled: true, username: u, password: pass, plan: iptvPkg || "IPTV Basic", status: "ACTIVE", screens: iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: "-" }
+            : { enabled: false, username: u, password: pass, plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+          ledger: [],
+          sessions: [],
+          activity: [{ date: nowStr(), by: actorName(), action: iptvEnabled ? `Account created in ${selPanel} & auto-linked to IPTV` : `Account created in ${selPanel}` }]
+        };
+        state.customers.unshift(newCust);
+        if (iptvEnabled && state.iptvConfig && state.iptvConfig.autoCreateOnCustomer !== false) {
+          this.pushIptvApi("CREATE", newCust);
+        }
+        _createCustDocs = [
+          { type: "CNIC Front", fileName: "", dataUrl: "" },
+          { type: "CNIC Back", fileName: "", dataUrl: "" }
+        ];
+        logActivity("Customer", `Created customer ${u} [${selPanel}]` + (iptvEnabled ? " + IPTV API linked" : ""));
+        saveState();
+        renderHeader();
+        this.navigate("profile", newId);
+        toast(iptvEnabled ? `Customer ${u} (${selPanel}) create ho gaya aur IPTV API par same user/pass send ho gaya` : `Customer ${u} (${selPanel}) create ho gaya`);
+      } catch (err) {
+        console.error("submitCreateCustomerPage error:", err);
+        toast("Customer create error: " + (err && err.message ? err.message : "Unknown error"), "error");
       }
-      const macLock = gv("ccMacLock") || "Disable";
-      const macVal = gv("ccMac");
-      const billRadio = document.querySelector('input[name="ccBillingType"]:checked');
-      const iptvPkg = gv("ccIptvPkg");
-      const iptvScreens = Math.max(1, parseInt(gv("ccIptvScreens"), 10) || 1);
-      const iptvAuto = !!(document.getElementById("ccIptvAuto") && document.getElementById("ccIptvAuto").checked);
-      const iptvEnabled = iptvAuto || !!iptvPkg;
-      const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
-      const uploadedDocs = _createCustDocs.filter(d => d.fileName || d.dataUrl);
-      const newCust = {
-        id: newId,
-        panelName: selPanel,
-        username: u,
-        name: gv("ccName"),
-        balance: 0,
-        networkStatus: "Offline",
-        profileStatus: "REGISTERED",
-        pkg: "",
-        expiry: "",
-        expirySoon: false,
-        address: gv("ccAddr"),
-        city: gv("ccCity") || "Rawalpindi",
-        area: gv("ccArea") || "AMMAR PURA",
-        subArea: gv("ccSubArea") || "",
-        mobile: mob,
-        cnic,
-        email: gv("ccEmail") || `${u}@airnova.pk`,
-        createdAt: nowStr(),
-        password: pass,
-        macLock,
-        mac: (macLock === "Enable" && macVal) ? macVal : "Not Bound",
-        billingType: billRadio ? billRadio.value : "Variable",
-        comment: gv("ccComment"),
-        connType: gv("ccConnType") || "Radius PPPoE",
-        nas: gv("ccNas") || (state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "Unassigned"),
-        boxPopNumber: gv("ccBoxPopNo"),
-        boxPopAddress: gv("ccBoxPopAddr"),
-        electricitySocket: gv("ccElecSocket"),
-        cableType: gv("ccCableType"),
-        uplinkPort: gv("ccUplinkPort"),
-        fiberCodeId: gv("ccFiberCode"),
-        fiberColors: gv("ccFiberColors"),
-        onuBoard: gv("ccOnuBoard"),
-        onuPort: gv("ccOnuPort"),
-        backupConn: gv("ccBackupConn"),
-        subDealer: actorName(),
-        lastRenewed: "-",
-        lastRenewedBy: "-",
-        framedIp: "-",
-        cnicVerified: uploadedDocs.length > 0,
-        docs: uploadedDocs.map(d => Object.assign({}, d)),
-        iptv: iptvEnabled
-          ? { enabled: true, username: u, password: pass, plan: iptvPkg || "IPTV Basic", status: "ACTIVE", screens: iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: "-" }
-          : { enabled: false, username: u, password: pass, plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
-        ledger: [],
-        sessions: [],
-        activity: [{ date: nowStr(), by: actorName(), action: iptvEnabled ? "Account created & auto-linked to IPTV (same user/pass)" : "Account created via Create Customer form" }]
-      };
-      state.customers.unshift(newCust);
-      if (iptvEnabled && state.iptvConfig && state.iptvConfig.autoCreateOnCustomer !== false) {
-        this.pushIptvApi("CREATE", newCust);
-      }
-      _createCustDocs = [
-        { type: "CNIC Front", fileName: "", dataUrl: "" },
-        { type: "CNIC Back", fileName: "", dataUrl: "" }
-      ];
-      logActivity("Customer", `Created customer ${u}` + (iptvEnabled ? " + IPTV API linked" : ""));
-      renderHeader();
-      this.navigate("profile", newId);
-      toast(iptvEnabled ? `Customer ${u} create ho gaya aur IPTV API par same user/pass send ho gaya` : `Customer ${u} create ho gaya`);
+      return false;
     },
     toggleMacLockInput() {
       const sel = document.getElementById("ecMacLock");
@@ -4300,11 +4313,18 @@
       const c = state.customers.find(x => x.id === id);
       if (!c) return;
       const gv = (elId) => { const el = document.getElementById(elId); return el ? el.value.trim() : null; };
+      const normPanel = (p) => String(p || "Local RADIUS").trim().toLowerCase();
+      const targetPanel = (gv("ecPanelName") !== null && gv("ecPanelName") !== "") ? gv("ecPanelName") : (c.panelName || "Local RADIUS");
       const newUser = gv("ecUser");
+      const targetUser = (state.role === "admin" && newUser) ? newUser : c.username;
+      if ((state.customers || []).some(x =>
+        x.id !== c.id &&
+        String(x.username || "").trim().toLowerCase() === String(targetUser || "").trim().toLowerCase() &&
+        normPanel(x.panelName) === normPanel(targetPanel)
+      )) {
+        toast(`User "${targetUser}" pehle se "${targetPanel}" panel mai maujood hai!`, "error"); return;
+      }
       if (state.role === "admin" && newUser && newUser !== c.username) {
-        if ((state.customers || []).some(x => x.id !== c.id && x.username.toLowerCase() === newUser.toLowerCase())) {
-          toast("Yeh username pehle se kisi aur customer ke paas hai", "error"); return;
-        }
         c.username = newUser;
       }
       if (state.role === "admin") {
@@ -4320,7 +4340,7 @@
       const mob = gv("ecMob");
       if (AP && cnic !== null && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
       if (AP && mob !== null && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return; }
-      if (gv("ecPanelName") !== null && gv("ecPanelName") !== "") c.panelName = gv("ecPanelName");
+      c.panelName = targetPanel;
       if (gv("ecName") !== null) c.name = gv("ecName");
       if (cnic !== null) c.cnic = cnic;
       if (gv("ecEmail") !== null) c.email = gv("ecEmail");
@@ -5076,9 +5096,10 @@
         const d = await res.json();
         if (d && d.ok) {
           let changed = false;
-          const prevExt = JSON.stringify(state.chromePanelStatus || []);
+          const sigOf = (arr) => JSON.stringify((arr || []).map(x => ({ p: x.provider, l: !!x.logged_in, u: x.tab_url || "" })));
+          const prevExtSig = sigOf(state.chromePanelStatus);
           state.chromePanelStatus = d.extension_status || [];
-          if (JSON.stringify(state.chromePanelStatus) !== prevExt) changed = true;
+          if (sigOf(state.chromePanelStatus) !== prevExtSig) changed = true;
 
           if (Array.isArray(d.logs) && d.logs.length) {
             const mappedLogs = d.logs.map(l => ({
@@ -5138,8 +5159,14 @@
 
           if (changed || !silent) {
             saveState();
-            renderHeader();
-            renderMain();
+            const safeSilentViews = ["dashboard", "customers", "netPanels"];
+            const modalOpen = !!(document.getElementById("modalOverlay") && document.getElementById("modalOverlay").classList.contains("open"));
+            const activeTag = document.activeElement ? document.activeElement.tagName : "";
+            const userTyping = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+            if (!silent || (!modalOpen && !userTyping && safeSilentViews.includes(state.view))) {
+              renderHeader();
+              renderMain();
+            }
           }
           if (!silent) {
             const loggedCnt = state.chromePanelStatus.filter(x => x.logged_in).length;
