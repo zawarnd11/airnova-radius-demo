@@ -27,7 +27,7 @@ window.AIRNOVA_SEED_DATA = {
 
   customers: [
     {
-      id: 1, username: "hamza_3011", name: "Hamza Raza", balance: -1539, networkStatus: "Online", profileStatus: "ACTIVE",
+      id: 1, username: "hamza_3011", name: "Hamza Raza", balance: -1539, networkStatus: "Offline", profileStatus: "ACTIVE",
       pkg: "DIS-12Mb-True", expiry: "24 JAN 2027 12:00", expirySoon: false,
       address: "Sector G-13/2, Street 14, Islamabad", city: "Islamabad", mobile: "0300-0001101", cnic: "37405-0001101-1",
       email: "hamza.demo@airnova.pk", createdAt: "12-Aug-2026 14:22:10", password: "demo1234",
@@ -50,7 +50,7 @@ window.AIRNOVA_SEED_DATA = {
       ]
     },
     {
-      id: 2, username: "bilal_4022", name: "Bilal Ahmed", balance: -1183, networkStatus: "Online", profileStatus: "ACTIVE",
+      id: 2, username: "bilal_4022", name: "Bilal Ahmed", balance: -1183, networkStatus: "Offline", profileStatus: "ACTIVE",
       pkg: "DIS-15Mb-True", expiry: "02 JAN 2027 12:00", expirySoon: true,
       address: "Commercial Market, Block B, Rawalpindi", city: "Rawalpindi", mobile: "0311-0002202", cnic: "37405-0002202-3",
       email: "bilal.demo@airnova.pk", createdAt: "04-Sep-2026 10:15:00", password: "demo5678",
@@ -82,7 +82,7 @@ window.AIRNOVA_SEED_DATA = {
       activity: [{ date: "30-Dec-2026 17:49", by: "AirNova Main Dealer", action: "Customer registered (awaiting first activation)" }]
     },
     {
-      id: 4, username: "zainab_6044", name: "Zainab Tariq", balance: 0, networkStatus: "Online", profileStatus: "ACTIVE",
+      id: 4, username: "zainab_6044", name: "Zainab Tariq", balance: 0, networkStatus: "Offline", profileStatus: "ACTIVE",
       pkg: "DIS-25Mb-Pro", expiry: "18 JAN 2027 12:00", expirySoon: false,
       address: "Bahria Town Phase 4, Rawalpindi", city: "Rawalpindi", mobile: "0333-0004404", cnic: "37405-0004404-2",
       email: "zainab.demo@airnova.pk", createdAt: "10-Jul-2026 09:30:00", password: "zainab99",
@@ -113,7 +113,7 @@ window.AIRNOVA_SEED_DATA = {
       activity: [{ date: "28-Dec-2026 12:00", by: "System Auto-Cron", action: "Expired in RADIUS -> Auto-suspended IPTV account" }]
     },
     {
-      id: 6, username: "farhan_8066", name: "Farhan Siddiqui", balance: 0, networkStatus: "Online", profileStatus: "ACTIVE",
+      id: 6, username: "farhan_8066", name: "Farhan Siddiqui", balance: 0, networkStatus: "Offline", profileStatus: "ACTIVE",
       pkg: "DIS-50Mb-Ultra", expiry: "01 JAN 2027 12:00", expirySoon: true,
       address: "F-11/3, Margalla View, Islamabad", city: "Islamabad", mobile: "0301-0006606", cnic: "61101-0006606-9",
       email: "farhan.demo@airnova.pk", createdAt: "15-May-2026 16:40:00", password: "ultra50",

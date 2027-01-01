@@ -221,7 +221,27 @@
     return list;
   }
 
+  function enforceRealOnlineStatus() {
+    const activeNas = (state.nasList || []).filter(n => n.status !== "Offline");
+    const hasNas = activeNas.length > 0;
+    const nasIps = new Set(activeNas.map(n => String(n.ip || "").trim()).filter(Boolean));
+    (state.customers || []).forEach(c => {
+      if (!hasNas) {
+        if (c.networkStatus !== "Offline") c.networkStatus = "Offline";
+        if (c.framedIp && c.framedIp !== "-") c.framedIp = "-";
+      } else if (c.networkStatus === "Online" && c.nas && c.nas !== "Unassigned") {
+        // If customer's assigned NAS IP no longer exists in active NAS list, mark Offline
+        const ipMatch = String(c.nas).match(/\b(\d{1,3}(?:\.\d{1,3}){3})\b/);
+        if (ipMatch && !nasIps.has(ipMatch[1])) {
+          c.networkStatus = "Offline";
+          c.framedIp = "-";
+        }
+      }
+    });
+  }
+
   function getStats() {
+    enforceRealOnlineStatus();
     const c = getScopedCustomers();
     return {
       total: c.length,
@@ -2539,6 +2559,7 @@
       settingsSubDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderSubDealer(state, cur)
     };
     stopProfileLiveMeter();
+    enforceRealOnlineStatus();
     main.innerHTML = (map[state.view] || viewDashboard)() + `<div class="footer-credit">${state.brand.footerText}</div>`;
     if (state.view === "dashboard") {
       if (state.chartsLoaded.paymentSales) drawPaymentSalesChart();
@@ -5133,7 +5154,7 @@
                 state.customers.unshift({
                   id: newId, username: u, name: su.full_name || u, balance: 0,
                   panelName: pName,
-                  networkStatus: st === "ACTIVE" ? "Online" : "Offline",
+                  networkStatus: "Offline",
                   profileStatus: st, pkg: su.package_code || "", expiry: su.expires_at || "",
                   expirySoon: false, address: pName, city: "Rawalpindi",
                   mobile: su.mobile || "0300-0000000", cnic: "37405-0000000-0",
@@ -5223,7 +5244,7 @@
         c = {
           id: newId, username: u, name: item.full_name || u, balance: 0,
           panelName: providerName,
-          networkStatus: nextStatus === "ACTIVE" ? "Online" : "Offline",
+          networkStatus: "Offline",
           profileStatus: nextStatus, pkg: item.package_code || "", expiry: item.expires_at || futureExpiry30(),
           expirySoon: false, address: providerName, city: "Rawalpindi",
           mobile: item.mobile || "0300-0000000", cnic: "37405-0000000-0",
