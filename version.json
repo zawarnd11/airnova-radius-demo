@@ -1,14 +1,11 @@
 {
-  "version": "2.6.2",
-  "build": "2027-01-01.35",
+  "version": "2.6.3",
+  "build": "2027-01-01.36",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "01 Jan 2027",
   "changes": [
-    "Fixed User Copy / Move (Super Admin Only): Same-panel Dealer ↔ Sub-Dealer copy ab automatic unique username banata hai aur Profile par Owner badge show hota hai",
-    "Disconnect button ab sirf Online customers par show hoga (Registered / Offline users par hidden)",
-    "Registered / bina package wale users ka Total Volume, Package Volume, Remaining Volume aur Bandwidth ab N/L show hoga",
-    "Create / Edit Package + IPTV Bundle me IP Pool (Framed-Pool) ke saath Expired IP Pool add kar diya gaya hai",
-    "Slow internet ke liye smooth Loading Spinner & Top Progress Bar animation add ki gayi hai",
-    "What's New header badge: Update install hone ke baad automatic 0 ho jata hai"
+    "Pending (REGISTERED) Users Isolation: Pending users ab sirf Pending me rahenge (Offline ya Online me mix nahi honge aur kabhi auto-expire/disable nahi honge)",
+    "Auto-Disable After 3 Days of Expiry: Koi bhi customer Expire hone ke theek 3 din (72 hours) baad automatic DISABLED me shift ho jayega (Portal + Ubuntu RADIUS Cron dono par)",
+    "Copy / Move (Super Admin Only), Online-only Disconnect button, N/L volumes for unregistered users, Expired IP Pool & Loading animation"
   ]
 }

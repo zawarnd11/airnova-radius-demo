@@ -221,11 +221,47 @@
     return list;
   }
 
+  function parseExpiryMs(expStr) {
+    if (!expStr || expStr === "-" || expStr === "N/L") return null;
+    const d = new Date(String(expStr).replace(/-/g, " "));
+    if (!isNaN(d.getTime())) return d.getTime();
+    const d2 = new Date(expStr);
+    return isNaN(d2.getTime()) ? null : d2.getTime();
+  }
+
   function enforceRealOnlineStatus() {
     const activeNas = (state.nasList || []).filter(n => n.status !== "Offline");
     const hasNas = activeNas.length > 0;
     const nasIps = new Set(activeNas.map(n => String(n.ip || "").trim()).filter(Boolean));
+    const nowMs = Date.now();
+    const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+
     (state.customers || []).forEach(c => {
+      // Rule 1: Pending (REGISTERED) users stay strictly in Pending — never auto-expired or online
+      if (c.profileStatus === "REGISTERED") {
+        c.networkStatus = "Offline";
+        if (c.framedIp && c.framedIp !== "-") c.framedIp = "-";
+        return;
+      }
+
+      // Rule 2: EXPIRED customer shifts to DISABLED exactly 3 days (72h) after expiry
+      if (c.profileStatus === "EXPIRED") {
+        const expMs = parseExpiryMs(c.expiry);
+        if (expMs !== null && (nowMs - expMs) >= THREE_DAYS_MS) {
+          c.profileStatus = "DISABLED";
+          c.networkStatus = "Offline";
+          c.framedIp = "-";
+          c.activity = c.activity || [];
+          if (!c.activity.some(a => String(a.action || "").includes("3 days after expiry"))) {
+            c.activity.unshift({
+              date: nowStr(),
+              by: "System Auto-Rule",
+              action: "Auto-shifted from EXPIRED to DISABLED (3 days after expiry)"
+            });
+          }
+        }
+      }
+
       if (!hasNas) {
         if (c.networkStatus !== "Offline") c.networkStatus = "Offline";
         if (c.framedIp && c.framedIp !== "-") c.framedIp = "-";
@@ -246,8 +282,8 @@
     return {
       total: c.length,
       active: c.filter(x => x.profileStatus === "ACTIVE").length,
-      online: c.filter(x => x.networkStatus === "Online").length,
-      offline: c.filter(x => x.networkStatus === "Offline").length,
+      online: c.filter(x => x.profileStatus !== "REGISTERED" && x.networkStatus === "Online").length,
+      offline: c.filter(x => x.profileStatus !== "REGISTERED" && x.networkStatus === "Offline").length,
       expired: c.filter(x => x.profileStatus === "EXPIRED").length,
       expiringSoon: c.filter(x => x.profileStatus === "ACTIVE" && x.expirySoon).length,
       pending: c.filter(x => x.profileStatus === "REGISTERED").length,
@@ -665,8 +701,8 @@
     const f = state.filters;
     return getScopedCustomers().filter(c => {
       if (f.reportType === "Active" && c.profileStatus !== "ACTIVE") return false;
-      if (f.reportType === "Online" && c.networkStatus !== "Online") return false;
-      if (f.reportType === "Offline" && c.networkStatus !== "Offline") return false;
+      if (f.reportType === "Online" && (c.profileStatus === "REGISTERED" || c.networkStatus !== "Online")) return false;
+      if (f.reportType === "Offline" && (c.profileStatus === "REGISTERED" || c.networkStatus !== "Offline")) return false;
       if (f.reportType === "Expired" && c.profileStatus !== "EXPIRED") return false;
       if (f.reportType === "Expiring Soon" && !(c.profileStatus === "ACTIVE" && c.expirySoon)) return false;
       if (f.reportType === "Registered" && c.profileStatus !== "REGISTERED") return false;
@@ -6888,7 +6924,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.35";
+      const CURRENT_BUILD = "2027-01-01.36";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
