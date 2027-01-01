@@ -210,18 +210,25 @@ window.AIRNOVA_SEED_DATA = {
 
   // OLT & ONU DATA (GPON / EPON FTTH)
   olts: [
-    { id: "OLT-1", name: "OLT-TRN-HW01", ip: "10.10.1.10", vendor: "Huawei MA5608T", tech: "GPON", ponPorts: 8, onlineOnus: 418, totalOnus: 452, cpuPct: 24, tempC: 41, uptime: "64d 12h", status: "Online" },
-    { id: "OLT-2", name: "OLT-RWP-ZTE01", ip: "10.10.1.12", vendor: "ZTE C320", tech: "GPON", ponPorts: 16, onlineOnus: 512, totalOnus: 560, cpuPct: 31, tempC: 44, uptime: "41d 08h", status: "Online" },
-    { id: "OLT-3", name: "OLT-GLR-VSOL1", ip: "10.10.1.15", vendor: "VSOL V1600G1", tech: "GPON", ponPorts: 8, onlineOnus: 174, totalOnus: 196, cpuPct: 19, tempC: 39, uptime: "29d 19h", status: "Online" }
+    { id: "OLT-1", name: "OLT-TRN-HW01", ip: "10.10.1.10", vendor: "Huawei MA5608T", tech: "GPON", ponPorts: 8, onlineOnus: 68, totalOnus: 106, cpuPct: 13, memPct: 46, tempC: 36, uptime: "11d 2h 7m", status: "Online", firmware: "V800R018C10", hardware: "V1.6.2R", serial: "HW2506240078", mac: "b4:64:15:ba:3c:88" },
+    { id: "OLT-2", name: "OLT-RWP-ZTE01", ip: "10.10.1.12", vendor: "ZTE C320", tech: "GPON", ponPorts: 16, onlineOnus: 142, totalOnus: 168, cpuPct: 24, memPct: 52, tempC: 41, uptime: "41d 8h 19m", status: "Online", firmware: "V2.1.0P3", hardware: "GTGH-C+", serial: "ZT2409184421", mac: "a0:39:f7:1c:92:10" },
+    { id: "OLT-3", name: "OLT-GLR-VSOL1", ip: "10.10.1.15", vendor: "VSOL V1600G1B", tech: "GPON", ponPorts: 8, onlineOnus: 54, totalOnus: 72, cpuPct: 19, memPct: 41, tempC: 38, uptime: "29d 19h 42m", status: "Online", firmware: "V3.1.8", hardware: "V1.6.2R", serial: "V2506240078", mac: "c8:50:e9:44:1b:02" }
   ],
 
   onus: [
-    { id: "ONU-1", serial: "HWTC48575443", customerUser: "hamza_3011", customerName: "Hamza Raza", olt: "OLT-TRN-HW01", ponPort: "0/1/1", onuIndex: 14, vlan: 110, rxDbm: -18.4, txDbm: 2.1, distanceM: 1420, status: "Online", model: "HG8245H5" },
-    { id: "ONU-2", serial: "ZTEGC1A2B3C4", customerUser: "bilal_4022", customerName: "Bilal Ahmed", olt: "OLT-RWP-ZTE01", ponPort: "0/2/3", onuIndex: 27, vlan: 120, rxDbm: -24.9, txDbm: 1.8, distanceM: 2850, status: "Online", model: "F670L" },
-    { id: "ONU-3", serial: "HWTC90112233", customerUser: "zainab_6044", customerName: "Zainab Tariq", olt: "OLT-RWP-ZTE01", ponPort: "0/1/4", onuIndex: 8, vlan: 140, rxDbm: -17.2, txDbm: 2.3, distanceM: 980, status: "Online", model: "EG8145V5" },
-    { id: "ONU-4", serial: "VSOL00991122", customerUser: "sana_7055", customerName: "Sanaullah Khan", olt: "OLT-GLR-VSOL1", ponPort: "0/1/2", onuIndex: 31, vlan: 130, rxDbm: -31.8, txDbm: 0.0, distanceM: 3110, status: "LOS", model: "V2802D" },
-    { id: "ONU-5", serial: "HWTC77889900", customerUser: "farhan_8066", customerName: "Farhan Siddiqui", olt: "OLT-TRN-HW01", ponPort: "0/1/3", onuIndex: 4, vlan: 110, rxDbm: -16.5, txDbm: 2.4, distanceM: 760, status: "Online", model: "EG8247H5" },
-    { id: "ONU-6", serial: "ZTEG55443322", customerUser: "hina_9077", customerName: "Hina Yasmeen", olt: "OLT-RWP-ZTE01", ponPort: "0/2/1", onuIndex: 19, vlan: 120, rxDbm: -27.4, txDbm: 1.5, distanceM: 2410, status: "Power-Off", model: "F660" }
+    { id: "ONU-1", serial: "HWTC48575443", customerUser: "hamza_3011", customerName: "Hamza Raza", olt: "OLT-TRN-HW01", ponPort: "0/1/1", onuIndex: 1, vlan: 110, rxDbm: -18.4, txDbm: 2.1, distanceM: 1420, status: "Online", model: "HG8245H5", description: "hamza_3011", since: "2 d ago" },
+    { id: "ONU-2", serial: "ZTEGC1A2B3C4", customerUser: "bilal_4022", customerName: "Bilal Ahmed", olt: "OLT-RWP-ZTE01", ponPort: "0/2/3", onuIndex: 27, vlan: 120, rxDbm: -24.9, txDbm: 1.8, distanceM: 2850, status: "Online", model: "F670L", description: "bilal_4022", since: "5 d ago" },
+    { id: "ONU-3", serial: "HWTC90112233", customerUser: "zainab_6044", customerName: "Zainab Tariq", olt: "OLT-RWP-ZTE01", ponPort: "0/1/4", onuIndex: 8, vlan: 140, rxDbm: -17.2, txDbm: 2.3, distanceM: 980, status: "Online", model: "EG8145V5", description: "zainab_6044", since: "3 d ago" },
+    { id: "ONU-4", serial: "VSOL00991122", customerUser: "sana_7055", customerName: "Sanaullah Khan", olt: "OLT-GLR-VSOL1", ponPort: "0/1/2", onuIndex: 31, vlan: 130, rxDbm: -31.8, txDbm: 0.0, distanceM: 3110, status: "LOS", model: "V2802D", description: "sana_7055", since: "4 h ago" },
+    { id: "ONU-5", serial: "HWTC77889900", customerUser: "farhan_8066", customerName: "Farhan Siddiqui", olt: "OLT-TRN-HW01", ponPort: "0/1/3", onuIndex: 4, vlan: 110, rxDbm: -16.5, txDbm: 2.4, distanceM: 760, status: "Online", model: "EG8247H5", description: "farhan_8066", since: "6 d ago" },
+    { id: "ONU-6", serial: "ZTEG55443322", customerUser: "hina_9077", customerName: "Hina Yasmeen", olt: "OLT-RWP-ZTE01", ponPort: "0/2/1", onuIndex: 19, vlan: 120, rxDbm: -27.4, txDbm: 1.5, distanceM: 2410, status: "Power-Off", model: "F660", description: "hina_9077", since: "1 d ago" },
+    { id: "ONU-7", serial: "HWTCB799AAAC", customerUser: "usman_5033", customerName: "Usman Farooq", olt: "OLT-TRN-HW01", ponPort: "0/1/1", onuIndex: 2, vlan: 110, rxDbm: -29.2, txDbm: 0.0, distanceM: 1680, status: "Power-Off", model: "HG8245H5", description: "usman_5033", since: "1 d ago" },
+    { id: "ONU-8", serial: "FHTT9A911388", customerUser: "", customerName: "", olt: "OLT-TRN-HW01", ponPort: "0/1/1", onuIndex: 3, vlan: 110, rxDbm: -21.3, txDbm: 2.0, distanceM: 1190, status: "Online", model: "AN5506-02", description: "", since: "12 h ago" },
+    { id: "ONU-9", serial: "HWTCD50E355D", customerUser: "bilal_4022", customerName: "Bilal Ahmed", olt: "OLT-TRN-HW01", ponPort: "0/1/2", onuIndex: 4, vlan: 110, rxDbm: -25.6, txDbm: 1.7, distanceM: 2210, status: "Online", model: "EG8145V5", description: "NAP-04 Tarnol", since: "1 d ago" },
+    { id: "ONU-10", serial: "HWTCF3809DA5", customerUser: "", customerName: "", olt: "OLT-TRN-HW01", ponPort: "0/1/2", onuIndex: 5, vlan: 110, rxDbm: -16.35, txDbm: 2.2, distanceM: 890, status: "Online", model: "HG8245Q2", description: "", since: "8 h ago" },
+    { id: "ONU-11", serial: "CMDCB122C94F", customerUser: "sana_7055", customerName: "Sanaullah Khan", olt: "OLT-TRN-HW01", ponPort: "0/1/3", onuIndex: 6, vlan: 110, rxDbm: -32.4, txDbm: 0.0, distanceM: 2940, status: "LOS", model: "FD512GW", description: "sana_7055", since: "6 h ago" },
+    { id: "ONU-12", serial: "GPON00613BF0", customerUser: "", customerName: "", olt: "OLT-GLR-VSOL1", ponPort: "0/1/1", onuIndex: 1, vlan: 130, rxDbm: -19.8, txDbm: 2.1, distanceM: 1340, status: "Online", model: "V2804RGW", description: "", since: "3 h ago" },
+    { id: "ONU-13", serial: "VSOL77AA4412", customerUser: "hamza_3011", customerName: "Hamza Raza", olt: "OLT-GLR-VSOL1", ponPort: "0/1/1", onuIndex: 2, vlan: 130, rxDbm: -28.0, txDbm: 0.0, distanceM: 1950, status: "Power-Off", model: "V2802D", description: "hamza_3011", since: "1 d ago" }
   ],
 
   unconfiguredOnus: [

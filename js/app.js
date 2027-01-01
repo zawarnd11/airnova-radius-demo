@@ -1022,6 +1022,7 @@
           ${pLogoFull}
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button onclick="AN.traceCustomerOnOlt('${String(c.username).replace(/'/g, "\\'")}')" class="btn btn-sm btn-outline" title="Trace this customer's OLT, PON port & ONU">🔍 Trace OLT / PON</button>
           <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-sm btn-primary">RS. Recharge / Payment</button>
           <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-sm btn-warning">Change Package</button>
           <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-outline">Sync IPTV Now</button>
@@ -2546,6 +2547,8 @@
       startProfileLiveMeter();
     } else if (state.view === "monTraffic" && window.AIRNOVA_NET_VIEWS) {
       window.AIRNOVA_NET_VIEWS.drawLiveTrafficChart();
+    } else if (state.view === "oltDevices" && window.AIRNOVA_NET_VIEWS && window.AIRNOVA_NET_VIEWS.drawOltDashboardCharts) {
+      requestAnimationFrame(() => window.AIRNOVA_NET_VIEWS.drawOltDashboardCharts(state));
     }
     saveState();
   }
@@ -3445,6 +3448,35 @@
     } else if (type === "manageOnu") {
       if (window.AIRNOVA_NET_VIEWS) {
         html = window.AIRNOVA_NET_VIEWS.renderManageOnuModal(state, param, state.onuModalTab);
+      }
+    } else if (type === "linkOnuCustomer") {
+      const u = (state.onus || []).find(x => x.id === param);
+      if (u) {
+        const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+        const custs = state.customers || [];
+        html = `
+          <div class="panel-header"><h3>🔗 LINK CUSTOMER TO ONU (${esc(u.serial)})</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+          <form onsubmit="AN.submitLinkOnuCustomer(event, '${u.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;font-size:12px;color:#334155;">
+              OLT: <strong>${esc(u.olt)}</strong> • PON: <code>${esc(u.ponPort)}:${u.onuIndex}</code> • Model: <strong>${esc(u.model || "ONT")}</strong>
+            </div>
+            <div>
+              <label class="form-label">Select Customer (PPPoE Username) *</label>
+              <select id="linkOnuCustSel" class="form-ctrl" required>
+                <option value="">-- Choose RADIUS Customer --</option>
+                ${custs.map(c => `<option value="${esc(c.username)}">${esc(c.name)} (${esc(c.username)}) — ${esc(c.panelName || "Local RADIUS")}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">OLT Description / NAP Box Note (Optional)</label>
+              <input id="linkOnuDesc" class="form-ctrl" value="${esc(u.description || "")}" placeholder="Auto-filled with PPPoE username if blank" />
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;">
+              <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+              <button type="submit" class="btn btn-primary">Link Customer</button>
+            </div>
+          </form>
+        `;
       }
     } else if (type === "addPonPort" || type === "editPonPort") {
       const existing = type === "editPonPort" ? (state.ponPorts || []).find(x => x.id === param) : null;
@@ -6101,9 +6133,146 @@
       toast(`ONU ${u.serial} authorized & linked to ${custUser}!`);
     },
     syncOlt(oltId) {
-      const o = state.olts.find(x => x.id === oltId);
-      logActivity("OLT & ONU", `Synced SNMP/Telnet telemetry from ${o ? o.name : oltId}`);
-      toast(`Synced ${o ? o.name : oltId} (${o ? o.onlineOnus : 0} ONUs updated)`);
+      this.readOltNow(oltId);
+    },
+    readOltNow(oltId) {
+      const o = (state.olts || []).find(x => x.id === oltId) || (state.olts || [])[0];
+      if (!o) return;
+      o.cpuPct = Math.max(8, Math.min(68, (o.cpuPct || 15) + Math.floor(Math.random() * 5 - 2)));
+      o.tempC = Math.max(32, Math.min(52, (o.tempC || 37) + Math.floor(Math.random() * 3 - 1)));
+      o.lastReadAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      (state.onus || []).forEach(u => {
+        if (u.olt === o.name && u.status === "Online") {
+          u.rxDbm = Number((Number(u.rxDbm) + (Math.random() - 0.5) * 0.3).toFixed(2));
+        }
+      });
+      logActivity("OLT & ONU", `Live read SNMP/Telnet telemetry from ${o.name}`);
+      renderMain();
+      toast(`Live telemetry updated for ${o.name} (${o.lastReadAt})`);
+    },
+    selectOlt(oltId) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.selectedOltId = oltId;
+      ui.onuPon = "all";
+      ui.onuStatus = "all";
+      ui.tracedOnuId = null;
+      renderMain();
+    },
+    toggleOltListTable() {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.showAllTable = !ui.showAllTable;
+      renderMain();
+    },
+    setOltTimeframe(key, tf) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui[key] = tf;
+      renderMain();
+    },
+    setOltTrafficUplink(port) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.trafficUplink = port;
+      renderMain();
+    },
+    setOltBottomTab(tab) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.bottomTab = tab;
+      renderMain();
+    },
+    setOltOnuFilter(key, val) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui[key] = val;
+      if (key === "onuStatus" || key === "onuPon") ui.bottomTab = "onus";
+      const pos = (key === "onuSearch" && document.activeElement) ? document.activeElement.selectionStart : null;
+      renderMain();
+      if (key === "onuSearch") {
+        const el = document.getElementById("oltOnuSearchInput");
+        if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+      }
+    },
+    tracePonPort(ponLabel) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.onuPon = (ui.onuPon === ponLabel) ? "all" : ponLabel;
+      ui.bottomTab = "onus";
+      ui.tracedOnuId = null;
+      renderMain();
+      const sec = document.getElementById("oltOnuTraceSection");
+      if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      toast(ui.onuPon === "all" ? "Showing all PON ports" : `Tracing users on ${ponLabel}`);
+    },
+    traceUserByPon(e) {
+      if (e) e.preventDefault();
+      const inp = document.getElementById("globalPonTraceInput");
+      const q = (inp ? inp.value : "").trim();
+      if (!q) { toast("Enter PPPoE username, customer name, serial, or PON port to trace", "warning"); return; }
+      this.traceCustomerOnOlt(q);
+    },
+    traceCustomerOnOlt(query) {
+      const q = String(query || "").trim().toLowerCase();
+      if (!q) return;
+      const onus = state.onus || [];
+      const match = onus.find(u => {
+        const oObj = (state.olts || []).find(o => o.name === u.olt);
+        const pLabel = window.AIRNOVA_NET_VIEWS.formatPonLabel(u.ponPort, oObj ? oObj.tech : "GPON");
+        const hay = `${u.customerUser || ""} ${u.customerName || ""} ${u.serial || ""} ${u.description || ""} ${u.ponPort || ""} ${pLabel} ${pLabel}:${u.onuIndex}`.toLowerCase();
+        return hay.includes(q);
+      });
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      if (!match) {
+        if (state.view !== "oltDevices") this.navigate("oltDevices");
+        ui.onuSearch = query;
+        ui.onuPon = "all";
+        ui.onuStatus = "all";
+        ui.bottomTab = "onus";
+        renderMain();
+        toast(`No ONU found matching "${query}" across OLTs`, "warning");
+        return;
+      }
+      const targetOlt = (state.olts || []).find(o => o.name === match.olt) || (state.olts || [])[0];
+      if (targetOlt) ui.selectedOltId = targetOlt.id;
+      const pLabel = window.AIRNOVA_NET_VIEWS.formatPonLabel(match.ponPort, targetOlt ? targetOlt.tech : "GPON");
+      ui.onuPon = pLabel;
+      ui.onuStatus = "all";
+      ui.onuSource = "all";
+      ui.onuSignal = "all";
+      ui.onuSearch = "";
+      ui.bottomTab = "onus";
+      ui.tracedOnuId = match.id;
+      if (state.view !== "oltDevices") {
+        state.view = "oltDevices";
+        renderSidebar();
+      }
+      renderMain();
+      setTimeout(() => {
+        const sec = document.getElementById("oltOnuTraceSection");
+        if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 60);
+      toast(`Traced ${match.customerName || match.customerUser || match.serial} → ${match.olt} / ${pLabel} : ${match.onuIndex}`);
+    },
+    unlinkOnuCustomer(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (!confirm(`Unlink customer "${u.customerName || u.customerUser}" from ONU ${u.serial}?`)) return;
+      const prev = u.customerUser;
+      u.customerUser = "";
+      u.customerName = "";
+      logActivity("OLT & ONU", `Unlinked customer ${prev} from ONU ${u.serial}`);
+      renderMain();
+      toast(`Unlinked ${prev} from ${u.serial}`, "warning");
+    },
+    submitLinkOnuCustomer(e, onuId) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      const custUser = document.getElementById("linkOnuCustSel").value;
+      const desc = (document.getElementById("linkOnuDesc").value || "").trim();
+      if (!u || !custUser) return;
+      const cust = (state.customers || []).find(c => c.username === custUser);
+      u.customerUser = custUser;
+      u.customerName = cust ? cust.name : custUser;
+      u.description = desc || custUser;
+      logActivity("OLT & ONU", `Linked ONU ${u.serial} (${u.olt} ${u.ponPort}:${u.onuIndex}) -> ${custUser}`);
+      closeModal();
+      renderMain();
+      toast(`ONU ${u.serial} linked to ${u.customerName} (${custUser})`);
     },
     checkOnuSignal(onuId) {
       const u = state.onus.find(x => x.id === onuId);

@@ -398,56 +398,1038 @@ window.AIRNOVA_NET_VIEWS = {
   },
 
   // --------------------------------------------------------------------------
-  // OLT & ONU VIEWS (GPON / EPON FTTH)
+  // OLT & ONU VIEWS (GPON / EPON FTTH) — FULL-PAGE OLT DASHBOARD & PON TRACE
   // --------------------------------------------------------------------------
+  ensureOltUi(state) {
+    if (!state.oltUi || typeof state.oltUi !== "object") {
+      state.oltUi = {
+        selectedOltId: (state.olts && state.olts[0]) ? state.olts[0].id : null,
+        showAllTable: false,
+        netTf: "24h",
+        trafficTf: "24h",
+        trafficUplink: "all",
+        bottomTab: "onus",
+        onuStatus: "all",
+        onuSource: "all",
+        onuPon: "all",
+        onuSignal: "all",
+        onuSearch: "",
+        tracedOnuId: null
+      };
+    }
+    const olts = state.olts || [];
+    if (!olts.some(o => o.id === state.oltUi.selectedOltId)) {
+      state.oltUi.selectedOltId = olts[0] ? olts[0].id : null;
+    }
+    return state.oltUi;
+  },
+
+  ponPortIndex(rawPort) {
+    const s = String(rawPort || "1");
+    const m = s.match(/(\d+)\s*$/);
+    return m ? Math.max(1, parseInt(m[1], 10)) : 1;
+  },
+
+  formatPonLabel(rawPort, tech) {
+    const prefix = (String(tech || "GPON").toUpperCase().includes("EPON")) ? "EPON" : "GPON";
+    const idx = this.ponPortIndex(rawPort);
+    return `${prefix}0/${idx}`;
+  },
+
+  svgRing(pct, color, size, centerText) {
+    const p = Math.max(0, Math.min(100, Number(pct) || 0));
+    const r = (size - 8) / 2;
+    const c = 2 * Math.PI * r;
+    const offset = c * (1 - p / 100);
+    return `
+      <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" style="flex-shrink:0;">
+        <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="#e2e8f0" stroke-width="5"></circle>
+        <circle cx="${size/2}" cy="${size/2}" r="${r}" fill="none" stroke="${color}" stroke-width="5"
+          stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"
+          stroke-linecap="round" transform="rotate(-90 ${size/2} ${size/2})"></circle>
+        ${centerText ? `<text x="50%" y="54%" text-anchor="middle" font-size="10.5" font-weight="800" fill="#0f172a">${centerText}</text>` : ""}
+      </svg>
+    `;
+  },
+
+  buildOltTelemetry(state, o) {
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const tech = o.tech || "GPON";
+    const prefix = tech.toUpperCase().includes("EPON") ? "EPON" : "GPON";
+    const totalPorts = Math.max(4, Math.min(16, Number(o.ponPorts) || 8));
+    const seed = Array.from(String(o.id || o.name || "1")).reduce((a, ch) => a + ch.charCodeAt(0), 0);
+
+    // Ensure hardware metadata defaults
+    if (!o.memPct) o.memPct = 36 + (seed % 25);
+    if (!o.firmware) o.firmware = o.vendor && o.vendor.toLowerCase().includes("huawei") ? "V800R018C10" : (o.vendor && o.vendor.toLowerCase().includes("zte") ? "V2.1.0P3" : "V3.1.8");
+    if (!o.hardware) o.hardware = "V1.6.2R";
+    if (!o.serial) o.serial = "OLT" + String(2506240000 + (seed * 73) % 99999);
+    if (!o.mac) o.mac = `b4:64:15:ba:${(seed % 89 + 10).toString(16).padStart(2, "0")}:${((seed * 7) % 89 + 10).toString(16).padStart(2, "0")}`;
+    if (!o.lastReadAt) o.lastReadAt = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+    // Collect real ONUs belonging to this OLT
+    const oltOnus = (state.onus || []).filter(u => u.olt === o.name);
+    oltOnus.forEach(u => this.ensureOnuConfig(u));
+
+    // Per-PON aggregation
+    const sfpPorts = [];
+    for (let i = 1; i <= totalPorts; i++) {
+      const label = `${prefix}0/${i}`;
+      const portOnus = oltOnus.filter(u => this.ponPortIndex(u.ponPort) === i);
+      const onlineCount = portOnus.filter(u => u.status === "Online").length;
+      const losCount = portOnus.filter(u => u.status === "LOS").length;
+      const powerOffCount = portOnus.filter(u => u.status === "Power-Off" || (u.status !== "Online" && u.status !== "LOS")).length;
+      const offlineCount = losCount + powerOffCount;
+      const weakCount = portOnus.filter(u => u.status === "Online" && Number(u.rxDbm) <= -24).length;
+      const hasSfp = portOnus.length > 0 || i <= Math.min(5, totalPorts);
+      const voltage = hasSfp ? (3.28 + ((seed + i * 3) % 9) * 0.01).toFixed(2) : "0.00";
+      const bias = hasSfp ? (24.5 + ((seed + i * 11) % 30) * 0.9).toFixed(1) : "0.0";
+      const txPower = hasSfp ? (9.15 + ((seed + i * 7) % 18) * 0.09).toFixed(2) : "0.00";
+      const tempC = hasSfp ? (34 + ((seed + i * 5) % 10)) : null;
+      const rxVals = portOnus.filter(u => u.status === "Online").map(u => Number(u.rxDbm));
+      const avgRx = rxVals.length ? (rxVals.reduce((a, b) => a + b, 0) / rxVals.length) : null;
+      const dlMbps = hasSfp ? Number((8 + (onlineCount * 6.4) + ((seed + i * 13) % 24)).toFixed(1)) : 0;
+      const ulMbps = hasSfp ? Number((dlMbps * 0.14).toFixed(1)) : 0;
+
+      // LED status for hardware chassis
+      let led = "gray";
+      if (hasSfp) {
+        if (portOnus.length > 0 && onlineCount === 0) led = "red";
+        else if (offlineCount > 0 || weakCount > 0) led = "amber";
+        else led = "green";
+      }
+
+      sfpPorts.push({
+        index: i,
+        label,
+        hasSfp,
+        tempC,
+        voltage,
+        bias,
+        txPower,
+        total: portOnus.length,
+        online: onlineCount,
+        offline: offlineCount,
+        los: losCount,
+        powerOff: powerOffCount,
+        weak: weakCount,
+        avgRx,
+        dlMbps,
+        ulMbps,
+        led,
+        lastOutage: portOnus.find(u => u.status !== "Online")?.since || "1 d ago"
+      });
+    }
+
+    const totalListed = oltOnus.length;
+    const onlineListed = oltOnus.filter(u => u.status === "Online").length;
+    const offlineListed = totalListed - onlineListed;
+    const weakListed = oltOnus.filter(u => u.status === "Online" && Number(u.rxDbm) <= -24).length;
+
+    const uplinks = [
+      { port: "GE0/1", short: "GE1", label: "GE0/1", up: false, dl: 0, ul: 0 },
+      { port: "GE0/2", short: "GE2", label: "GE0/2", up: false, dl: 0, ul: 0 },
+      { port: "GE0/3", short: "GE3 NB", label: "GE0/3 NBB", up: true, dl: 102 + (seed % 34), ul: 8 + (seed % 7) },
+      { port: "GE0/4", short: "GE4", label: "GE0/4", up: false, dl: 0, ul: 0 },
+      { port: "GE0/5", short: "GE5 Mi", label: "GE0/5 Miko", up: true, dl: Number((3.7 + (seed % 5) * 0.6).toFixed(1)), ul: 0.21 },
+      { port: "GE0/6", short: "GE6", label: "GE0/6", up: false, dl: 0, ul: 0 },
+      { port: "GE0/7", short: "GE7", label: "GE0/7", up: false, dl: 0, ul: 0 },
+      { port: "GE0/8", short: "GE8", label: "GE0/8", up: false, dl: 0, ul: 0 }
+    ];
+
+    return { esc, tech, prefix, totalPorts, oltOnus, sfpPorts, totalListed, onlineListed, offlineListed, weakListed, uplinks, seed };
+  },
+
   renderOlts(state) {
     const olts = state.olts || [];
-    const totalOnus = olts.reduce((s, o) => s + (o.totalOnus || 0), 0);
-    const onlineOnus = olts.reduce((s, o) => s + (o.onlineOnus || 0), 0);
-    return `
-      <div class="three-col" style="margin-bottom:16px;">
-        <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Total OLTs</div><div class="kpi-value" style="font-size:24px;color:#5b6be1;">${olts.length}</div></div></div>
-        <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Online ONUs</div><div class="kpi-value" style="font-size:24px;color:#16a34a;">${onlineOnus} / ${totalOnus}</div></div></div>
-        <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Unconfigured Auto-Find</div><div class="kpi-value" style="font-size:24px;color:#d97706;">${(state.unconfiguredOnus || []).length}</div></div></div>
-      </div>
+    const ui = this.ensureOltUi(state);
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-      <section class="panel">
-        <div class="panel-header">
-          <h1>OLT DEVICES (HUAWEI / ZTE / VSOL / C-DATA / BDCOM / FIBERHOME)</h1>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button onclick="AN.navigate('oltUnconfigured')" class="btn btn-sm btn-warning">Auto-Find ONUs (${(state.unconfiguredOnus || []).length})</button>
+    if (olts.length === 0) {
+      return `
+        <section class="panel">
+          <div class="panel-header">
+            <h1>OLT DEVICES (HUAWEI / ZTE / VSOL / C-DATA / BDCOM / FIBERHOME)</h1>
             <button onclick="AN.openModal('addOlt')" class="btn btn-sm btn-primary">+ Add OLT</button>
           </div>
+          <div class="panel-body" style="text-align:center;padding:36px;color:var(--an-muted);">
+            No OLT devices added yet. Click <strong>+ Add OLT</strong> to add your Huawei, ZTE, VSOL, C-Data, BDCOM, or FiberHome OLT.
+          </div>
+        </section>
+      `;
+    }
+
+    const o = olts.find(x => x.id === ui.selectedOltId) || olts[0];
+    const t = this.buildOltTelemetry(state, o);
+    const onlinePct = t.totalListed > 0 ? Math.round((t.onlineListed / t.totalListed) * 100) : (o.totalOnus ? Math.round(((o.onlineOnus || 0) / o.totalOnus) * 100) : 100);
+    const primaryUp = t.uplinks.find(u => u.up) || t.uplinks[0];
+    const secondUp = t.uplinks.filter(u => u.up)[1];
+    const upCount = t.uplinks.filter(u => u.up).length;
+    const outagePorts = t.sfpPorts.filter(p => p.offline > 0).sort((a, b) => b.offline - a.offline);
+    const healthyPorts = t.sfpPorts.filter(p => p.hasSfp && p.offline === 0);
+    const ponListForOutage = [...outagePorts, ...healthyPorts];
+
+    // Filter ONUs for bottom table (User-by-PON Trace)
+    const searchQ = (ui.onuSearch || "").trim().toLowerCase();
+    const filteredOnus = t.oltOnus.filter(u => {
+      const pLabel = this.formatPonLabel(u.ponPort, t.tech);
+      const isOnline = u.status === "Online";
+      const isWeak = isOnline && Number(u.rxDbm) <= -24 && Number(u.rxDbm) > -28;
+      const isCrit = Number(u.rxDbm) <= -28 || u.status === "LOS";
+      const linked = !!(u.customerUser && u.customerUser.trim());
+
+      if (ui.onuStatus === "online" && !isOnline) return false;
+      if (ui.onuStatus === "offline" && isOnline) return false;
+      if (ui.onuStatus === "los" && u.status !== "LOS") return false;
+      if (ui.onuStatus === "weak" && !isWeak) return false;
+
+      if (ui.onuSource === "linked" && !linked) return false;
+      if (ui.onuSource === "unlinked" && linked) return false;
+
+      if (ui.onuPon !== "all" && pLabel !== ui.onuPon) return false;
+
+      if (ui.onuSignal === "good" && (!isOnline || Number(u.rxDbm) <= -24)) return false;
+      if (ui.onuSignal === "weak" && !isWeak) return false;
+      if (ui.onuSignal === "critical" && !isCrit) return false;
+
+      if (searchQ) {
+        const hay = `${pLabel} ${pLabel}:${u.onuIndex} ${u.ponPort} ${u.serial} ${u.customerUser || ""} ${u.customerName || ""} ${u.description || ""} ${u.model || ""}`.toLowerCase();
+        if (!hay.includes(searchQ)) return false;
+      }
+      return true;
+    });
+
+    const oltClock = new Date().toISOString().replace("T", " ").slice(0, 19).replace(/-/g, "/");
+    const shortBrand = (o.vendor || "GPON OLT").split(" ")[0].toUpperCase() + " " + t.tech;
+
+    return `
+      <div class="olt-page">
+        <!-- TOP OLT SWITCHER, ACTIONS & GLOBAL USER-BY-PON TRACE -->
+        <div class="olt-topbar">
+          <div class="olt-topbar-row">
+            <div>
+              <div style="font-size:15px;font-weight:800;color:#0f172a;letter-spacing:0.2px;">
+                OLT DEVICES (HUAWEI / ZTE / VSOL / C-DATA / BDCOM / FIBERHOME)
+              </div>
+              <div style="font-size:11.5px;color:#64748b;margin-top:2px;">
+                Full-page OLT health, SFP optics, hardware faceplate, traffic history &amp; User-by-PON live trace
+              </div>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <button onclick="AN.readOltNow('${o.id}')" class="btn btn-xs btn-outline">↻ Read now</button>
+              <button onclick="AN.openModal('editOlt', '${o.id}')" class="btn btn-xs btn-warning">Edit OLT</button>
+              <button onclick="AN.deleteOlt('${o.id}')" class="btn btn-xs btn-danger">Delete OLT</button>
+              <button onclick="AN.toggleOltListTable()" class="btn btn-xs btn-outline">${ui.showAllTable ? "Hide" : "All OLTs"} (${olts.length})</button>
+              <button onclick="AN.navigate('oltUnconfigured')" class="btn btn-xs btn-warning">Auto-Find (${(state.unconfiguredOnus || []).length})</button>
+              <button onclick="AN.openModal('addOlt')" class="btn btn-xs btn-primary">+ Add OLT</button>
+            </div>
+          </div>
+
+          <div class="olt-topbar-row" style="border-top:1px solid #f1f5f9;padding-top:10px;">
+            <div class="olt-switcher">
+              ${olts.map(item => {
+                const isAct = item.id === o.id;
+                const dotCls = item.status === "Offline" ? "offline" : (item.status === "Maintenance" ? "warn" : "online");
+                return `
+                  <button onclick="AN.selectOlt('${item.id}')" class="olt-pill ${isAct ? "active" : ""}">
+                    <span class="olt-dot ${dotCls}"></span>
+                    <span>${esc(item.name)}</span>
+                    <span style="opacity:0.75;font-weight:500;">${esc(item.vendor)}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+
+            <form onsubmit="AN.traceUserByPon(event)" style="display:flex;gap:6px;align-items:center;flex:1;max-width:390px;min-width:240px;">
+              <input id="globalPonTraceInput" type="text" placeholder="🔍 Trace user by PPPoE, name, serial, or PON..."
+                style="flex:1;height:32px;border:1px solid #cbd5e1;border-radius:8px;padding:0 10px;font-size:12px;">
+              <button type="submit" class="btn btn-xs btn-primary" style="height:32px;padding:0 12px;">Trace PON</button>
+            </form>
+          </div>
+
+          ${ui.showAllTable ? `
+            <div class="table-wrap" style="border-top:1px solid #e5e7eb;padding-top:10px;">
+              <table class="data-table">
+                <thead><tr><th>OLT Name</th><th>Mgmt IP</th><th>Vendor / Model</th><th>Tech</th><th>PON Ports</th><th>ONUs</th><th>CPU / Temp</th><th>Uptime</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${olts.map(x => `
+                    <tr style="${x.id === o.id ? "background:#eff6ff;" : ""}">
+                      <td><strong style="cursor:pointer;color:#1d4ed8;" onclick="AN.selectOlt('${x.id}')">${esc(x.name)}</strong></td>
+                      <td><code>${esc(x.ip)}</code></td>
+                      <td>${esc(x.vendor)}</td>
+                      <td><span class="badge badge-info">${esc(x.tech || "GPON")}</span></td>
+                      <td><strong>${x.ponPorts}</strong></td>
+                      <td><strong style="color:#16a34a;">${x.onlineOnus || 0}</strong> / ${x.totalOnus || 0}</td>
+                      <td>${x.cpuPct || 0}% • ${x.tempC || 36}°C</td>
+                      <td>${esc(x.uptime || "0d")}</td>
+                      <td><span class="badge ${x.status === "Offline" ? "badge-expired" : x.status === "Maintenance" ? "badge-warning" : "badge-active"}">${esc(x.status || "Online")}</span></td>
+                      <td>
+                        <div style="display:flex;gap:4px;">
+                          <button onclick="AN.selectOlt('${x.id}')" class="btn btn-xs btn-primary">Open</button>
+                          <button onclick="AN.openModal('editOlt','${x.id}')" class="btn btn-xs btn-warning">Edit</button>
+                          <button onclick="AN.deleteOlt('${x.id}')" class="btn btn-xs btn-danger">Del</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
         </div>
-        <div class="table-wrap">
-          <table class="data-table">
-            <thead><tr><th>OLT Name</th><th>Mgmt IP</th><th>Vendor / Model</th><th>Tech</th><th>PON Ports</th><th>ONUs (Online/Total)</th><th>CPU / Temp</th><th>Uptime</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody>
-              ${olts.length === 0 ? `<tr><td colspan="10" style="text-align:center;padding:22px;color:var(--an-muted);">No OLT devices added yet. Click <strong>+ Add OLT</strong>.</td></tr>` : olts.map(o => `
-                <tr>
-                  <td><strong>${o.name}</strong></td>
-                  <td><code>${o.ip}</code></td>
-                  <td>${o.vendor}</td>
-                  <td><span class="badge badge-info">${o.tech || "GPON"}</span></td>
-                  <td><strong>${o.ponPorts}</strong></td>
-                  <td><strong style="color:#16a34a;">${o.onlineOnus || 0}</strong> / ${o.totalOnus || 0}</td>
-                  <td>${o.cpuPct || 0}% • ${o.tempC || 35}°C</td>
-                  <td>${o.uptime || "0d"}</td>
-                  <td><span class="badge ${o.status === "Offline" ? "badge-expired" : o.status === "Maintenance" ? "badge-warning" : "badge-active"}">${o.status || "Online"}</span></td>
-                  <td>
-                    <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                      <button onclick="AN.syncOlt('${o.id}')" class="btn btn-xs btn-outline">Sync</button>
-                      <button onclick="AN.openModal('editOlt', '${o.id}')" class="btn btn-xs btn-warning">Edit</button>
-                      <button onclick="AN.deleteOlt('${o.id}')" class="btn btn-xs btn-danger">Delete</button>
+
+        <!-- ==================== PICTURE 1: OLT HEALTH ==================== -->
+        <div class="olt-section-title">🖥️ OLT health</div>
+
+        <div class="olt-kpi-4">
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">⚙ CPU</div>
+              <div class="olt-kpi-val green">${o.cpuPct || 13}%</div>
+            </div>
+            ${this.svgRing(o.cpuPct || 13, (o.cpuPct || 13) > 80 ? "#dc2626" : "#059669", 48, "")}
+          </div>
+
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">💾 MEMORY</div>
+              <div class="olt-kpi-val green">${o.memPct || 46}%</div>
+            </div>
+            ${this.svgRing(o.memPct || 46, (o.memPct || 46) > 85 ? "#dc2626" : "#059669", 48, "")}
+          </div>
+
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">BOARD TEMPERATURE</div>
+              <div class="olt-kpi-val ${(o.tempC || 36) > 55 ? "red" : "green"}">${o.tempC || 36} °C</div>
+              <div class="olt-kpi-sub">${(o.tempC || 36) > 55 ? "High Temp" : "Normal"}</div>
+            </div>
+            <div class="olt-icon-badge mint">🌡️</div>
+          </div>
+
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">UPTIME</div>
+              <div class="olt-kpi-val" style="font-size:19px;">${esc(o.uptime || "11d 2h 7m")}</div>
+              <div class="olt-kpi-sub">OLT clock: ${oltClock}</div>
+            </div>
+            <div class="olt-icon-badge purple">🕒</div>
+          </div>
+        </div>
+
+        <div class="olt-device-grid">
+          <!-- Device Info Card -->
+          <div class="olt-card">
+            <div class="olt-card-head">
+              <div class="olt-card-title">ⓘ Device</div>
+            </div>
+            <div class="olt-kv-list">
+              <div class="olt-kv-row"><span class="olt-kv-k">Name</span><span class="olt-kv-v">${esc(o.name)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Model</span><span class="olt-kv-v">${esc(o.vendor)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Mgmt IP</span><span class="olt-kv-v">${esc(o.ip)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Firmware</span><span class="olt-kv-v">${esc(o.firmware)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Hardware</span><span class="olt-kv-v">${esc(o.hardware)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">Serial</span><span class="olt-kv-v">${esc(o.serial)}</span></div>
+              <div class="olt-kv-row"><span class="olt-kv-k">MAC</span><span class="olt-kv-v">${esc(o.mac)}</span></div>
+            </div>
+          </div>
+
+          <!-- PON Port Optics (SFP) Table -->
+          <div class="olt-card">
+            <div class="olt-card-head">
+              <div class="olt-card-title">⚡ PON port optics (SFP)</div>
+              <div class="olt-card-sub">Normal: temp &lt; 55 °C · 3.13–3.47 V</div>
+            </div>
+            <div class="table-wrap">
+              <table class="olt-sfp-table">
+                <thead>
+                  <tr>
+                    <th>Port</th>
+                    <th>Temperature</th>
+                    <th>Voltage</th>
+                    <th>Bias</th>
+                    <th>TX power</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${t.sfpPorts.map(p => `
+                    <tr>
+                      <td>
+                        <button onclick="AN.tracePonPort('${p.label}')" class="olt-port-badge ${ui.onuPon === p.label ? "selected" : ""}" title="Click to trace users on ${p.label}">
+                          ${p.label}
+                        </button>
+                      </td>
+                      <td style="color:#64748b;">${p.tempC != null ? p.tempC + " °C" : "—"}</td>
+                      <td style="${!p.hasSfp ? "color:#dc2626;" : ""}">${p.voltage} V</td>
+                      <td>${p.bias} mA</td>
+                      <td style="font-weight:700;">${p.txPower} dBm</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+            <div style="text-align:right;font-size:11px;color:#64748b;margin-top:8px;">Read ${esc(o.lastReadAt)}</div>
+          </div>
+        </div>
+
+        <!-- ==================== PICTURE 2: ONUS & UPLINK ==================== -->
+        <div class="olt-section-title">🖥️ ONUs &amp; uplink</div>
+
+        <div class="olt-kpi-5">
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">ONUS ONLINE</div>
+              <div class="olt-kpi-val">${t.onlineListed} <span style="font-size:14px;font-weight:500;color:#64748b;">/ ${t.totalListed}</span></div>
+              <div class="olt-kpi-sub">Total on OLT: ${o.onlineOnus || t.onlineListed}/${o.totalOnus || t.totalListed}</div>
+            </div>
+            ${this.svgRing(onlinePct, onlinePct >= 80 ? "#10b981" : "#ef4444", 50, onlinePct + "%")}
+          </div>
+
+          <div class="olt-kpi-card" style="cursor:pointer;" onclick="AN.setOltOnuFilter('onuStatus','offline')">
+            <div>
+              <div class="olt-kpi-label">OFFLINE</div>
+              <div class="olt-kpi-val red">${t.offlineListed}</div>
+              <div class="olt-kpi-sub">Click to trace offline</div>
+            </div>
+            <div class="olt-icon-badge red">🖥️</div>
+          </div>
+
+          <div class="olt-kpi-card" style="cursor:pointer;" onclick="AN.setOltOnuFilter('onuStatus','weak')">
+            <div>
+              <div class="olt-kpi-label">WEAK SIGNAL</div>
+              <div class="olt-kpi-val amber">${t.weakListed}</div>
+              <div class="olt-kpi-sub">Rx ≤ -24 dBm</div>
+            </div>
+            <div class="olt-icon-badge amber">📉</div>
+          </div>
+
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">PRIMARY LINE</div>
+              <div style="font-size:15px;font-weight:800;color:#0f172a;line-height:1.2;">
+                <span style="color:#2563eb;">↓</span> ${primaryUp.dl} Mbps <span style="color:#059669;">↑</span> ${primaryUp.ul} Mbps
+              </div>
+              <div class="olt-kpi-sub">
+                ${esc(primaryUp.label)} · ${upCount}/${t.uplinks.length} up
+                ${secondUp ? `<br>Also up: ${esc(secondUp.label)} · ↓${secondUp.dl}M ↑${Math.round(secondUp.ul * 1000)}K` : ""}
+              </div>
+            </div>
+            <div class="olt-icon-badge blue">🔗</div>
+          </div>
+
+          <div class="olt-kpi-card">
+            <div>
+              <div class="olt-kpi-label">OLT STATUS</div>
+              <div class="olt-kpi-val ${o.status === "Offline" ? "red" : "green"}" style="font-size:18px;">
+                ${o.status === "Offline" ? "Disconnected" : "Connected"}
+              </div>
+              <div class="olt-kpi-sub">SNMP / Telnet live · Read ${esc(o.lastReadAt)}</div>
+            </div>
+            <div class="olt-icon-badge mint">💓</div>
+          </div>
+        </div>
+
+        <!-- Network status + PON outage -->
+        <div class="olt-two-col">
+          <div class="olt-card">
+            <div class="olt-card-head">
+              <div class="olt-card-title">📈 Network status</div>
+              <div class="olt-tf-group">
+                ${["6h", "24h", "7d"].map(tf => `
+                  <button onclick="AN.setOltTimeframe('netTf','${tf}')" class="olt-tf-btn ${ui.netTf === tf ? "active" : ""}">${tf}</button>
+                `).join("")}
+              </div>
+            </div>
+            <div class="olt-chart-wrap">
+              <canvas id="oltNetStatusChart" style="width:100%;height:200px;display:block;"></canvas>
+            </div>
+            <div class="olt-chart-legend">
+              <span><span style="color:#dc2626;font-weight:800;">—</span> Fiber cut (LOS)</span>
+              <span><span style="color:#10b981;font-weight:800;">—</span> Online</span>
+              <span><span style="color:#f97316;font-weight:800;">---</span> Power off</span>
+              <span><span style="color:#eab308;font-weight:800;">···</span> Weak signal</span>
+            </div>
+          </div>
+
+          <div class="olt-card">
+            <div class="olt-card-head">
+              <div class="olt-card-title">⚡ PON outage</div>
+              <span style="background:#ffedd5;color:#c2410c;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:999px;">
+                ${outagePorts.length} PON WITH OFFLINE ONUS
+              </span>
+            </div>
+            <div class="olt-outage-list">
+              ${ponListForOutage.map(p => {
+                const hasDown = p.offline > 0;
+                const reason = hasDown
+                  ? (p.los > 0 && p.powerOff > 0
+                      ? `Power off (dying gasp) · ${p.los} LOS, ${p.powerOff} power`
+                      : (p.los > 0 ? `Fiber cut (LOS) · ${p.los} ONU` : `Power off (dying gasp)`))
+                  : `All ${p.online} ONUs online`;
+                return `
+                  <div class="olt-outage-item ${hasDown ? "" : "ok"}" onclick="AN.tracePonPort('${p.label}')" title="Click to trace users on ${p.label}">
+                    <div style="display:flex;align-items:center;gap:10px;">
+                      <div class="olt-icon-badge ${hasDown ? "amber" : "mint"}" style="width:30px;height:30px;font-size:14px;">
+                        ${hasDown ? "⚡" : "✓"}
+                      </div>
+                      <div>
+                        <div style="font-size:13px;font-weight:700;color:#0f172a;">${p.label}</div>
+                        <div style="font-size:11.5px;color:#64748b;">${reason}</div>
+                      </div>
                     </div>
-                  </td>
-                </tr>
-              `).join("")}
-            </tbody>
-          </table>
+                    <div style="text-align:right;">
+                      <div style="font-size:12.5px;font-weight:700;color:${hasDown ? "#dc2626" : "#059669"};">
+                        ${hasDown ? `${p.offline}/${p.total} down` : `${p.online}/${p.total} up`}
+                      </div>
+                      <div style="font-size:11px;color:#64748b;">${hasDown ? `last ${esc(p.lastOutage)}` : "healthy"}</div>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          </div>
         </div>
-      </section>
+
+        <!-- New ONUs per day + OLT hardware chassis -->
+        <div class="olt-two-col">
+          <div class="olt-card">
+            <div class="olt-card-head">
+              <div class="olt-card-title">📅 New ONUs per day <span class="olt-card-sub" style="margin-left:4px;">last 30 days</span></div>
+            </div>
+            <div class="olt-chart-wrap">
+              <canvas id="oltNewOnusChart" style="width:100%;height:175px;display:block;"></canvas>
+            </div>
+            <div style="font-size:11px;color:#64748b;margin-top:8px;">
+              Authorized ONUs discovered &amp; provisioned on ${esc(o.name)} over the last 30 days.
+            </div>
+          </div>
+
+          <div class="olt-card">
+            <div class="olt-card-head">
+              <div class="olt-card-title">🖧 OLT hardware</div>
+              <div class="olt-card-sub">${esc(o.vendor)} (${esc(t.tech)})</div>
+            </div>
+
+            <div class="olt-chassis">
+              <div class="olt-chassis-brand">
+                <div style="font-size:14px;font-weight:800;letter-spacing:0.4px;color:#f8fafc;">${esc(shortBrand)}</div>
+                <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${esc(o.name)}</div>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:10px;font-size:10px;color:#cbd5e1;">
+                  <span class="olt-led ${o.status === "Offline" ? "red" : "green"}"></span> SYS
+                </div>
+              </div>
+
+              <div class="olt-chassis-ports">
+                <!-- PON Ports Bank -->
+                <div class="olt-port-bank">
+                  ${t.sfpPorts.map(p => `
+                    <div class="olt-socket-wrap ${ui.onuPon === p.label ? "selected" : ""}" onclick="AN.tracePonPort('${p.label}')" title="${p.label}: ${p.online}/${p.total} online — Click to trace users">
+                      <span class="olt-led ${p.led}"></span>
+                      <div class="olt-socket"></div>
+                      <span class="olt-socket-label">PON${p.index}</span>
+                    </div>
+                  `).join("")}
+                </div>
+
+                <!-- Uplink GE Ports Bank -->
+                <div class="olt-port-bank" style="border-left:1px solid #334155;padding-left:12px;">
+                  ${t.uplinks.map(u => `
+                    <div class="olt-socket-wrap" onclick="AN.setOltTrafficUplink('${u.port}')" title="${esc(u.label)} (${u.up ? "UP " + u.dl + " Mbps" : "Down"})">
+                      <span class="olt-led ${u.up ? "green" : "gray"}"></span>
+                      <div class="olt-socket"></div>
+                      <span class="olt-socket-label">${esc(u.short)}</span>
+                    </div>
+                  `).join("")}
+                </div>
+              </div>
+            </div>
+
+            <div class="olt-chassis-legend">
+              <span><span class="olt-dot online"></span> All online / up</span>
+              <span><span class="olt-dot warn"></span> Some ONUs down</span>
+              <span><span class="olt-dot offline"></span> Outage</span>
+              <span><span class="olt-dot unused"></span> Unused / down</span>
+              <span style="margin-left:auto;font-size:11px;color:#2563eb;font-weight:600;">💡 Click any PON port to trace users</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================== PICTURE 3: TRAFFIC HISTORY ==================== -->
+        <div class="olt-card">
+          <div class="olt-card-head">
+            <div>
+              <div class="olt-card-title">Traffic history</div>
+              <div class="olt-card-sub" style="margin-top:2px;">${t.uplinks.map(u => esc(u.label)).join(", ")}</div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <select onchange="AN.setOltTrafficUplink(this.value)" style="height:30px;border:1px solid #d1d5db;border-radius:8px;padding:0 10px;font-size:12px;background:#fff;">
+                <option value="all" ${ui.trafficUplink === "all" ? "selected" : ""}>All uplinks</option>
+                ${t.uplinks.map(u => `<option value="${u.port}" ${ui.trafficUplink === u.port ? "selected" : ""}>${esc(u.label)}</option>`).join("")}
+              </select>
+              <div class="olt-tf-group">
+                ${["6h", "24h", "7d"].map(tf => `
+                  <button onclick="AN.setOltTimeframe('trafficTf','${tf}')" class="olt-tf-btn ${ui.trafficTf === tf ? "active" : ""}">${tf}</button>
+                `).join("")}
+              </div>
+            </div>
+          </div>
+          <div class="olt-chart-wrap">
+            <canvas id="oltTrafficChart" style="width:100%;height:230px;display:block;cursor:crosshair;"></canvas>
+            <div id="oltTrafficTooltip" class="olt-chart-tooltip"></div>
+          </div>
+          <div id="oltTrafficLegend" class="olt-chart-legend"></div>
+        </div>
+
+        <!-- ==================== PICTURE 3: ONUS & PORTS/TRAFFIC TABS (USER BY PON TRACE) ==================== -->
+        <div class="olt-card" id="oltOnuTraceSection">
+          <div class="olt-tabs">
+            <button onclick="AN.setOltBottomTab('onus')" class="olt-tab-btn ${ui.bottomTab !== "ports" ? "active" : ""}">
+              🖥️ ONUs (${t.oltOnus.length})
+            </button>
+            <button onclick="AN.setOltBottomTab('ports')" class="olt-tab-btn ${ui.bottomTab === "ports" ? "active" : ""}">
+              🔌 Ports &amp; traffic
+            </button>
+            ${ui.onuPon !== "all" ? `
+              <div style="margin-left:auto;display:flex;align-items:center;gap:6px;padding-bottom:4px;">
+                <span class="badge badge-info">Tracing PON: ${esc(ui.onuPon)}</span>
+                <button onclick="AN.setOltOnuFilter('onuPon','all')" class="btn btn-xs btn-outline">Show All PONs</button>
+              </div>
+            ` : ""}
+          </div>
+
+          ${ui.bottomTab !== "ports" ? `
+            <div class="olt-filter-bar">
+              <div class="olt-filter-field">
+                <label>Status</label>
+                <select onchange="AN.setOltOnuFilter('onuStatus', this.value)">
+                  <option value="all" ${ui.onuStatus === "all" ? "selected" : ""}>All (${t.oltOnus.length})</option>
+                  <option value="online" ${ui.onuStatus === "online" ? "selected" : ""}>Online (${t.onlineListed})</option>
+                  <option value="offline" ${ui.onuStatus === "offline" ? "selected" : ""}>Offline (${t.offlineListed})</option>
+                  <option value="los" ${ui.onuStatus === "los" ? "selected" : ""}>LOS (Fiber cut)</option>
+                  <option value="weak" ${ui.onuStatus === "weak" ? "selected" : ""}>Weak signal (${t.weakListed})</option>
+                </select>
+              </div>
+
+              <div class="olt-filter-field">
+                <label>Source</label>
+                <select onchange="AN.setOltOnuFilter('onuSource', this.value)">
+                  <option value="all" ${ui.onuSource === "all" ? "selected" : ""}>All sources</option>
+                  <option value="linked" ${ui.onuSource === "linked" ? "selected" : ""}>Linked to Customer</option>
+                  <option value="unlinked" ${ui.onuSource === "unlinked" ? "selected" : ""}>Unlinked ONU</option>
+                </select>
+              </div>
+
+              <div class="olt-filter-field">
+                <label>PON port</label>
+                <select onchange="AN.setOltOnuFilter('onuPon', this.value)">
+                  <option value="all" ${ui.onuPon === "all" ? "selected" : ""}>All ports</option>
+                  ${t.sfpPorts.map(p => `<option value="${p.label}" ${ui.onuPon === p.label ? "selected" : ""}>${p.label} (${p.total})</option>`).join("")}
+                </select>
+              </div>
+
+              <div class="olt-filter-field">
+                <label>Signal (Rx)</label>
+                <select onchange="AN.setOltOnuFilter('onuSignal', this.value)">
+                  <option value="all" ${ui.onuSignal === "all" ? "selected" : ""}>Any signal</option>
+                  <option value="good" ${ui.onuSignal === "good" ? "selected" : ""}>Good (&gt; -24 dBm)</option>
+                  <option value="weak" ${ui.onuSignal === "weak" ? "selected" : ""}>Weak (-24 to -28 dBm)</option>
+                  <option value="critical" ${ui.onuSignal === "critical" ? "selected" : ""}>Critical (≤ -28 dBm / LOS)</option>
+                </select>
+              </div>
+
+              <div class="olt-filter-field">
+                <label>Search</label>
+                <input id="oltOnuSearchInput" type="text" value="${esc(ui.onuSearch || "")}"
+                  oninput="AN.setOltOnuFilter('onuSearch', this.value)"
+                  placeholder="🔍 Customer, serial, PPPoE, description, PON...">
+              </div>
+
+              <div>
+                <button onclick="AN.readOltNow('${o.id}')" class="btn btn-sm btn-outline" style="height:34px;white-space:nowrap;">↻ Read now</button>
+              </div>
+            </div>
+
+            <div style="font-size:11.5px;color:#64748b;margin-bottom:10px;">
+              Click a row to open the ONU (WiFi, VLAN, WAN, Connected Devices). ONUs whose OLT description (or LOID) is a customer's PPPoE username are linked automatically.
+            </div>
+
+            <div class="table-wrap">
+              <table class="olt-onu-table">
+                <thead>
+                  <tr>
+                    <th>PON / ID</th>
+                    <th>Serial / MAC</th>
+                    <th>Description</th>
+                    <th>Status</th>
+                    <th>Signal (Rx)</th>
+                    <th>Customer</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${filteredOnus.length === 0 ? `
+                    <tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">No ONUs match the current PON / search filter on ${esc(o.name)}.</td></tr>
+                  ` : filteredOnus.map(u => {
+                    const pLabel = this.formatPonLabel(u.ponPort, t.tech);
+                    const cust = (state.customers || []).find(c => c.username === u.customerUser);
+                    const isOnline = u.status === "Online";
+                    const isLos = u.status === "LOS";
+                    const rxNum = Number(u.rxDbm);
+                    const rxColor = rxNum <= -28 ? "#dc2626" : (rxNum <= -24 ? "#d97706" : "#059669");
+                    const isTraced = ui.tracedOnuId === u.id;
+                    return `
+                      <tr class="${isTraced ? "traced-row" : ""}" onclick="AN.openOnuManage('${u.id}','wifi')">
+                        <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;color:#0f172a;">
+                          ${pLabel} : ${u.onuIndex}
+                        </td>
+                        <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#334155;">
+                          ${esc(u.serial)}
+                        </td>
+                        <td style="color:#64748b;">${u.description ? esc(u.description) : "—"}</td>
+                        <td>
+                          ${isOnline ? `
+                            <span class="olt-status-pill online">ONLINE</span>
+                          ` : `
+                            <span class="olt-status-pill ${isLos ? "los" : "offline"}">OFFLINE</span>
+                            <div style="font-size:10.5px;color:#dc2626;margin-top:2px;">
+                              ${isLos ? "Fiber cut (LOS)" : "Dying gasp (power off)"}
+                            </div>
+                            <div style="font-size:10px;color:#94a3b8;">since ${esc(u.since || "1 d ago")}</div>
+                          `}
+                        </td>
+                        <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:700;color:${isOnline ? rxColor : "#94a3b8"};">
+                          ${isOnline ? `${rxNum.toFixed(2)} dBm` : "—"}
+                        </td>
+                        <td onclick="event.stopPropagation()">
+                          ${u.customerUser ? `
+                            <div style="display:inline-flex;align-items:center;gap:8px;">
+                              ${cust
+                                ? `<a href="javascript:void(0)" onclick="AN.navigate('profile', ${cust.id})" style="font-weight:700;color:#0f172a;text-decoration:none;" title="Open ${esc(cust.username)} profile">${esc(cust.name || u.customerName)}</a>`
+                                : `<strong style="color:#0f172a;">${esc(u.customerName || u.customerUser)}</strong>`
+                              }
+                              <span style="font-size:11px;color:#64748b;">(${esc(u.customerUser)})</span>
+                              <button onclick="AN.unlinkOnuCustomer('${u.id}')" title="Unlink customer from this ONU"
+                                style="border:none;background:transparent;cursor:pointer;color:#64748b;font-size:13px;padding:2px;">⛓️‍💥</button>
+                            </div>
+                          ` : `
+                            <button onclick="AN.openModal('linkOnuCustomer', '${u.id}')" class="olt-link-btn">🔗 Link customer</button>
+                          `}
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : `
+            <!-- Tab 2: Ports & traffic -->
+            <div class="table-wrap">
+              <table class="olt-onu-table">
+                <thead>
+                  <tr>
+                    <th>Port</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>ONUs (Online / Offline)</th>
+                    <th>Avg Rx / TX Power</th>
+                    <th>Live Traffic (↓ / ↑)</th>
+                    <th>Trace Users</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${t.sfpPorts.map(p => `
+                    <tr onclick="AN.tracePonPort('${p.label}')">
+                      <td><span class="olt-port-badge">${p.label}</span></td>
+                      <td>${esc(t.tech)} SFP</td>
+                      <td><span class="olt-status-pill ${p.hasSfp ? (p.offline > 0 ? "offline" : "online") : "los"}">${p.hasSfp ? (p.offline > 0 ? "DEGRADED" : "UP") : "UNUSED"}</span></td>
+                      <td><strong style="color:#059669;">${p.online}</strong> / <strong style="color:#dc2626;">${p.offline}</strong> <span style="color:#64748b;">(total ${p.total})</span></td>
+                      <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;">${p.avgRx != null ? p.avgRx.toFixed(1) + " dBm" : "—"} / ${p.txPower} dBm</td>
+                      <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;"><span style="color:#2563eb;">↓ ${p.dlMbps} Mbps</span> · <span style="color:#ea580c;">↑ ${p.ulMbps} Mbps</span></td>
+                      <td onclick="event.stopPropagation()">
+                        <button onclick="AN.tracePonPort('${p.label}')" class="olt-link-btn">🔍 Trace PON</button>
+                      </td>
+                    </tr>
+                  `).join("")}
+                  ${t.uplinks.filter(u => u.up).map(u => `
+                    <tr>
+                      <td><span class="olt-port-badge" style="background:#f1f5f9;color:#0f172a;">${esc(u.label)}</span></td>
+                      <td>Uplink SFP+</td>
+                      <td><span class="olt-status-pill online">UP</span></td>
+                      <td style="color:#64748b;">Trunk Uplink</td>
+                      <td style="color:#64748b;">10G / 1G</td>
+                      <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;"><span style="color:#2563eb;">↓ ${u.dl} Mbps</span> · <span style="color:#ea580c;">↑ ${u.ul} Mbps</span></td>
+                      <td><button onclick="AN.setOltTrafficUplink('${u.port}')" class="btn btn-xs btn-outline">Filter Chart</button></td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </div>
+      </div>
     `;
+  },
+
+  drawOltDashboardCharts(state) {
+    const olts = state.olts || [];
+    if (!olts.length) return;
+    const ui = this.ensureOltUi(state);
+    const o = olts.find(x => x.id === ui.selectedOltId) || olts[0];
+    const t = this.buildOltTelemetry(state, o);
+
+    const setupHiDPI = (canvas, cssH) => {
+      if (!canvas) return null;
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.parentElement ? canvas.parentElement.clientWidth : 500;
+      const h = cssH;
+      canvas.width = Math.max(280, w) * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = Math.max(280, w) + "px";
+      canvas.style.height = h + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      return { ctx, w: Math.max(280, w), h };
+    };
+
+    // 1. Network Status Chart (Online, Power-off, Weak, LOS)
+    const c1 = setupHiDPI(document.getElementById("oltNetStatusChart"), 200);
+    if (c1) {
+      const { ctx, w, h } = c1;
+      const pad = { l: 34, r: 12, t: 12, b: 24 };
+      const cw = w - pad.l - pad.r;
+      const ch = h - pad.t - pad.b;
+      const pts = ui.netTf === "6h" ? 24 : (ui.netTf === "7d" ? 36 : 48);
+      const baseOnline = Math.max(4, o.onlineOnus || t.onlineListed || 68);
+      const baseOff = Math.max(1, (o.totalOnus || 106) - baseOnline);
+      const maxY = Math.ceil((baseOnline + baseOff + 10) / 20) * 20;
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.fillStyle = "#64748b";
+      ctx.font = "10.5px sans-serif";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch / 4) * i;
+        const val = Math.round(maxY - (maxY / 4) * i);
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(String(val), 4, y + 3);
+      }
+
+      const onlineArr = [], offArr = [], weakArr = [], losArr = [];
+      for (let i = 0; i < pts; i++) {
+        const dip = (i > pts * 0.72 && i < pts * 0.88) ? Math.round(baseOnline * 0.42) : ((i === Math.floor(pts * 0.65)) ? Math.round(baseOnline * 0.22) : 0);
+        const jitter = ((i * 7 + t.seed) % 3) - 1;
+        onlineArr.push(Math.max(0, baseOnline - dip + jitter));
+        offArr.push(Math.max(0, baseOff + dip - jitter));
+        weakArr.push(Math.max(1, t.weakListed + ((i + t.seed) % 2)));
+        losArr.push(t.oltOnus.filter(u => u.status === "LOS").length || 1);
+      }
+
+      const drawSeries = (arr, color, dash) => {
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash(dash || []);
+        ctx.beginPath();
+        arr.forEach((v, idx) => {
+          const x = pad.l + (idx / (pts - 1)) * cw;
+          const y = pad.t + ch - (v / maxY) * ch;
+          if (idx === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.restore();
+      };
+
+      drawSeries(losArr, "#dc2626", []);
+      drawSeries(weakArr, "#eab308", [2, 3]);
+      drawSeries(offArr, "#f97316", [5, 3]);
+      drawSeries(onlineArr, "#10b981", []);
+
+      const xLabels = ui.netTf === "7d" ? ["6d ago", "5d", "4d", "3d", "2d", "1d", "Now"]
+        : (ui.netTf === "6h" ? ["17:00", "18:00", "19:00", "20:00", "21:00", "22:00", "23:00"]
+          : ["23:45", "02:05", "06:43", "11:21", "15:58", "19:30", "23:02"]);
+      ctx.fillStyle = "#64748b";
+      xLabels.forEach((lb, idx) => {
+        const x = pad.l + (idx / (xLabels.length - 1)) * cw;
+        ctx.fillText(lb, Math.min(w - 36, Math.max(pad.l, x - 14)), h - 6);
+      });
+    }
+
+    // 2. New ONUs per day (last 30 days)
+    const c2 = setupHiDPI(document.getElementById("oltNewOnusChart"), 175);
+    if (c2) {
+      const { ctx, w, h } = c2;
+      const pad = { l: 30, r: 12, t: 10, b: 24 };
+      const cw = w - pad.l - pad.r;
+      const ch = h - pad.t - pad.b;
+      const days = 30;
+      const vals = Array.from({ length: days }, (_, i) => {
+        if (i === 9) return Math.max(12, Math.min(110, o.totalOnus || 96));
+        if (i === 17 || i === 19 || i === 24 || i === 25) return 2 + ((i + t.seed) % 4);
+        return (i % 7 === 0) ? 1 : 0;
+      });
+      const maxY = Math.max(12, Math.ceil(Math.max(...vals) / 30) * 30);
+
+      ctx.clearRect(0, 0, w, h);
+      ctx.strokeStyle = "#e2e8f0";
+      ctx.fillStyle = "#64748b";
+      ctx.font = "10px sans-serif";
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.t + (ch / 4) * i;
+        ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+        ctx.fillText(String(Math.round(maxY - (maxY / 4) * i)), 4, y + 3);
+      }
+
+      const barW = Math.max(4, (cw / days) - 4);
+      vals.forEach((v, i) => {
+        if (!v) return;
+        const x = pad.l + (i / days) * cw + 2;
+        const bh = Math.max(3, (v / maxY) * ch);
+        const y = pad.t + ch - bh;
+        ctx.fillStyle = "#2563eb";
+        ctx.fillRect(x, y, barW, bh);
+      });
+
+      const dLabels = ["03 Dec", "07 Dec", "11 Dec", "15 Dec", "19 Dec", "23 Dec", "27 Dec", "01 Jan"];
+      ctx.fillStyle = "#64748b";
+      dLabels.forEach((lb, idx) => {
+        const x = pad.l + (idx / (dLabels.length - 1)) * cw;
+        ctx.fillText(lb, Math.min(w - 36, Math.max(pad.l, x - 14)), h - 6);
+      });
+    }
+
+    // 3. Traffic History Chart (Interactive hover tooltip)
+    const canvas3 = document.getElementById("oltTrafficChart");
+    const c3 = setupHiDPI(canvas3, 230);
+    if (c3) {
+      const { ctx, w, h } = c3;
+      const pad = { l: 42, r: 16, t: 14, b: 26 };
+      const cw = w - pad.l - pad.r;
+      const ch = h - pad.t - pad.b;
+      const pts = 72;
+      const scaleFactor = ui.trafficUplink === "all" ? 1 : (ui.trafficUplink === "GE0/3" ? 0.92 : (ui.trafficUplink === "GE0/5" ? 0.15 : 0.05));
+      const dlData = [], ulData = [], labels = [];
+      for (let i = 0; i < pts; i++) {
+        const wave = Math.sin((i / pts) * Math.PI * 2.4 - 1.2) * 0.45 + 0.55;
+        const peak = (i > pts * 0.85) ? 1.35 : (i > pts * 0.55 ? 1.05 : 0.72);
+        const noise = ((Math.sin(i * 1.9 + t.seed) + 1) * 18);
+        const dl = Math.max(1.2, Number(((18 + wave * 95 * peak + noise) * scaleFactor).toFixed(2)));
+        const ul = Math.max(0.4, Number((dl * (0.11 + ((i * 5) % 9) * 0.01)).toFixed(2)));
+        dlData.push(dl);
+        ulData.push(ul);
+        const hr = Math.floor((i / pts) * 24);
+        const mn = Math.floor(((i / pts) * 24 - hr) * 60);
+        labels.push(`01 Jan ${String(hr).padStart(2, "0")}:${String(mn).padStart(2, "0")}`);
+      }
+
+      const maxVal = Math.max(20, Math.ceil(Math.max(...dlData) / 45) * 45);
+      const drawTraffic = (hoverIdx) => {
+        ctx.clearRect(0, 0, w, h);
+        ctx.strokeStyle = "#e2e8f0";
+        ctx.fillStyle = "#64748b";
+        ctx.font = "10.5px sans-serif";
+        for (let i = 0; i <= 4; i++) {
+          const y = pad.t + (ch / 4) * i;
+          const val = Math.round(maxVal - (maxVal / 4) * i);
+          ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+          ctx.fillText(val + "M", 4, y + 3);
+        }
+
+        // Download shaded area + line
+        ctx.beginPath();
+        dlData.forEach((v, i) => {
+          const x = pad.l + (i / (pts - 1)) * cw;
+          const y = pad.t + ch - (v / maxVal) * ch;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.lineTo(pad.l + cw, pad.t + ch);
+        ctx.lineTo(pad.l, pad.t + ch);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(37, 99, 235, 0.12)";
+        ctx.fill();
+
+        ctx.beginPath();
+        dlData.forEach((v, i) => {
+          const x = pad.l + (i / (pts - 1)) * cw;
+          const y = pad.t + ch - (v / maxVal) * ch;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = "#2563eb";
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+
+        // Upload line
+        ctx.beginPath();
+        ulData.forEach((v, i) => {
+          const x = pad.l + (i / (pts - 1)) * cw;
+          const y = pad.t + ch - (v / maxVal) * ch;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        });
+        ctx.strokeStyle = "#f97316";
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // X-axis ticks
+        ctx.fillStyle = "#64748b";
+        for (let i = 0; i < 10; i++) {
+          const idx = Math.floor((i / 9) * (pts - 1));
+          const x = pad.l + (idx / (pts - 1)) * cw;
+          ctx.fillText(labels[idx].slice(-5), Math.min(w - 34, Math.max(pad.l, x - 14)), h - 7);
+        }
+
+        if (hoverIdx != null && hoverIdx >= 0 && hoverIdx < pts) {
+          const x = pad.l + (hoverIdx / (pts - 1)) * cw;
+          const yDl = pad.t + ch - (dlData[hoverIdx] / maxVal) * ch;
+          const yUl = pad.t + ch - (ulData[hoverIdx] / maxVal) * ch;
+          ctx.save();
+          ctx.strokeStyle = "#94a3b8";
+          ctx.setLineDash([3, 3]);
+          ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ch); ctx.stroke();
+          ctx.restore();
+          ctx.fillStyle = "#2563eb"; ctx.beginPath(); ctx.arc(x, yDl, 4, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = "#f97316"; ctx.beginPath(); ctx.arc(x, yUl, 4, 0, Math.PI * 2); ctx.fill();
+        }
+      };
+
+      drawTraffic(null);
+
+      // Summary legend
+      const dlNow = dlData[dlData.length - 1];
+      const dlAvg = (dlData.reduce((a, b) => a + b, 0) / dlData.length).toFixed(2);
+      const dlMax = Math.max(...dlData).toFixed(2);
+      const ulNow = ulData[ulData.length - 1];
+      const ulAvg = (ulData.reduce((a, b) => a + b, 0) / ulData.length).toFixed(2);
+      const ulMax = Math.max(...ulData).toFixed(2);
+      const legEl = document.getElementById("oltTrafficLegend");
+      if (legEl) {
+        legEl.innerHTML = `
+          <span><span style="color:#2563eb;">■</span> <strong>Download</strong> · now ${dlNow.toFixed(2)} · avg ${dlAvg} · max ${dlMax} Mbps</span>
+          <span><span style="color:#f97316;">■</span> <strong>Upload</strong> · now ${ulNow.toFixed(2)} · avg ${ulAvg} · max ${ulMax} Mbps</span>
+        `;
+      }
+
+      // Hover tooltip handler
+      const tip = document.getElementById("oltTrafficTooltip");
+      if (canvas3 && tip) {
+        canvas3.onmousemove = (ev) => {
+          const rect = canvas3.getBoundingClientRect();
+          const mx = ev.clientX - rect.left;
+          const idx = Math.max(0, Math.min(pts - 1, Math.round(((mx - pad.l) / cw) * (pts - 1))));
+          drawTraffic(idx);
+          tip.style.display = "block";
+          tip.innerHTML = `
+            <div style="font-weight:700;color:#0f172a;margin-bottom:4px;">${labels[idx]}</div>
+            <div style="color:#2563eb;font-weight:600;">Download : ${dlData[idx].toFixed(2)} Mbps</div>
+            <div style="color:#f97316;font-weight:600;">Upload : ${ulData[idx].toFixed(2)} Mbps</div>
+          `;
+          const left = mx + 14 + 170 > w ? mx - 180 : mx + 14;
+          tip.style.left = Math.max(8, left) + "px";
+          tip.style.top = "18px";
+        };
+        canvas3.onmouseleave = () => {
+          drawTraffic(null);
+          tip.style.display = "none";
+        };
+      }
+    }
   },
 
   renderOnus(state) {
