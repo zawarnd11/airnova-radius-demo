@@ -698,7 +698,53 @@
     `;
   }
 
-  // -------------------- Network -> Panel (Pakistan ISP Plugins + RADIUS Sync) -
+  const PANEL_VISUAL_PRESETS = {
+    local_radius: { code: "LOC", bg: "#4f46e5", border: "#3730a3", icon: "M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2" },
+    transworld_tes: { code: "TES", bg: "#0284c7", border: "#0369a1", icon: "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9" },
+    nbb_partner: { code: "NBB", bg: "#059669", border: "#047857", icon: "M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0M1.394 9.393c5.857-5.857 15.355-5.857 21.213 0" },
+    nayatel_crm: { code: "NYT", bg: "#dc2626", border: "#b91c1c", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
+    stormfiber_partner: { code: "SF", bg: "#7c3aed", border: "#6d28d9", icon: "M13 10V3L4 14h7v7l9-11h-7z" },
+    ptcl_flash: { code: "PTCL", bg: "#15803d", border: "#166534", icon: "M8.111 16.404a5.5 5.5 0 017.778 0M12 20h.01m-7.08-7.071c3.904-3.905 10.236-3.905 14.141 0" },
+    optix_isp: { code: "OPT", bg: "#ea580c", border: "#c2410c", icon: "M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707" }
+  };
+
+  function getPanelVisual(panelName, state) {
+    const raw = String(panelName || "Local RADIUS").trim();
+    const low = raw.toLowerCase();
+    if (!raw || low === "local radius" || low === "local") return Object.assign({ name: "Local RADIUS" }, PANEL_VISUAL_PRESETS.local_radius);
+    const pObj = (state && Array.isArray(state.ispPanels))
+      ? state.ispPanels.find(p => String(p.name || "").toLowerCase() === low)
+      : null;
+    if (pObj && pObj.plugin && PANEL_VISUAL_PRESETS[pObj.plugin]) {
+      return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS[pObj.plugin]);
+    }
+    if (low.includes("transworld") || low.includes("tes")) return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS.transworld_tes);
+    if (low.includes("national") || low.includes("nbb")) return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS.nbb_partner);
+    if (low.includes("nayatel")) return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS.nayatel_crm);
+    if (low.includes("storm")) return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS.stormfiber_partner);
+    if (low.includes("ptcl")) return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS.ptcl_flash);
+    if (low.includes("optix")) return Object.assign({ name: raw }, PANEL_VISUAL_PRESETS.optix_isp);
+    const initials = raw.split(/\s+/).map(w => w[0]).join("").toUpperCase().slice(0, 3) || "ISP";
+    const palette = ["#0f766e", "#b45309", "#1d4ed8", "#9333ea", "#be123c"];
+    let hash = 0;
+    for (let i = 0; i < raw.length; i++) hash = ((hash << 5) - hash) + raw.charCodeAt(i);
+    const bg = palette[Math.abs(hash) % palette.length];
+    return { name: raw, code: initials, bg, border: bg, icon: "M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3" };
+  }
+
+  function renderPanelLogo(panelName, state, opts) {
+    const o = opts || {};
+    const v = getPanelVisual(panelName, state);
+    const safeName = esc(v.name).replace(/'/g, "\\'");
+    const svg = `<svg width="${o.iconSize || 11}" height="${o.iconSize || 11}" fill="none" stroke="#ffffff" stroke-width="2.2" viewBox="0 0 24 24" style="flex-shrink:0;"><path stroke-linecap="round" stroke-linejoin="round" d="${v.icon}"/></svg>`;
+    const style = `display:inline-flex;align-items:center;gap:4px;padding:${o.compact ? "2px 6px" : "3px 8px"};border-radius:4px;background:${v.bg};border:1px solid ${v.border};color:#ffffff;font-size:${o.compact ? "10px" : "11px"};font-weight:700;letter-spacing:0.3px;line-height:1.2;white-space:nowrap;box-shadow:0 1px 2px rgba(0,0,0,0.12);`;
+    if (o.clickable) {
+      return `<button type="button" onclick="AN.selectActivePanel('${safeName}', false)" title="Panel: ${esc(v.name)} (Click to filter this panel)" style="${style}cursor:pointer;">${svg}<span>${esc(v.code)}</span></button>`;
+    }
+    return `<span title="Panel: ${esc(v.name)}" style="${style}">${svg}<span>${esc(o.showFullName ? v.name : v.code)}</span></span>`;
+  }
+
+  // -------------------- Customer -> ISP Panels (Pakistan ISP Plugins + RADIUS Sync) -
   function renderNetPanels(state) {
     ensureCustomerPanels(state);
     const list = state.ispPanels || [];
@@ -722,7 +768,7 @@
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>NETWORK — ISP PROVIDER PANELS &amp; PER-PANEL USER STATS (${list.length})</h1>
+          <h1>CUSTOMER — ISP PROVIDER PANELS &amp; PER-PANEL USER STATS (${list.length})</h1>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button onclick="AN.selectActivePanel('ALL', true)" class="btn btn-sm btn-outline">Show All on Home</button>
             <button onclick="AN.openModal('addIspPanel')" class="btn btn-sm btn-primary">+ Add Panel</button>
@@ -801,12 +847,21 @@
               </thead>
               <tbody>
                 <tr style="background:#f8fafc;">
-                  <td><strong>Local RADIUS (Own Server)</strong><div style="font-size:11px;color:var(--an-muted);">Direct Local FreeRADIUS Users</div></td>
+                  <td>
+                    <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                      ${renderPanelLogo("Local RADIUS", state, { compact: true })}
+                      <strong>Local RADIUS (Own Server)</strong>
+                    </div>
+                    <div style="font-size:11px;color:var(--an-muted);margin-top:2px;">Direct Local FreeRADIUS Users</div>
+                  </td>
                   <td><span class="badge badge-active">Local FreeRADIUS</span></td>
                   <td>${renderPanelStatsBadges(localStats)}</td>
                   <td><span class="badge badge-active">★ Always in Header</span></td>
                   <td>
-                    <button type="button" onclick="AN.selectActivePanel('Local RADIUS', true)" class="btn btn-xs btn-dark">View Dashboard</button>
+                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                      <button type="button" onclick="AN.selectActivePanel('Local RADIUS', true)" class="btn btn-xs btn-dark">Dashboard</button>
+                      <button type="button" onclick="AN.selectActivePanel('Local RADIUS', false);AN.navigate('customers')" class="btn btn-xs btn-primary">Users (${localStats.total})</button>
+                    </div>
                   </td>
                 </tr>
                 ${list.length === 0 ? `<tr><td colspan="5" style="text-align:center;color:var(--an-muted);padding:20px;">No ISP Panels added yet. Click <strong>+ Add Panel</strong>.</td></tr>` : list.map((p) => {
@@ -815,8 +870,11 @@
                   return `
                   <tr style="${isSel ? "background:#eff6ff;" : ""}">
                     <td>
-                      <strong>${esc(p.name)}</strong> ${isSel ? `<span class="badge badge-active">Active View</span>` : ""}
-                      <div style="font-size:11px;color:var(--an-muted);">${esc(presetLabel(p.plugin))}</div>
+                      <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                        ${renderPanelLogo(p.name, state, { compact: true })}
+                        <strong>${esc(p.name)}</strong> ${isSel ? `<span class="badge badge-active">Active View</span>` : ""}
+                      </div>
+                      <div style="font-size:11px;color:var(--an-muted);margin-top:2px;">${esc(presetLabel(p.plugin))}</div>
                     </td>
                     <td>
                       <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:underline;font-size:12px;">${esc(p.url)}</a>
@@ -831,8 +889,9 @@
                     <td>
                       <div style="display:flex;gap:5px;flex-wrap:wrap;">
                         <button type="button" onclick="AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', true)" class="btn btn-xs btn-dark" title="Open this Panel's Dashboard">Dashboard</button>
+                        <button type="button" onclick="AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', false);AN.navigate('customers')" class="btn btn-xs btn-primary" title="View only this Panel's Customers">Users (${st.total})</button>
                         <button type="button" onclick="AN.openModal('syncIspPanel', ${p.id})" class="btn btn-xs btn-success" title="Sync Users (Create/Activate/Expire or Excel) to Local RADIUS">⟳ Sync</button>
-                        <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">Open ↗</a>
+                        <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline">Open ↗</a>
                         <button type="button" onclick="AN.openModal('editIspPanel', ${p.id})" class="btn btn-xs btn-warning">Edit</button>
                         <button type="button" onclick="AN.deleteIspPanel(${p.id})" class="btn btn-xs btn-danger">Delete</button>
                       </div>
@@ -1035,7 +1094,10 @@
           ${active === "ALL" ? `<span class="badge badge-active">Active</span>` : ""}
         </button>
         <button type="button" class="header-panel-item" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('Local RADIUS', true)">
-          <span><strong>Local RADIUS</strong><span style="display:block;font-size:10.5px;color:#64748b;">Total: ${localStats.total} · Act: ${localStats.active} · Off: ${localStats.offline} · Exp: ${localStats.expired}</span></span>
+          <span style="display:flex;align-items:center;gap:7px;">
+            ${renderPanelLogo("Local RADIUS", state, { compact: true })}
+            <span><strong>Local RADIUS</strong><span style="display:block;font-size:10.5px;color:#64748b;">Total: ${localStats.total} · Act: ${localStats.active} · Off: ${localStats.offline} · Exp: ${localStats.expired}</span></span>
+          </span>
           ${active === "Local RADIUS" ? `<span class="badge badge-active">Active</span>` : ""}
         </button>
         <div style="border-top:1px solid #f1f5f9;margin:4px 0;"></div>
@@ -1045,9 +1107,12 @@
           return `
             <div style="display:flex;align-items:center;gap:4px;">
               <button type="button" class="header-panel-item" style="flex:1;" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', true)">
-                <span>
-                  <strong style="display:block;color:#0f172a;">${esc(p.name)}</strong>
-                  <span style="font-size:10.5px;color:#64748b;">Total: ${st.total} · Act: ${st.active} · Off: ${st.offline} · Exp: ${st.expired}</span>
+                <span style="display:flex;align-items:center;gap:7px;">
+                  ${renderPanelLogo(p.name, state, { compact: true })}
+                  <span>
+                    <strong style="display:block;color:#0f172a;">${esc(p.name)}</strong>
+                    <span style="font-size:10.5px;color:#64748b;">Total: ${st.total} · Act: ${st.active} · Off: ${st.offline} · Exp: ${st.expired}</span>
+                  </span>
                 </span>
                 ${isAct ? `<span class="badge badge-active">Active</span>` : ""}
               </button>
@@ -1073,6 +1138,8 @@
     ensureData,
     ensureCustomerPanels,
     getPanelStats,
+    getPanelVisual,
+    renderPanelLogo,
     parseExcelOrCsvFile,
     downloadCsvFile,
     getIspPanels,

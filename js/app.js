@@ -320,7 +320,7 @@
           </div>` : ""}
 
         <!-- NETWORK -->
-        <button onclick="AN.toggleMenu('network')" class="nav-btn ${["nas","netIpPools","netPopVlans","netStaticIps","netPanels"].includes(state.view) ? "active" : ""}">
+        <button onclick="AN.toggleMenu('network')" class="nav-btn ${["nas","netIpPools","netPopVlans","netStaticIps"].includes(state.view) ? "active" : ""}">
           <span class="nav-btn-left">
             <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2"/></svg>
             Network
@@ -333,7 +333,6 @@
             <button onclick="AN.navigate('netIpPools')" class="${state.view === "netIpPools" ? "active" : ""}">IP Pools & Subnets</button>
             <button onclick="AN.navigate('netPopVlans')" class="${state.view === "netPopVlans" ? "active" : ""}">VLANs & POP Areas</button>
             <button onclick="AN.navigate('netStaticIps')" class="${state.view === "netStaticIps" ? "active" : ""}">Static IP Assignments</button>
-            <button onclick="AN.navigate('netPanels')" class="${state.view === "netPanels" ? "active" : ""}">Panel</button>
           </div>` : ""}
 
         <!-- OLT & ONU -->
@@ -369,13 +368,14 @@
           </div>` : ""}
       ` : ""}
 
-      <button onclick="AN.toggleMenu('customer')" class="nav-btn ${["customers","profile","invalidLogins","connectionDetails","distributionReport"].includes(state.view) ? "active" : ""}">
+      <button onclick="AN.toggleMenu('customer')" class="nav-btn ${["netPanels","createCustomer","customers","profile","invalidLogins","connectionDetails","distributionReport"].includes(state.view) ? "active" : ""}">
         <span class="nav-btn-left">${menuIcon} Customer</span>
         ${chev(state.expandedMenus.customer)}
       </button>
       ${state.expandedMenus.customer ? `
         <div class="sub-nav">
-          ${(!isSub || ds.subCanCreateCustomers) ? `<button onclick="AN.navigate('createCustomer')">Create Customer</button>` : ""}
+          ${!isSub ? `<button onclick="AN.navigate('netPanels')" class="${state.view === "netPanels" ? "active" : ""}">ISP Panels (${(state.ispPanels || []).length})</button>` : ""}
+          ${(!isSub || ds.subCanCreateCustomers) ? `<button onclick="AN.navigate('createCustomer')" class="${state.view === "createCustomer" ? "active" : ""}">Create Customer</button>` : ""}
           <button onclick="AN.quickFilter('All Customers')" class="${state.view === "customers" && state.filters.reportType === "All Customers" ? "active" : ""}">All Customers</button>
           <button onclick="AN.quickFilter('Online')" class="${state.view === "customers" && state.filters.reportType === "Online" ? "active" : ""}">Online Customers (Radius)</button>
           <button onclick="AN.quickFilter('Expired')" class="${state.view === "customers" && state.filters.reportType === "Expired" ? "active" : ""}">Expired Customers</button>
@@ -677,15 +677,24 @@
   }
 
   function viewCustomers() {
+    const scopedAll = getScopedCustomers();
     const rows = getFilteredCustomers();
     const f = state.filters;
     const allSel = rows.length > 0 && rows.every(r => state.selectedIds.includes(r.id));
+    const AP = window.AIRNOVA_AREA_PERMS;
+    const apName = state.activePanel && state.activePanel !== "ALL" ? state.activePanel : null;
 
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>ALL CUSTOMERS</h1>
-          <button onclick="AN.downloadCSV()" class="btn btn-sm btn-warning">Download CSV</button>
+          <h1 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span>ALL CUSTOMERS</span>
+            ${apName ? `${AP && AP.renderPanelLogo ? AP.renderPanelLogo(apName, state, { showFullName: true }) : `<span class="badge badge-active">${apName}</span>`}` : `<span class="badge badge-info" style="font-size:11px;">All Panels</span>`}
+          </h1>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            ${apName ? `<button onclick="AN.selectActivePanel('ALL', false)" class="btn btn-sm btn-outline">Show All Panels</button>` : ""}
+            <button onclick="AN.downloadCSV()" class="btn btn-sm btn-warning">Download CSV</button>
+          </div>
         </div>
         <div class="panel-body" style="border-bottom:1px solid var(--an-border);">
           <div class="three-col" style="margin-bottom:12px;">
@@ -730,7 +739,7 @@
               <button onclick="AN.exportFilteredCustomersExcel()" class="btn btn-sm btn-success">Export Excel</button>
               <button onclick="AN.bulkDeleteCustomers()" class="btn btn-sm btn-danger">Delete</button>
             </div>
-            <div style="font-size:12px;color:var(--an-muted);">1-${rows.length} of ${state.customers.length} records</div>
+            <div style="font-size:12px;color:var(--an-muted);">1-${rows.length} of ${scopedAll.length} records${apName ? ` (${apName})` : ""}</div>
           </div>
         </div>
 
@@ -741,7 +750,7 @@
                 <th style="width:28px;"></th>
                 <th style="width:42px;">Sr.#</th>
                 <th style="width:28px;"></th>
-                <th style="width:92px;">Action</th>
+                <th style="width:110px;">Panel / Action</th>
                 <th>Balance</th>
                 <th>Username</th>
                 <th>Name</th>
@@ -771,17 +780,20 @@
               </tr>
             </thead>
             <tbody>
-              ${rows.length === 0 ? `<tr><td colspan="16" style="text-align:center;padding:28px;color:var(--an-muted);">No matching customers found.</td></tr>` : rows.map((c, idx) => {
+              ${rows.length === 0 ? `<tr><td colspan="16" style="text-align:center;padding:28px;color:var(--an-muted);">No matching customers found${apName ? ` in ${apName}` : ""}.</td></tr>` : rows.map((c, idx) => {
                 const open = !!state.expandedRows[c.id];
                 const expBadge = c.profileStatus === "EXPIRED" ? "badge-expired" : c.expirySoon ? "badge-warning" : "badge-active";
+                const panelLogoHtml = AP && AP.renderPanelLogo
+                  ? AP.renderPanelLogo(c.panelName || "Local RADIUS", state, { compact: true, clickable: true })
+                  : `<span class="badge badge-info">${c.panelName || "Local"}</span>`;
                 return `
                   <tr>
                     <td><button onclick="AN.toggleRow(${c.id})" style="border:none;background:transparent;cursor:pointer;font-weight:700;color:var(--an-muted);">${open ? "▾" : "▸"}</button></td>
                     <td>${idx + 1}</td>
                     <td><input type="checkbox" ${state.selectedIds.includes(c.id) ? "checked" : ""} onchange="AN.toggleSelect(${c.id}, this.checked)" /></td>
                     <td>
-                      <div style="display:flex;gap:4px;">
-                        <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-xs btn-primary" title="Recharge / Payment">RS.</button>
+                      <div style="display:flex;align-items:center;gap:4px;">
+                        ${panelLogoHtml}
                         <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-xs btn-warning" title="Change Package">
                           <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
                         </button>
@@ -999,10 +1011,15 @@
     const maxMbps = parsePkgMbps(c);
     const usage = computeCustomerUsage(c);
     const ipv4 = c.framedIp && c.framedIp !== "-" ? (c.framedIp.includes("/") ? c.framedIp : `${c.framedIp}/32`) : "—";
+    const AP = window.AIRNOVA_AREA_PERMS;
+    const pLogoFull = AP && AP.renderPanelLogo ? AP.renderPanelLogo(c.panelName || "Local RADIUS", state, { showFullName: true }) : `<span class="badge badge-info">${c.panelName || "Local RADIUS"}</span>`;
 
     return `
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">
-        <button onclick="AN.navigate('customers')" class="btn btn-sm btn-outline">← Back to All Customers</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button onclick="AN.navigate('customers')" class="btn btn-sm btn-outline">← Back to All Customers</button>
+          ${pLogoFull}
+        </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-sm btn-primary">RS. Recharge / Payment</button>
           <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-sm btn-warning">Change Package</button>
@@ -1020,8 +1037,10 @@
             </div>
             <div style="font-size:18px;font-weight:700;">${c.name}</div>
             <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">${c.username}</div>
+            <div style="margin-top:6px;">${pLogoFull}</div>
           </div>
           <div class="panel-body">
+            <div class="profile-meta-line"><strong>ISP Panel:</strong> ${c.panelName || "Local RADIUS"}</div>
             <div class="profile-meta-line"><strong>Status:</strong> ${c.profileStatus}</div>
             <div class="profile-meta-line"><strong>Balance (${state.brand.currency}):</strong> <span style="color:${c.balance < 0 ? "#dc2645" : "inherit"};font-weight:600;">${fmtRs(c.balance)}</span></div>
             <div class="profile-meta-line"><strong>CNIC:</strong> ${c.cnic || "—"}</div>
@@ -1381,6 +1400,19 @@
           <h2>EDIT CUSTOMER</h2>
         </div>
         <form id="editCustomerPageForm" onsubmit="AN.submitEditCustomer(event, ${c.id})" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+          <!-- Row 0: ISP Panel Assignment -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">ISP Panel (Separate Panel Data): <span class="form-req">*</span></label>
+              <select id="ecPanelName" class="form-ctrl">
+                ${Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name), c.panelName || "Local RADIUS"])).map(pn => `<option value="${esc(pn)}" ${(c.panelName || "Local RADIUS") === pn ? "selected" : ""}>${esc(pn)}</option>`).join("")}
+              </select>
+            </div>
+            <div style="display:flex;align-items:flex-end;padding-bottom:6px;">
+              ${AP && AP.renderPanelLogo ? AP.renderPanelLogo(c.panelName || "Local RADIUS", state, { showFullName: true }) : ""}
+            </div>
+          </div>
+
           <!-- Row 1: Username / Password / Confirm Password -->
           <div class="three-col">
             <div>
@@ -1672,6 +1704,25 @@
           <h2>CREATE CUSTOMER</h2>
         </div>
         <form id="createCustomerPageForm" onsubmit="AN.submitCreateCustomerPage(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+          <!-- Row 0: ISP Panel Selection -->
+          ${(() => {
+            const defPanel = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS";
+            const panelOpts = Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name), defPanel]));
+            return `
+              <div class="two-col">
+                <div>
+                  <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">ISP Panel (Assign User to Panel): <span class="form-req">*</span></label>
+                  <select id="ccPanelName" class="form-ctrl">
+                    ${panelOpts.map(pn => `<option value="${esc(pn)}" ${defPanel === pn ? "selected" : ""}>${esc(pn)}</option>`).join("")}
+                  </select>
+                </div>
+                <div style="display:flex;align-items:flex-end;padding-bottom:6px;font-size:12px;color:var(--an-muted);">
+                  Har panel ka data alag store hota hai — ye user sirf selected panel mai show hoga.
+                </div>
+              </div>
+            `;
+          })()}
+
           <!-- Row 1: Username / Password / Confirm Password -->
           <div class="three-col">
             <div>
@@ -2076,7 +2127,8 @@
   }
 
   function viewBulk() {
-    const due = state.customers.filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
+    const scoped = getScopedCustomers();
+    const due = scoped.filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
     const cost = due.reduce((s, c) => s + ((state.packages.find(p => p.code === c.pkg) || state.packages[0]).dealerRate), 0);
     return `
       <div class="three-col" style="margin-bottom:16px;">
@@ -2100,7 +2152,7 @@
         </div></div>
         <div class="panel" style="margin:0;"><div class="panel-body">
           <div class="kpi-label">Bulk IPTV Sync</div>
-          <div class="kpi-value" style="font-size:22px;">${state.customers.filter(c => c.iptv.enabled).length} Linked</div>
+          <div class="kpi-value" style="font-size:22px;">${scoped.filter(c => c.iptv && c.iptv.enabled).length} Linked</div>
           <p style="font-size:12px;color:var(--an-muted);margin:6px 0 12px;">Push RADIUS expiry & status to IPTV server.</p>
           <button onclick="AN.runBulkIptvSync()" class="btn btn-dark" style="width:100%;">Sync All IPTV Now</button>
         </div></div>
@@ -2200,7 +2252,7 @@
   }
 
   function viewAccounting() {
-    const dues = state.customers.reduce((s, c) => s + (c.balance < 0 ? Math.abs(c.balance) : 0), 0);
+    const dues = getScopedCustomers().reduce((s, c) => s + (c.balance < 0 ? Math.abs(c.balance) : 0), 0);
     return `
       <div class="three-col" style="margin-bottom:16px;">
         <div class="panel" style="margin:0;"><div class="panel-body"><div class="kpi-label">Dealer Wallet</div><div class="kpi-value" style="color:#16a34a;font-size:24px;">${cur(state.dealerBalance)}</div></div></div>
@@ -2364,7 +2416,8 @@
   }
 
   function viewConnectionDetails() {
-    const online = state.customers.filter(c => c.networkStatus === "Online");
+    const online = getScopedCustomers().filter(c => c.networkStatus === "Online");
+    const AP = window.AIRNOVA_AREA_PERMS;
     return `
       <section class="panel">
         <div class="panel-header">
@@ -2373,10 +2426,11 @@
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Username</th><th>Name</th><th>Package</th><th>NAS / BRAS</th><th>Framed IP</th><th>MAC Address</th><th>IPTV Streams</th><th>Action</th></tr></thead>
+            <thead><tr><th>Panel</th><th>Username</th><th>Name</th><th>Package</th><th>NAS / BRAS</th><th>Framed IP</th><th>MAC Address</th><th>IPTV Streams</th><th>Action</th></tr></thead>
             <tbody>
-              ${online.length === 0 ? `<tr><td colspan="8" style="text-align:center;padding:24px;color:var(--an-muted);">No active online sessions.</td></tr>` : online.map(c => `
+              ${online.length === 0 ? `<tr><td colspan="9" style="text-align:center;padding:24px;color:var(--an-muted);">No active online sessions.</td></tr>` : online.map(c => `
                 <tr>
+                  <td>${AP && AP.renderPanelLogo ? AP.renderPanelLogo(c.panelName || "Local RADIUS", state, { compact: true, clickable: true }) : (c.panelName || "Local")}</td>
                   <td><button onclick="AN.navigate('profile', ${c.id})" class="badge badge-user">${c.username}</button></td>
                   <td>${c.name}</td>
                   <td><strong>${c.pkg || "—"}</strong></td>
@@ -2400,8 +2454,9 @@
   }
 
   function viewDistributionReport() {
+    const scoped = getScopedCustomers();
     const byPkg = state.packages.map(p => {
-      const list = state.customers.filter(c => c.pkg === p.code);
+      const list = scoped.filter(c => c.pkg === p.code);
       return {
         code: p.code,
         name: p.name,
@@ -3699,7 +3754,7 @@
     },
     pingNas(ip, port) { toast(`CoA Ping to ${ip}:${port} OK (4ms)`); },
     runBulkRenew() {
-      const due = state.customers.filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
+      const due = getScopedCustomers().filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
       if (!due.length) { toast("No accounts due", "warning"); return; }
       const cost = due.reduce((s, c) => s + ((state.packages.find(p => p.code === c.pkg) || state.packages[0]).dealerRate), 0);
       if (state.dealerBalance < cost) { toast(`Insufficient balance (need ${cur(cost)})`, "error"); return; }
@@ -3711,7 +3766,7 @@
         c.balance -= p.customerRate;
         c.ledger.unshift({ date: nowStr(), desc: `Bulk Renew (${p.code})`, debit: p.customerRate, credit: 0, bal: c.balance });
         if (p.iptvBundled && state.iptvConfig.autoCreateOnRecharge) {
-          c.iptv = { enabled: true, username: "tv_" + c.username, plan: p.iptvPlan, status: "ACTIVE", screens: p.iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: exp };
+          c.iptv = { enabled: true, username: c.username, password: c.password, plan: p.iptvPlan, status: "ACTIVE", screens: p.iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: exp };
           logIptvSync("BULK_RENEW", c.username, `Renewed ${p.iptvPlan} till ${exp}`);
         }
       });
@@ -3721,8 +3776,8 @@
     },
     runBulkIptvSync() {
       let n = 0;
-      state.customers.forEach(c => { if (c.iptv.enabled) { c.iptv.status = c.profileStatus === "ACTIVE" ? "ACTIVE" : c.profileStatus; c.iptv.expiry = c.expiry || "-"; c.iptv.syncedAt = nowStr(); n++; } });
-      logIptvSync("FULL_RESYNC", "ALL", `Synced ${n} linked accounts`);
+      getScopedCustomers().forEach(c => { if (c.iptv && c.iptv.enabled) { c.iptv.status = c.profileStatus === "ACTIVE" ? "ACTIVE" : c.profileStatus; c.iptv.expiry = c.expiry || "-"; c.iptv.syncedAt = nowStr(); n++; } });
+      logIptvSync("FULL_RESYNC", state.activePanel || "ALL", `Synced ${n} linked accounts`);
       renderMain(); toast(`Synced ${n} IPTV accounts`);
     },
     openModal, closeModal,
@@ -4016,8 +4071,10 @@
       const iptvEnabled = iptvAuto || !!iptvPkg;
       const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
       const uploadedDocs = _createCustDocs.filter(d => d.fileName || d.dataUrl);
+      const selPanel = gv("ccPanelName") || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
       const newCust = {
         id: newId,
+        panelName: selPanel,
         username: u,
         name: gv("ccName"),
         balance: 0,
@@ -4119,6 +4176,7 @@
       const mob = gv("ecMob");
       if (AP && cnic !== null && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
       if (AP && mob !== null && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return; }
+      if (gv("ecPanelName") !== null && gv("ecPanelName") !== "") c.panelName = gv("ecPanelName");
       if (gv("ecName") !== null) c.name = gv("ecName");
       if (cnic !== null) c.cnic = cnic;
       if (gv("ecEmail") !== null) c.email = gv("ecEmail");
@@ -4338,14 +4396,16 @@
     exportAllCustomersExcel() {
       const AP = window.AIRNOVA_AREA_PERMS;
       if (!AP) return;
+      const scoped = getScopedCustomers();
       const rows = [
-        ["username", "full_name", "mobile", "city", "cnic", "address", "password", "package", "status", "expiry", "balance"]
+        ["username", "full_name", "panel", "mobile", "city", "cnic", "address", "password", "package", "status", "expiry", "balance"]
       ];
-      (state.customers || []).forEach(c => {
-        rows.push([c.username, c.name, c.mobile, c.city, c.cnic, c.address, c.password, c.pkg || "", c.profileStatus, c.expiry || "", c.balance || 0]);
+      scoped.forEach(c => {
+        rows.push([c.username, c.name, c.panelName || "Local RADIUS", c.mobile, c.city, c.cnic, c.address, c.password, c.pkg || "", c.profileStatus, c.expiry || "", c.balance || 0]);
       });
-      AP.downloadCsvFile("airnova_customers_export.csv", rows);
-      toast(`Exported ${(state.customers || []).length} customers to Excel/CSV`);
+      const tag = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel.replace(/[^a-z0-9]+/gi, "_").toLowerCase() : "all";
+      AP.downloadCsvFile(`airnova_customers_${tag}_export.csv`, rows);
+      toast(`Exported ${scoped.length} customers to Excel/CSV`);
     },
     handleBulkExcelFile(inputEl) {
       const AP = window.AIRNOVA_AREA_PERMS;
@@ -4371,10 +4431,11 @@
     submitBulkCreate(e) {
       e.preventDefault();
       const lines = document.getElementById("bcCsv").value.trim().split("\n").filter(Boolean);
+      const targetPanel = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS";
       let n = 0, skipped = 0;
       lines.forEach(line => {
         const cols = line.split(",").map(s => (s || "").trim());
-        const [u, nm, mb, ct, cnic, addr, pass, pkgCode] = cols;
+        const [u, nm, mb, ct, cnic, addr, pass, pkgCode, panelCol] = cols;
         if (!u || !nm || u.toLowerCase() === "username") return;
         if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase())) { skipped++; return; }
         const p = pkgCode ? (state.packages || []).find(x => x.code.toLowerCase() === pkgCode.toLowerCase()) : null;
@@ -4382,6 +4443,7 @@
         const exp = act ? futureExpiry30() : "";
         const newCust = {
           id: Math.max(0, ...(state.customers || []).map(x => x.id)) + 1,
+          panelName: panelCol || targetPanel,
           username: u, name: nm, balance: 0,
           networkStatus: "Offline", profileStatus: act ? "ACTIVE" : "REGISTERED",
           pkg: act ? p.code : (pkgCode || ""), expiry: exp, expirySoon: false,
