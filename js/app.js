@@ -7254,8 +7254,9 @@
       renderMain();
       toast("WhatsApp disconnected", "warning");
     },
-    // What's New Live Update Notification (Super Admin + Dealer + Sub-Dealer)
+    // Notification Bell & Live Update Center (Super Admin + Dealer + Sub-Dealer)
     _latestVersionInfo: null,
+    _hasPendingUpdate: false,
     _dismissedBuild: null,
     _setUpdateBadge(count) {
       const b = document.getElementById("anUpdateBadge");
@@ -7266,7 +7267,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.38";
+      const CURRENT_BUILD = "2027-01-01.39";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
@@ -7276,65 +7277,129 @@
         const info = await res.json();
         if (!info || !info.build) return;
         this._latestVersionInfo = info;
-        const seenBuild = localStorage.getItem("airnova_seen_build") || "";
-        const hasNewerServerBuild = info.build !== CURRENT_BUILD;
-        const unseenBuild = info.build !== seenBuild;
-        const pending = hasNewerServerBuild || unseenBuild;
-        this._setUpdateBadge(pending ? 1 : 0);
-        if (manual || hasNewerServerBuild || (unseenBuild && this._dismissedBuild !== info.build)) {
-          this.showWhatsNewCard(info, hasNewerServerBuild);
+        // If browser is already running this build, mark it seen so it never nags again
+        if (info.build === CURRENT_BUILD) {
+          localStorage.setItem("airnova_seen_build", CURRENT_BUILD);
+          sessionStorage.removeItem("airnova_updated_build");
+          this._hasPendingUpdate = false;
+          this._setUpdateBadge(0);
+        } else {
+          const seenBuild = localStorage.getItem("airnova_seen_build") || "";
+          const justUpdated = sessionStorage.getItem("airnova_updated_build") || "";
+          const isNew = info.build !== seenBuild && info.build !== justUpdated && this._dismissedBuild !== info.build;
+          this._hasPendingUpdate = isNew;
+          this._setUpdateBadge(isNew ? 1 : 0);
+        }
+        // Refresh bell menu if currently open
+        const menu = document.getElementById("anBellMenu");
+        if (menu && menu.classList.contains("open")) {
+          this.renderNotifBellMenu();
+        }
+        if (manual) {
+          if (this._hasPendingUpdate) {
+            toast(`New update v${info.version} ready! Bell menu se Update Now karein.`, "info");
+          } else {
+            toast(`Portal up to date hai (v${info.version})`, "success");
+          }
         }
       } catch (_) {
         if (manual) toast("Offline mode: version.json check unavailable", "warning");
       }
     },
-    showWhatsNewCard(info, needsReload) {
-      const existing = document.getElementById("anUpdateCard");
-      if (existing) existing.remove();
+    toggleNotifBell(ev) {
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      const menu = document.getElementById("anBellMenu");
+      if (!menu) return;
+      const opening = !menu.classList.contains("open");
+      if (opening) {
+        this.renderNotifBellMenu();
+        menu.classList.add("open");
+        if (!this._latestVersionInfo) {
+          this.checkForPortalUpdates(false);
+        }
+      } else {
+        menu.classList.remove("open");
+      }
+    },
+    closeNotifBell() {
+      const menu = document.getElementById("anBellMenu");
+      if (menu) menu.classList.remove("open");
+    },
+    renderNotifBellMenu() {
+      const menu = document.getElementById("anBellMenu");
+      if (!menu) return;
       const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-      const items = Array.isArray(info.changes) ? info.changes : [];
-      const card = document.createElement("div");
-      card.id = "anUpdateCard";
-      card.className = "an-update-card";
-      card.innerHTML = `
-        <div class="an-update-head">
+      const info = this._latestVersionInfo;
+      const items = info && Array.isArray(info.changes) ? info.changes : [];
+      const hasUpd = !!this._hasPendingUpdate;
+      const notes = (state.publicNotes || []).filter(n => n.active !== false).slice(0, 4);
+      menu.innerHTML = `
+        <div class="an-bell-head">
           <div>
-            <div style="font-size:14px;font-weight:800;">✨ ${esc(info.title || "What's New Update")}</div>
-            <div style="font-size:11px;opacity:0.9;margin-top:2px;">Version ${esc(info.version || "1.0")} • ${esc(info.released_at || "")} • ${needsReload ? "New Update Ready!" : "Latest Release"}</div>
+            <div style="font-size:13.5px;font-weight:800;">🔔 Notifications & Updates</div>
+            <div style="font-size:11px;opacity:0.88;">${info ? `Current Version v${esc(info.version || "2.6.6")} • ${esc(info.released_at || "")}` : "AirNova ISP Portal"}</div>
           </div>
-          <button type="button" onclick="AN.dismissPortalUpdate()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:26px;height:26px;border-radius:6px;cursor:pointer;font-weight:700;">✕</button>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <button type="button" onclick="AN.checkForPortalUpdates(true)" class="btn btn-xs" style="background:rgba(255,255,255,0.18);color:#fff;border:1px solid rgba(255,255,255,0.28);">↻ Check</button>
+            <button type="button" onclick="AN.closeNotifBell()" style="border:none;background:rgba(255,255,255,0.18);color:#fff;width:24px;height:24px;border-radius:6px;cursor:pointer;font-weight:700;">✕</button>
+          </div>
         </div>
-        <div class="an-update-body">
-          <div style="font-weight:600;color:#0f172a;">${needsReload ? "Nayi update aa gayi hai — <strong>Update Now</strong> par click karein:" : "Latest release notes:"}</div>
-          <ul class="an-update-list">
-            ${items.map(ch => `<li>${esc(ch)}</li>`).join("")}
-          </ul>
-          <div class="an-update-actions">
-            <button type="button" onclick="AN.dismissPortalUpdate()" class="btn btn-xs btn-outline">Later</button>
-            <button type="button" onclick="AN.applyPortalUpdate()" class="btn btn-sm btn-primary">↻ Update Now</button>
+        <div class="an-bell-body">
+          <div class="an-bell-section ${hasUpd ? "is-new" : ""}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <strong style="font-size:12.5px;color:${hasUpd ? "#1d4ed8" : "#0f172a"};">${hasUpd ? "✨ New Portal Update Ready!" : "✅ Portal Up to Date"}</strong>
+              ${info ? `<span class="badge ${hasUpd ? "badge-active" : "badge-offline"}" style="font-size:10px;">v${esc(info.version)}</span>` : ""}
+            </div>
+            ${items.length ? `
+              <ul class="an-update-list" style="margin:4px 0 8px;">
+                ${items.map(ch => `<li>${esc(ch)}</li>`).join("")}
+              </ul>
+            ` : `<div style="font-size:12px;color:#64748b;">Koi nayi update pending nahi hai.</div>`}
+            ${hasUpd ? `
+              <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px;">
+                <button type="button" onclick="AN.dismissPortalUpdate()" class="btn btn-xs btn-outline">Mark Read</button>
+                <button type="button" onclick="AN.applyPortalUpdate()" class="btn btn-xs btn-primary">↻ Update Now</button>
+              </div>
+            ` : ""}
           </div>
+          ${notes.length ? `
+            <div class="an-bell-section">
+              <div style="font-size:12px;font-weight:800;color:#0f172a;margin-bottom:6px;">📢 Public Notices (${notes.length})</div>
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                ${notes.map(n => `
+                  <div style="background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:7px 9px;">
+                    <div style="font-size:12px;font-weight:700;color:#0f172a;">${esc(n.title || "Notice")}</div>
+                    <div style="font-size:11.5px;color:#475569;margin-top:2px;">${esc(n.body || "")}</div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          ` : ""}
         </div>
       `;
-      document.body.appendChild(card);
     },
     dismissPortalUpdate() {
-      const el = document.getElementById("anUpdateCard");
-      if (el) el.remove();
       if (this._latestVersionInfo && this._latestVersionInfo.build) {
         this._dismissedBuild = this._latestVersionInfo.build;
-      }
-    },
-    applyPortalUpdate() {
-      if (this._latestVersionInfo && this._latestVersionInfo.build) {
         localStorage.setItem("airnova_seen_build", this._latestVersionInfo.build);
       }
+      this._hasPendingUpdate = false;
       this._setUpdateBadge(0);
-      const el = document.getElementById("anUpdateCard");
-      if (el) el.remove();
+      this.renderNotifBellMenu();
+    },
+    applyPortalUpdate() {
+      const build = (this._latestVersionInfo && this._latestVersionInfo.build) ? this._latestVersionInfo.build : "";
+      if (build) {
+        localStorage.setItem("airnova_seen_build", build);
+        sessionStorage.setItem("airnova_updated_build", build);
+      }
+      this._hasPendingUpdate = false;
+      this._setUpdateBadge(0);
+      this.closeNotifBell();
       const loader = document.getElementById("anPageLoader");
       if (loader) loader.classList.remove("hidden");
       const base = window.location.pathname || "index.php";
-      window.location.href = `${base}?u=${Date.now()}`;
+      window.location.href = `${base}?v=${encodeURIComponent(build || "latest")}&u=${Date.now()}`;
     },
     // Internal hooks used by js/accounts_db.js (PHP mode DB persistence)
     _getState() { return state; },
@@ -7379,9 +7444,14 @@
   document.addEventListener("DOMContentLoaded", () => {
     const ov = document.getElementById("modalOverlay");
     if (ov) ov.addEventListener("click", (e) => { if (e.target === ov) closeModal(); });
-    document.addEventListener("click", () => {
+    document.addEventListener("click", (e) => {
       const m = document.getElementById("headerPanelMenu");
       if (m) m.classList.remove("open");
+      const bw = document.getElementById("anBellWrap");
+      const bm = document.getElementById("anBellMenu");
+      if (bm && bm.classList.contains("open") && (!bw || !bw.contains(e.target))) {
+        bm.classList.remove("open");
+      }
     });
     renderHeader();
     renderSidebar();

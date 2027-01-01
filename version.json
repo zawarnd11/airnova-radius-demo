@@ -1,11 +1,12 @@
 {
-  "version": "2.6.5",
-  "build": "2027-01-01.38",
+  "version": "2.6.6",
+  "build": "2027-01-01.39",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "01 Jan 2027",
   "changes": [
-    "WhatsApp API Direct QR Code Setup: System Settings -> 7. WhatsApp Expiry & Delivery Report me ab manual API URL ke bajaye direct Live QR Code Scan panel add kar diya gaya hai",
-    "Auto-Polling QR Connection: 'Generate / Scan Live QR Code' click karne par live WhatsApp Web QR code aata hai aur phone (WhatsApp -> Linked Devices) se scan karte hi automatically Connected ho jata hai",
-    "Multi-Account QR Support: Super Admin, Dealer aur Sub-Dealer apna alag WhatsApp number QR code se link ya disconnect kar sakte hain"
+    "Fixed Repeated Update Popup: Update click karne ke baad What's New message bar-bar show nahi hoga aur badge automatically 0 ho jayega",
+    "Header Notification Bell Icon: Header me clean Bell icon add kar diya gaya hai — saari portal updates, release notes aur notices ab Bell icon me show honge",
+    "Clean Header: 'PHP Live' badge aur 'Super Admin / Dealer / Sub-Dealer' role switcher buttons hide kar diye gaye hain",
+    "Clean Mobile Header: Mobile view par header ka panel navigation bhi hide kar diya gaya hai taake mobile homepage bilkul saaf nazar aaye"
   ]
 }
