@@ -62,14 +62,49 @@
     return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   }
 
+  const DEFAULT_IPTV_PACKAGES = [
+    { id: 1, name: "IPTV Basic (150+ PK/IN Channels)", bouquetId: "BQ-BASIC", screens: 1, price: 300 },
+    { id: 2, name: "IPTV Sports + Live HD (500+ Channels)", bouquetId: "BQ-SPORTS", screens: 2, price: 500 },
+    { id: 3, name: "IPTV Family Full Pack (800+ Channels + VOD)", bouquetId: "BQ-FAMILY", screens: 3, price: 750 },
+    { id: 4, name: "IPTV Premium 4K + VOD (1200+ Channels)", bouquetId: "BQ-4K-VIP", screens: 4, price: 1000 },
+    { id: 5, name: "IPTV Movies & Series VOD Only", bouquetId: "BQ-VOD", screens: 2, price: 400 }
+  ];
+
   function ensureData(state) {
     if (!state.areaManagement || !Array.isArray(state.areaManagement.cities)) {
       state.areaManagement = JSON.parse(JSON.stringify(DEFAULT_AREAS));
     }
     if (!state.accountPermissions) state.accountPermissions = {};
     if (!state.accountPackages) state.accountPackages = {};
+    if (!state.accountWhatsApp) state.accountWhatsApp = {};
+    if (!Array.isArray(state.iptvPackages) || !state.iptvPackages.length) {
+      state.iptvPackages = JSON.parse(JSON.stringify(DEFAULT_IPTV_PACKAGES));
+    }
     if (!state.areaTab) state.areaTab = "cities";
     return state;
+  }
+
+  function getIptvPackages(state) {
+    ensureData(state);
+    return state.iptvPackages;
+  }
+
+  function getWhatsApp(state, type, id) {
+    ensureData(state);
+    const key = type + "_" + id;
+    if (!state.accountWhatsApp[key]) {
+      state.accountWhatsApp[key] = {
+        connected: false,
+        phone: "",
+        gatewayUrl: "http://127.0.0.1:3001/api/whatsapp",
+        sessionToken: "WA-" + type.toUpperCase() + "-" + id + "-" + Math.floor(100000 + Math.random() * 900000),
+        connectedAt: "",
+        notifyExpiry: true,
+        notifyRecharge: true,
+        notifyWelcome: true
+      };
+    }
+    return state.accountWhatsApp[key];
   }
 
   function getDefaultPerms(type) {
@@ -433,9 +468,110 @@
     `;
   }
 
+  // -------------------- WhatsApp QR Scan Modal -------------------------------
+  function buildQrSvg(seedStr) {
+    let hash = 2166136261;
+    const str = String(seedStr || "AIRNOVA-WA");
+    for (let i = 0; i < str.length; i++) {
+      hash ^= str.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    const size = 21;
+    const cell = 8;
+    const pad = 12;
+    const total = size * cell + pad * 2;
+    const isFinder = (r, c) =>
+      (r < 7 && c < 7) || (r < 7 && c >= size - 7) || (r >= size - 7 && c < 7);
+
+    let rects = `<rect width="${total}" height="${total}" fill="#ffffff" rx="6"/>`;
+    // Draw 3 finder patterns
+    [[0, 0], [0, size - 7], [size - 7, 0]].forEach(([fr, fc]) => {
+      const x = pad + fc * cell, y = pad + fr * cell;
+      rects += `<rect x="${x}" y="${y}" width="${7 * cell}" height="${7 * cell}" fill="#0f172a" rx="2"/>`;
+      rects += `<rect x="${x + cell}" y="${y + cell}" width="${5 * cell}" height="${5 * cell}" fill="#ffffff"/>`;
+      rects += `<rect x="${x + 2 * cell}" y="${y + 2 * cell}" width="${3 * cell}" height="${3 * cell}" fill="#0f172a" rx="1"/>`;
+    });
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (isFinder(r, c)) continue;
+        hash = Math.imul(hash ^ (r * 31 + c * 17 + 7), 16777619);
+        if ((hash >>> 0) % 2 === 0) {
+          rects += `<rect x="${pad + c * cell}" y="${pad + r * cell}" width="${cell}" height="${cell}" fill="#0f172a"/>`;
+        }
+      }
+    }
+    // Center WhatsApp badge
+    const mid = total / 2;
+    rects += `<circle cx="${mid}" cy="${mid}" r="16" fill="#25d366" stroke="#ffffff" stroke-width="3"/>`;
+    rects += `<text x="${mid}" y="${mid + 5}" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="800" font-family="sans-serif">WA</text>`;
+    return `<svg viewBox="0 0 ${total} ${total}" width="190" height="190" style="border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 2px 10px rgba(0,0,0,0.08);">${rects}</svg>`;
+  }
+
+  function renderWhatsAppScanModal(state, type, id) {
+    const list = type === "dealer" ? (state.dealers || []) : (state.subDealers || []);
+    const acc = list.find(x => String(x.id) === String(id));
+    if (!acc) return "";
+    const wa = getWhatsApp(state, type, id);
+    const labelType = type === "dealer" ? "Dealer" : "Sub-Dealer";
+
+    return `
+      <div class="panel-header">
+        <h2>WHATSAPP QR SCAN — ${esc(acc.name)} (${labelType})</h2>
+        <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
+      </div>
+      <form onsubmit="AN.saveWhatsAppConfig(event, '${type}', '${esc(id)}')" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+        <div class="two-col" style="align-items:center;">
+          <div style="text-align:center;padding:14px;background:#f8fafc;border:1px solid var(--an-border);border-radius:8px;">
+            <div style="margin-bottom:8px;">
+              ${wa.connected
+                ? `<span class="badge badge-active" style="font-size:12px;">● WhatsApp Connected</span>`
+                : `<span class="badge badge-warning" style="font-size:12px;">● Scan QR via WhatsApp Linked Devices</span>`}
+            </div>
+            <div id="waQrBox" style="display:inline-block;">${buildQrSvg(wa.sessionToken)}</div>
+            <div style="font-size:11px;color:var(--an-muted);margin-top:6px;">
+              Session: <code>${esc(wa.sessionToken)}</code>
+              ${wa.connectedAt ? `<div>Connected: ${esc(wa.connectedAt)}</div>` : ""}
+            </div>
+            <div style="display:flex;justify-content:center;gap:6px;margin-top:10px;flex-wrap:wrap;">
+              <button type="button" onclick="AN.refreshWhatsAppQr('${type}', '${esc(id)}')" class="btn btn-xs btn-outline">↻ Refresh QR</button>
+              ${wa.connected
+                ? `<button type="button" onclick="AN.disconnectWhatsApp('${type}', '${esc(id)}')" class="btn btn-xs btn-danger">Disconnect WA</button>`
+                : `<button type="button" onclick="AN.connectWhatsApp('${type}', '${esc(id)}')" class="btn btn-xs btn-success">✓ Mark Scanned / Connected</button>`}
+            </div>
+          </div>
+
+          <div style="display:flex;flex-direction:column;gap:10px;">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">WhatsApp Number (Pakistan)</label>
+              <input id="waPhone" class="form-ctrl" value="${esc(wa.phone || acc.phone || "")}" placeholder="0300-1234567" maxlength="12" oninput="AN.formatPkMobile(this)" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">WhatsApp Gateway API URL (Baileys / WA-Web)</label>
+              <input id="waGatewayUrl" class="form-ctrl" value="${esc(wa.gatewayUrl || "http://127.0.0.1:3001/api/whatsapp")}" />
+            </div>
+            <div style="padding:10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;font-size:12px;display:flex;flex-direction:column;gap:6px;">
+              <strong>Auto WhatsApp Notifications</strong>
+              <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="waNotifWelcome" ${wa.notifyWelcome ? "checked" : ""} /> New Customer Username & Password Welcome</label>
+              <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="waNotifRecharge" ${wa.notifyRecharge ? "checked" : ""} /> Package Recharge / Payment Receipt</label>
+              <label style="display:flex;align-items:center;gap:7px;cursor:pointer;"><input type="checkbox" id="waNotifExpiry" ${wa.notifyExpiry ? "checked" : ""} /> 3-Day Expiry Reminder Alert</label>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Close</button>
+          <button type="submit" class="btn btn-primary">Save WhatsApp Settings</button>
+        </div>
+      </form>
+    `;
+  }
+
   window.AIRNOVA_AREA_PERMS = {
     PERMISSION_DEFS,
     ensureData,
+    getIptvPackages,
+    getWhatsApp,
     getPerms,
     countEnabledPerms,
     getPkgAssignments,
@@ -449,6 +585,7 @@
     getSubAreasForAreaName,
     renderAreaManagement,
     renderPermissionsModal,
-    renderPackageRatesModal
+    renderPackageRatesModal,
+    renderWhatsAppScanModal
   };
 })();

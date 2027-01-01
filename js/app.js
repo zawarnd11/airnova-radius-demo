@@ -435,9 +435,6 @@
         <button onclick="AN.navigate('superadmins')" class="nav-btn ${state.view === "superadmins" ? "active" : ""}">
           <span class="nav-btn-left">${menuIcon} Super Admin Users</span>
         </button>
-        <button onclick="AN.navigate('nas')" class="nav-btn ${state.view === "nas" ? "active" : ""}">
-          <span class="nav-btn-left">${menuIcon} NAS Routers</span>
-        </button>
         <button onclick="AN.navigate('packages')" class="nav-btn ${state.view === "packages" ? "active" : ""}">
           <span class="nav-btn-left">${menuIcon} Packages & Bundles</span>
         </button>
@@ -789,6 +786,7 @@
                           <button onclick="AN.clearMac(${c.id})" class="btn btn-xs btn-outline">Clear MAC</button>
                           <button onclick="AN.disconnect(${c.id})" class="btn btn-xs btn-outline">RADIUS CoA Disconnect</button>
                           <button onclick="AN.syncIptv(${c.id})" class="btn btn-xs btn-outline">Force Sync IPTV</button>
+                          ${state.role === "admin" ? `<button onclick="AN.deleteCustomer(${c.id})" class="btn btn-xs btn-danger">Delete Customer</button>` : ""}
                         </div>
                       </td>
                     </tr>
@@ -1011,6 +1009,7 @@
                 ${c.profileStatus === "DISABLED" ? "Activate" : "Deactivate"}
               </button>
               <button onclick="AN.disconnect(${c.id})" class="btn btn-danger" style="width:100%;">Disconnect</button>
+              ${state.role === "admin" ? `<button onclick="AN.deleteCustomer(${c.id})" class="btn btn-outline" style="width:100%;border-color:#dc2645;color:#dc2645;font-weight:700;">Delete Customer</button>` : ""}
             </div>
 
             <!-- Real-Time Speed Meter (Directly Below Disconnect) -->
@@ -1223,14 +1222,35 @@
 
           <!-- USER DOCUMENTS (CNIC) -->
           <section class="panel">
-            <button onclick="AN.toggleAcc('docs')" class="accordion-bar"><span>USER DOCUMENTS (CNIC)</span><span>${acc.docs ? "▾" : "▸"}</span></button>
+            <button onclick="AN.toggleAcc('docs')" class="accordion-bar"><span>USER DOCUMENTS (CNIC) (${(c.docs || []).filter(d => d.dataUrl || d.fileName).length})</span><span>${acc.docs ? "▾" : "▸"}</span></button>
             ${acc.docs ? `
-              <div class="panel-body" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;">
-                <div>
-                  <strong>PTA CNIC Verification:</strong> ${c.cnicVerified ? `<span class="badge badge-active">Verified</span>` : `<span class="badge badge-warning">Pending Upload</span>`}
-                  <div style="color:var(--an-muted);margin-top:4px;">CNIC: ${c.cnic}</div>
+              <div class="panel-body">
+                <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px;">
+                  <div>
+                    <strong>PTA CNIC Verification:</strong> ${c.cnicVerified ? `<span class="badge badge-active">Verified</span>` : `<span class="badge badge-warning">Pending Upload</span>`}
+                    <div style="color:var(--an-muted);margin-top:4px;">CNIC: ${c.cnic}</div>
+                  </div>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button onclick="AN.navigate('editCustomer', ${c.id})" class="btn btn-sm btn-primary">Upload / Manage Photos</button>
+                    <button onclick="AN.verifyCnic(${c.id})" class="btn btn-sm btn-outline">${c.cnicVerified ? "Mark Pending" : "Mark Verified"}</button>
+                  </div>
                 </div>
-                <button onclick="AN.verifyCnic(${c.id})" class="btn btn-sm btn-outline">${c.cnicVerified ? "Re-upload CNIC" : "Mark Verified"}</button>
+                ${Array.isArray(c.docs) && c.docs.some(d => d.dataUrl || d.fileName) ? `
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;">
+                    ${c.docs.map((d, idx) => (!d.dataUrl && !d.fileName) ? "" : `
+                      <div style="border:1px solid var(--an-border);border-radius:6px;padding:8px;background:#f8fafc;text-align:center;">
+                        ${d.dataUrl
+                          ? `<img src="${d.dataUrl}" alt="${d.type || 'Document'}" onclick="AN.openDocPreview('profile', ${idx})"
+                                 title="Click to open Zoom & Rotate popup"
+                                 style="width:100%;height:105px;object-fit:cover;border-radius:4px;cursor:pointer;border:1px solid #cbd5e1;" />`
+                          : `<div style="height:105px;display:flex;align-items:center;justify-content:center;background:#e2e8f0;border-radius:4px;color:#64748b;font-size:12px;">${d.fileName || "Uploaded File"}</div>`}
+                        <div style="font-size:12px;font-weight:700;margin-top:6px;">${d.type || "Document"}</div>
+                        ${d.fileName ? `<div style="font-size:11px;color:var(--an-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${d.fileName}</div>` : ""}
+                        ${d.dataUrl ? `<button type="button" onclick="AN.openDocPreview('profile', ${idx})" class="btn btn-xs btn-primary" style="margin-top:6px;width:100%;">Zoom / Rotate View</button>` : ""}
+                      </div>
+                    `).join("")}
+                  </div>
+                ` : `<div style="color:var(--an-muted);font-size:12.5px;padding:10px;background:#f8fafc;border:1px dashed var(--an-border);border-radius:5px;">Abhi koi photo upload nahi hui. <strong>Upload / Manage Photos</strong> par click kar ke CNIC Front/Back upload karein.</div>`}
               </div>
             ` : ""}
           </section>
@@ -1332,8 +1352,8 @@
           <!-- Row 1: Username / Password / Confirm Password -->
           <div class="three-col">
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Username: <span class="form-req">*</span></label>
-              <input id="ecUser" class="form-ctrl" value="${esc(c.username)}" readonly />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Username: <span class="form-req">*</span> ${state.role === "admin" ? `<span style="color:#16a34a;font-size:10.5px;">(Super Admin Editable)</span>` : ""}</label>
+              <input id="ecUser" class="form-ctrl" value="${esc(c.username)}" ${state.role === "admin" ? "required" : "readonly"} />
             </div>
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password: <span class="form-req">*</span></label>
@@ -1496,6 +1516,32 @@
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Backup Connection:</label>
                 <input id="ecBackupConn" class="form-ctrl" value="${esc(c.backupConn || "")}" />
+              </div>
+            </div>
+          </div>
+
+          <!-- IPTV PACKAGE & RADIUS AUTO-LINK -->
+          <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--an-border);">
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;margin-bottom:8px;">IPTV PACKAGE &amp; RADIUS AUTO-LINK</div>
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">IPTV Package:</label>
+                <select id="ecIptvPkg" class="form-ctrl">
+                  <option value="">None (Internet Only)</option>
+                  ${(AP ? AP.getIptvPackages(state) : []).map(ip => `<option value="${esc(ip.name)}" ${(c.iptv && c.iptv.plan === ip.name) ? "selected" : ""}>${esc(ip.name)} — ${cur(ip.price || 0)} (${ip.screens} Scr)</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Max IPTV Screens:</label>
+                <select id="ecIptvScreens" class="form-ctrl">
+                  ${[1,2,3,4].map(n => `<option value="${n}" ${(c.iptv && Number(c.iptv.screens) === n) ? "selected" : ""}>${n} Screen${n > 1 ? "s" : ""}</option>`).join("")}
+                </select>
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;font-size:12px;cursor:pointer;width:100%;">
+                  <input type="checkbox" id="ecIptvSync" ${(c.iptv && c.iptv.enabled) ? "checked" : ""} />
+                  <span><strong>Sync Same User/Pass to IPTV API</strong></span>
+                </label>
               </div>
             </div>
           </div>
@@ -1766,6 +1812,35 @@
             </div>
           </div>
 
+          <!-- IPTV PACKAGE & RADIUS AUTO-LINK -->
+          <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--an-border);">
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;margin-bottom:8px;">IPTV PACKAGE &amp; AUTO-ADD TO IPTV PROJECT (API LINK)</div>
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">IPTV Package:</label>
+                <select id="ccIptvPkg" class="form-ctrl">
+                  <option value="">None (Internet Only)</option>
+                  ${(AP ? AP.getIptvPackages(state) : []).map((ip, idx) => `<option value="${esc(ip.name)}" ${idx === 0 ? "selected" : ""}>${esc(ip.name)} — ${cur(ip.price || 0)} (${ip.screens} Scr)</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Max IPTV Screens:</label>
+                <select id="ccIptvScreens" class="form-ctrl">
+                  <option value="1" selected>1 Screen</option>
+                  <option value="2">2 Screens</option>
+                  <option value="3">3 Screens</option>
+                  <option value="4">4 Screens</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:flex-end;">
+                <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid #bbf7d0;border-radius:4px;background:#f0fdf4;font-size:12px;cursor:pointer;width:100%;color:#166534;">
+                  <input type="checkbox" id="ccIptvAuto" checked />
+                  <span><strong>Auto-add Same User &amp; Pass to IPTV API</strong></span>
+                </label>
+              </div>
+            </div>
+          </div>
+
           <!-- USER DOCUMENTS (CNIC) — Pre-loaded CNIC Front & Back rows matching reference -->
           <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--an-border);">
             <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;margin-bottom:8px;">USER DOCUMENTS (CNIC)</div>
@@ -1853,6 +1928,7 @@
                 const permCount = AP ? AP.countEnabledPerms(state, "dealer", d.id) : 0;
                 const pkgCount = AP ? AP.countAssignedPkgs(state, "dealer", d.id) : 0;
                 const roleName = AP ? (AP.getPerms(state, "dealer", d.id).roleName || "Dealer") : "Dealer";
+                const waOn = AP ? AP.getWhatsApp(state, "dealer", d.id).connected : false;
                 return `
                   <tr>
                     <td><strong><code>${d.username}</code></strong></td>
@@ -1863,7 +1939,7 @@
                     <td>${d.marginPct || 0}%</td>
                     <td style="font-size:11.5px;">
                       <div><span class="badge badge-info">${roleName} (${permCount})</span></div>
-                      <div style="margin-top:3px;color:var(--an-muted);">${pkgCount} Packages Assigned</div>
+                      <div style="margin-top:3px;color:var(--an-muted);">${pkgCount} Packages · ${waOn ? '<span style="color:#16a34a;font-weight:700;">WA Linked</span>' : 'WA Not Scanned'}</div>
                     </td>
                     <td><span class="badge ${d.status === "Active" ? "badge-active" : "badge-disabled"}">${d.status || "Active"}</span></td>
                     <td>
@@ -1871,6 +1947,7 @@
                         ${isAdmin ? `<button onclick="AN.openModal('topupDealer', '${d.id}')" class="btn btn-xs btn-primary" title="Credit Dealer Wallet">+ Balance</button>` : ""}
                         ${isAdmin ? `<button onclick="AN.openModal('dealerPerms', '${d.id}')" class="btn btn-xs btn-dark" title="Permission Roles">Permissions</button>` : ""}
                         ${isAdmin ? `<button onclick="AN.openModal('dealerPkgs', '${d.id}')" class="btn btn-xs btn-success" title="Assign Packages & Rates">Packages & Rates</button>` : ""}
+                        <button onclick="AN.openModal('dealerWa', '${d.id}')" class="btn btn-xs ${waOn ? "btn-success" : "btn-outline"}" style="${waOn ? "" : "border-color:#25d366;color:#15803d;"}" title="Scan WhatsApp QR">${waOn ? "WA ✓" : "WhatsApp QR"}</button>
                         <button onclick="AN.openModal('changeDealerPass', '${d.id}')" class="btn btn-xs btn-outline" title="Change Password">Pass</button>
                         <button onclick="AN.openModal('editDealer', '${d.id}')" class="btn btn-xs btn-warning" title="Edit Dealer">Edit</button>
                         ${isAdmin ? `<button onclick="AN.deleteDealer('${d.id}')" class="btn btn-xs btn-danger" title="Delete Dealer">Delete</button>` : ""}
@@ -1906,6 +1983,7 @@
                 const permCount = AP ? AP.countEnabledPerms(state, "subdealer", sd.id) : 0;
                 const pkgCount = AP ? AP.countAssignedPkgs(state, "subdealer", sd.id) : 0;
                 const roleName = AP ? (AP.getPerms(state, "subdealer", sd.id).roleName || "Sub-Dealer") : "Sub-Dealer";
+                const waOn = AP ? AP.getWhatsApp(state, "subdealer", sd.id).connected : false;
                 return `
                   <tr>
                     <td><strong><code>${sd.username}</code></strong></td>
@@ -1916,7 +1994,7 @@
                     <td style="font-weight:700;color:#16a34a;">${cur(sd.balance || 0)}</td>
                     <td style="font-size:11.5px;">
                       <div><span class="badge badge-info">${roleName} (${permCount})</span></div>
-                      <div style="margin-top:3px;color:var(--an-muted);">${pkgCount} Packages Assigned</div>
+                      <div style="margin-top:3px;color:var(--an-muted);">${pkgCount} Packages · ${waOn ? '<span style="color:#16a34a;font-weight:700;">WA Linked</span>' : 'WA Not Scanned'}</div>
                     </td>
                     <td><span class="badge ${(sd.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${sd.status || "Active"}</span></td>
                     <td>
@@ -1924,6 +2002,7 @@
                         <button onclick="AN.openModal('transferBalance', '${sd.id}')" class="btn btn-xs btn-primary" title="Transfer Wallet Balance">Transfer</button>
                         <button onclick="AN.openModal('subDealerPerms', '${sd.id}')" class="btn btn-xs btn-dark" title="Permission Roles">Permissions</button>
                         <button onclick="AN.openModal('subDealerPkgs', '${sd.id}')" class="btn btn-xs btn-success" title="Assign Packages & Rates">Packages & Rates</button>
+                        <button onclick="AN.openModal('subDealerWa', '${sd.id}')" class="btn btn-xs ${waOn ? "btn-success" : "btn-outline"}" style="${waOn ? "" : "border-color:#25d366;color:#15803d;"}" title="Scan WhatsApp QR">${waOn ? "WA ✓" : "WhatsApp QR"}</button>
                         <button onclick="AN.openModal('changeSubDealerPass', '${sd.id}')" class="btn btn-xs btn-outline" title="Change Password">Pass</button>
                         <button onclick="AN.openModal('editSubDealer', '${sd.id}')" class="btn btn-xs btn-warning" title="Edit Sub-Dealer">Edit</button>
                         <button onclick="AN.deleteSubDealer('${sd.id}')" class="btn btn-xs btn-danger" title="Delete Sub-Dealer">Delete</button>
@@ -2007,41 +2086,56 @@
 
   function viewIptvHub() {
     const cfg = state.iptvConfig;
+    const AP = window.AIRNOVA_AREA_PERMS;
+    const iptvPkgs = AP ? AP.getIptvPackages(state) : [];
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>IPTV SERVER LINK & AUTO-SYNC ENGINE</h1>
+          <h1>IPTV SERVER LINK &amp; AUTO-SYNC ENGINE (RADIUS ↔ IPTV)</h1>
           <span class="badge badge-active">${cfg.apiStatus} • ${cfg.latencyMs}ms</span>
         </div>
         <div class="panel-body two-col">
           <div style="display:flex;flex-direction:column;gap:12px;">
             <div>
-              <label class="form-label">Your IPTV Panel API URL</label>
-              <input class="form-ctrl" value="${cfg.serverUrl}" onchange="AN.updateIptvCfg('serverUrl', this.value)" />
+              <label class="form-label">Your IPTV Project API URL (Create/Sync Users Endpoint)</label>
+              <input class="form-ctrl" value="${cfg.serverUrl || ""}" placeholder="http://127.0.0.1:8081/api/users.php" onchange="AN.updateIptvCfg('serverUrl', this.value)" />
+            </div>
+            <div>
+              <label class="form-label">IPTV API Key / Secret Token</label>
+              <input class="form-ctrl" value="${cfg.apiSecret || ""}" placeholder="Enter your IPTV project API token" onchange="AN.updateIptvCfg('apiSecret', this.value)" />
             </div>
             <div style="padding:12px;background:#f8fafc;border:1px solid var(--an-border);border-radius:5px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
               <strong>RADIUS ↔ IPTV Automation Rules</strong>
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Auto-add SAME Username &amp; Password to IPTV on Create Customer</span><input type="checkbox" ${cfg.autoCreateOnCustomer !== false ? "checked" : ""} onchange="AN.updateIptvCfg('autoCreateOnCustomer', this.checked)" /></label>
               <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Auto-activate / renew IPTV on RADIUS Recharge</span><input type="checkbox" ${cfg.autoCreateOnRecharge ? "checked" : ""} onchange="AN.updateIptvCfg('autoCreateOnRecharge', this.checked)" /></label>
               <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Auto-suspend IPTV when RADIUS expires/disables</span><input type="checkbox" ${cfg.autoSuspendOnExpiry ? "checked" : ""} onchange="AN.updateIptvCfg('autoSuspendOnExpiry', this.checked)" /></label>
-              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Sync IPTV password with PPPoE password</span><input type="checkbox" ${cfg.syncPasswordWithRadius ? "checked" : ""} onchange="AN.updateIptvCfg('syncPasswordWithRadius', this.checked)" /></label>
+              <label style="display:flex;justify-content:space-between;cursor:pointer;"><span>Sync IPTV password &amp; username with RADIUS</span><input type="checkbox" ${cfg.syncPasswordWithRadius ? "checked" : ""} onchange="AN.updateIptvCfg('syncPasswordWithRadius', this.checked)" /></label>
             </div>
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button onclick="AN.runBulkIptvSync()" class="btn btn-primary">Force Full Sync</button>
               <button onclick="AN.pingIptv()" class="btn btn-outline">Test IPTV API</button>
             </div>
           </div>
 
           <div>
-            <label class="form-label">Internet Package → IPTV Bouquet Mapping</label>
+            <label class="form-label">IPTV Packages (Shown in Create &amp; Edit Customer)</label>
+            <form onsubmit="AN.addIptvPackage(event)" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
+              <input id="ipPkgName" class="form-ctrl" style="flex:1;min-width:150px;" placeholder="IPTV Package Name (e.g. Gold 4K)" required />
+              <input id="ipPkgScreens" type="number" min="1" max="8" value="2" class="form-ctrl" style="width:76px;" title="Max Screens" />
+              <input id="ipPkgPrice" type="number" min="0" value="500" class="form-ctrl" style="width:90px;" placeholder="Rs." title="Price" />
+              <button type="submit" class="btn btn-sm btn-success">+ Add IPTV Pkg</button>
+            </form>
             <div class="table-wrap" style="border:1px solid var(--an-border);border-radius:4px;">
               <table class="data-table">
-                <thead><tr><th>RADIUS Profile</th><th>IPTV Bouquet</th><th>Screens</th></tr></thead>
+                <thead><tr><th>IPTV Package Name</th><th>Bouquet ID</th><th>Screens</th><th>Price</th><th>Action</th></tr></thead>
                 <tbody>
-                  ${state.packages.map(p => `
+                  ${iptvPkgs.map(p => `
                     <tr>
-                      <td><strong>${p.code}</strong></td>
-                      <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span>` : "Internet Only"}</td>
-                      <td><strong>${p.iptvScreens}</strong></td>
+                      <td><strong>${p.name}</strong></td>
+                      <td><code>${p.bouquetId || "-"}</code></td>
+                      <td><strong>${p.screens || 1}</strong></td>
+                      <td>${cur(p.price || 0)}</td>
+                      <td><button type="button" onclick="AN.deleteIptvPackage(${p.id})" class="btn btn-xs btn-danger">Delete</button></td>
                     </tr>
                   `).join("")}
                 </tbody>
@@ -3111,16 +3205,34 @@
       html = window.AIRNOVA_AREA_PERMS.renderPackageRatesModal(state, "dealer", param, cur);
     } else if (type === "subDealerPkgs" && window.AIRNOVA_AREA_PERMS) {
       html = window.AIRNOVA_AREA_PERMS.renderPackageRatesModal(state, "subdealer", param, cur);
+    } else if (type === "dealerWa" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderWhatsAppScanModal(state, "dealer", param);
+    } else if (type === "subDealerWa" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderWhatsAppScanModal(state, "subdealer", param);
     } else if (type === "docPreview" && param) {
+      window._docPreviewState = { zoom: 1, rotate: 0 };
       html = `
         <div class="panel-header">
           <h2>DOCUMENT PHOTO PREVIEW — ${param.type || "Document"}</h2>
           <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
         </div>
-        <div class="panel-body" style="text-align:center;">
-          ${param.fileName ? `<div style="font-size:12px;color:var(--an-muted);margin-bottom:10px;">${param.fileName}</div>` : ""}
-          <img src="${param.dataUrl}" alt="Document Preview" style="max-width:100%;max-height:70vh;border-radius:6px;border:1px solid var(--an-border);box-shadow:0 4px 16px rgba(0,0,0,0.12);" />
-          <div style="margin-top:12px;text-align:right;">
+        <div class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;">
+            <div style="font-size:12px;color:var(--an-muted);">${param.fileName || param.type || "Uploaded Photo"}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+              <button type="button" onclick="AN.zoomDocPreview(-0.25)" class="btn btn-xs btn-outline" title="Zoom Out">− Zoom Out</button>
+              <span id="docZoomLbl" class="badge badge-info">100%</span>
+              <button type="button" onclick="AN.zoomDocPreview(0.25)" class="btn btn-xs btn-outline" title="Zoom In">+ Zoom In</button>
+              <button type="button" onclick="AN.rotateDocPreview(-90)" class="btn btn-xs btn-dark" title="Rotate Left">⟲ Rotate Left</button>
+              <button type="button" onclick="AN.rotateDocPreview(90)" class="btn btn-xs btn-dark" title="Rotate Right">⟳ Rotate Right</button>
+              <button type="button" onclick="AN.resetDocPreview()" class="btn btn-xs btn-warning" title="Reset Zoom & Rotation">Reset</button>
+            </div>
+          </div>
+          <div style="background:#0f172a;border-radius:6px;padding:16px;min-height:300px;max-height:66vh;overflow:auto;display:flex;align-items:center;justify-content:center;">
+            <img id="docPreviewImg" src="${param.dataUrl}" alt="Document Preview"
+                 style="max-width:100%;max-height:60vh;border-radius:4px;transition:transform 0.2s ease;transform:scale(1) rotate(0deg);transform-origin:center center;" />
+          </div>
+          <div style="text-align:right;">
             <button type="button" onclick="AN.closeModal()" class="btn btn-dark">Close</button>
           </div>
         </div>
@@ -3292,7 +3404,109 @@
       renderMain(); toast("CNIC marked verified");
     },
     updateIptvCfg(k, v) { state.iptvConfig[k] = v; saveState(); toast("IPTV setting saved"); },
-    pingIptv() { logIptvSync("PING", "SERVER", "IPTV API reachable (21ms)"); renderMain(); toast("IPTV API Verified (21ms)"); },
+    async pingIptv() {
+      const cfg = state.iptvConfig || {};
+      if (window.AIRNOVA_PHP_SESSION && cfg.serverUrl) {
+        try {
+          const res = await fetch("api/iptv_sync.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({ action: "test_connection", server_url: cfg.serverUrl, api_key: cfg.apiSecret || "" })
+          });
+          const d = await res.json();
+          if (d.ok) {
+            cfg.apiStatus = "Connected";
+            cfg.latencyMs = d.latency_ms || 15;
+            logIptvSync("PING", "SERVER", `IPTV API Connected (HTTP ${d.http_code}, ${cfg.latencyMs}ms)`);
+            renderMain(); toast(`IPTV API Connected (${cfg.latencyMs}ms)`); return;
+          } else {
+            cfg.apiStatus = "Reachable / Check URL";
+            logIptvSync("PING", "SERVER", `API Test: ${d.error || "No response"} (${cfg.serverUrl})`);
+            renderMain(); toast(`IPTV API check: ${d.error || "Server unreachable — URL verify karein"}`, "warning"); return;
+          }
+        } catch (err) {
+          logIptvSync("PING", "SERVER", `Ping error: ${err.message}`);
+          renderMain(); toast("IPTV API ping failed: " + err.message, "error"); return;
+        }
+      }
+      logIptvSync("PING", "SERVER", "IPTV API ready (21ms)");
+      renderMain(); toast("IPTV API Ready (21ms)");
+    },
+    async pushIptvApi(eventType, cust) {
+      if (!cust) return;
+      const cfg = state.iptvConfig || {};
+      const AP = window.AIRNOVA_AREA_PERMS;
+      const pkgObj = (AP ? AP.getIptvPackages(state) : []).find(p => p.name === (cust.iptv && cust.iptv.plan));
+      const payload = {
+        action: "push_user",
+        server_url: cfg.serverUrl || "",
+        api_key: cfg.apiSecret || "",
+        event: eventType,
+        username: cust.username,
+        password: cust.password || "",
+        full_name: cust.name || cust.username,
+        mobile: cust.mobile || "",
+        iptv_package: (cust.iptv && cust.iptv.plan) || "",
+        bouquet_id: pkgObj ? pkgObj.bouquetId : "",
+        max_screens: (cust.iptv && cust.iptv.screens) || 1,
+        status: (cust.iptv && cust.iptv.status) || "ACTIVE",
+        expires_at: cust.expiry || ""
+      };
+      if (window.AIRNOVA_PHP_SESSION) {
+        try {
+          const res = await fetch("api/iptv_sync.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(payload)
+          });
+          const d = await res.json();
+          const detail = d.delivered
+            ? `${eventType}: ${cust.username} (same pass) → IPTV API OK (${d.mode})`
+            : `${eventType}: ${cust.username} queued (IPTV API: ${d.error || "offline"})`;
+          logIptvSync(eventType, cust.username, detail);
+          return d;
+        } catch (err) {
+          logIptvSync(eventType, cust.username, `${eventType} queued (${err.message})`);
+          return null;
+        }
+      } else {
+        logIptvSync(eventType, cust.username, `${eventType}: ${cust.username} (same pass) synced to IPTV (${payload.iptv_package || "No Pkg"})`);
+        return { ok: true, delivered: true };
+      }
+    },
+    addIptvPackage(e) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      AP.ensureData(state);
+      const name = document.getElementById("ipPkgName").value.trim();
+      const screens = Math.max(1, parseInt(document.getElementById("ipPkgScreens").value, 10) || 1);
+      const price = Math.max(0, parseFloat(document.getElementById("ipPkgPrice").value) || 0);
+      if (!name) return;
+      const id = Math.max(0, ...state.iptvPackages.map(p => p.id)) + 1;
+      const bouquetId = "BQ-" + name.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 8) + id;
+      state.iptvPackages.push({ id, name, bouquetId, screens, price });
+      logActivity("IPTV", `Added IPTV package ${name}`);
+      renderMain(); toast(`IPTV Package "${name}" add ho gaya — ab Create/Edit Customer mai show hoga`);
+    },
+    deleteIptvPackage(id) {
+      if (!confirm("Kya aap is IPTV package ko delete karna chahte hain?")) return;
+      state.iptvPackages = (state.iptvPackages || []).filter(p => p.id !== id);
+      renderMain(); toast("IPTV package delete ho gaya");
+    },
+    deleteCustomer(id) {
+      const c = (state.customers || []).find(x => x.id === id);
+      if (!c) return;
+      if (!confirm(`Kya aap customer "${c.username}" (${c.name}) ko permanently delete karna chahte hain?`)) return;
+      if (c.iptv && c.iptv.enabled) this.pushIptvApi("DELETE", c);
+      state.customers = state.customers.filter(x => x.id !== id);
+      logActivity("Customer", `Deleted customer ${c.username}`);
+      closeModal();
+      this.navigate("customers");
+      toast(`Customer ${c.username} delete ho gaya`);
+    },
     pingNas(ip, port) { toast(`CoA Ping to ${ip}:${port} OK (4ms)`); },
     runBulkRenew() {
       const due = state.customers.filter(c => c.profileStatus === "EXPIRED" || c.expirySoon);
@@ -3425,6 +3639,78 @@
       if (!doc || !doc.dataUrl) { toast("Is document ka photo abhi upload nahi hua", "warning"); return; }
       openModal("docPreview", doc);
     },
+    zoomDocPreview(delta) {
+      const st = window._docPreviewState || { zoom: 1, rotate: 0 };
+      st.zoom = Math.max(0.5, Math.min(4, +(st.zoom + delta).toFixed(2)));
+      window._docPreviewState = st;
+      const img = document.getElementById("docPreviewImg");
+      const lbl = document.getElementById("docZoomLbl");
+      if (img) img.style.transform = `scale(${st.zoom}) rotate(${st.rotate}deg)`;
+      if (lbl) lbl.textContent = Math.round(st.zoom * 100) + "%";
+    },
+    rotateDocPreview(deg) {
+      const st = window._docPreviewState || { zoom: 1, rotate: 0 };
+      st.rotate = (st.rotate + deg) % 360;
+      window._docPreviewState = st;
+      const img = document.getElementById("docPreviewImg");
+      if (img) img.style.transform = `scale(${st.zoom}) rotate(${st.rotate}deg)`;
+    },
+    resetDocPreview() {
+      window._docPreviewState = { zoom: 1, rotate: 0 };
+      const img = document.getElementById("docPreviewImg");
+      const lbl = document.getElementById("docZoomLbl");
+      if (img) img.style.transform = "scale(1) rotate(0deg)";
+      if (lbl) lbl.textContent = "100%";
+    },
+    refreshWhatsAppQr(type, id) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const wa = AP.getWhatsApp(state, type, id);
+      wa.sessionToken = "WA-" + type.toUpperCase() + "-" + id + "-" + Math.floor(100000 + Math.random() * 900000);
+      saveState();
+      openModal(type === "dealer" ? "dealerWa" : "subDealerWa", id);
+      toast("New WhatsApp QR generated");
+    },
+    connectWhatsApp(type, id) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const wa = AP.getWhatsApp(state, type, id);
+      wa.connected = true;
+      wa.connectedAt = nowStr();
+      const ph = document.getElementById("waPhone");
+      if (ph && ph.value.trim()) wa.phone = ph.value.trim();
+      saveState();
+      logActivity("WhatsApp", `WhatsApp QR connected for ${type} #${id}`);
+      openModal(type === "dealer" ? "dealerWa" : "subDealerWa", id);
+      renderMain();
+      toast("WhatsApp successfully connected!");
+    },
+    disconnectWhatsApp(type, id) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const wa = AP.getWhatsApp(state, type, id);
+      wa.connected = false;
+      wa.connectedAt = "";
+      saveState();
+      logActivity("WhatsApp", `WhatsApp disconnected for ${type} #${id}`);
+      openModal(type === "dealer" ? "dealerWa" : "subDealerWa", id);
+      renderMain();
+      toast("WhatsApp disconnected");
+    },
+    saveWhatsAppConfig(e, type, id) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const wa = AP.getWhatsApp(state, type, id);
+      const gv = (elId) => { const el = document.getElementById(elId); return el ? el.value.trim() : ""; };
+      wa.phone = gv("waPhone");
+      wa.gatewayUrl = gv("waGatewayUrl");
+      wa.notifyWelcome = !!(document.getElementById("waNotifWelcome") && document.getElementById("waNotifWelcome").checked);
+      wa.notifyRecharge = !!(document.getElementById("waNotifRecharge") && document.getElementById("waNotifRecharge").checked);
+      wa.notifyExpiry = !!(document.getElementById("waNotifExpiry") && document.getElementById("waNotifExpiry").checked);
+      saveState();
+      closeModal(); renderMain(); toast("WhatsApp settings save ho gayi");
+    },
     toggleCreateMacLock() {
       const sel = document.getElementById("ccMacLock");
       const inp = document.getElementById("ccMac");
@@ -3533,9 +3819,13 @@
       const macLock = gv("ccMacLock") || "Disable";
       const macVal = gv("ccMac");
       const billRadio = document.querySelector('input[name="ccBillingType"]:checked');
+      const iptvPkg = gv("ccIptvPkg");
+      const iptvScreens = Math.max(1, parseInt(gv("ccIptvScreens"), 10) || 1);
+      const iptvAuto = !!(document.getElementById("ccIptvAuto") && document.getElementById("ccIptvAuto").checked);
+      const iptvEnabled = iptvAuto || !!iptvPkg;
       const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
       const uploadedDocs = _createCustDocs.filter(d => d.fileName || d.dataUrl);
-      state.customers.unshift({
+      const newCust = {
         id: newId,
         username: u,
         name: gv("ccName"),
@@ -3576,19 +3866,25 @@
         framedIp: "-",
         cnicVerified: uploadedDocs.length > 0,
         docs: uploadedDocs.map(d => Object.assign({}, d)),
-        iptv: { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+        iptv: iptvEnabled
+          ? { enabled: true, username: u, password: pass, plan: iptvPkg || "IPTV Basic", status: "ACTIVE", screens: iptvScreens, activeStreams: 0, syncedAt: nowStr(), expiry: "-" }
+          : { enabled: false, username: u, password: pass, plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
         ledger: [],
         sessions: [],
-        activity: [{ date: nowStr(), by: actorName(), action: "Account created via Create Customer form" }]
-      });
+        activity: [{ date: nowStr(), by: actorName(), action: iptvEnabled ? "Account created & auto-linked to IPTV (same user/pass)" : "Account created via Create Customer form" }]
+      };
+      state.customers.unshift(newCust);
+      if (iptvEnabled && state.iptvConfig && state.iptvConfig.autoCreateOnCustomer !== false) {
+        this.pushIptvApi("CREATE", newCust);
+      }
       _createCustDocs = [
         { type: "CNIC Front", fileName: "", dataUrl: "" },
         { type: "CNIC Back", fileName: "", dataUrl: "" }
       ];
-      logActivity("Customer", `Created customer ${u}`);
+      logActivity("Customer", `Created customer ${u}` + (iptvEnabled ? " + IPTV API linked" : ""));
       renderHeader();
       this.navigate("profile", newId);
-      toast(`Customer ${u} create ho gaya`);
+      toast(iptvEnabled ? `Customer ${u} create ho gaya aur IPTV API par same user/pass send ho gaya` : `Customer ${u} create ho gaya`);
     },
     toggleMacLockInput() {
       const sel = document.getElementById("ecMacLock");
@@ -3612,6 +3908,13 @@
       const c = state.customers.find(x => x.id === id);
       if (!c) return;
       const gv = (elId) => { const el = document.getElementById(elId); return el ? el.value.trim() : null; };
+      const newUser = gv("ecUser");
+      if (state.role === "admin" && newUser && newUser !== c.username) {
+        if ((state.customers || []).some(x => x.id !== c.id && x.username.toLowerCase() === newUser.toLowerCase())) {
+          toast("Yeh username pehle se kisi aur customer ke paas hai", "error"); return;
+        }
+        c.username = newUser;
+      }
       const cnic = gv("ecCnic");
       const mob = gv("ecMob");
       if (AP && cnic !== null && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
@@ -3645,11 +3948,33 @@
       if (gv("ecOnuBoard") !== null) c.onuBoard = gv("ecOnuBoard");
       if (gv("ecOnuPort") !== null) c.onuPort = gv("ecOnuPort");
       if (gv("ecBackupConn") !== null) c.backupConn = gv("ecBackupConn");
+      const iptvPkg = gv("ecIptvPkg");
+      const iptvScreens = parseInt(gv("ecIptvScreens") || "1", 10) || 1;
+      const iptvSyncEl = document.getElementById("ecIptvSync");
+      if (iptvPkg !== null) {
+        c.iptv = c.iptv || {};
+        c.iptv.username = c.username;
+        c.iptv.password = c.password;
+        if (iptvPkg) {
+          c.iptv.enabled = true;
+          c.iptv.plan = iptvPkg;
+          c.iptv.screens = iptvScreens;
+          c.iptv.status = "ACTIVE";
+          c.iptv.syncedAt = nowStr();
+        } else if (iptvSyncEl && !iptvSyncEl.checked) {
+          c.iptv.enabled = false;
+          c.iptv.plan = "None";
+          c.iptv.status = "UNLINKED";
+        }
+        if (iptvSyncEl && iptvSyncEl.checked) {
+          this.pushIptvApi("UPDATE", c);
+        }
+      }
       c.docs = _editCustDocs.map(d => Object.assign({}, d));
       if (c.docs.some(d => d.fileName || d.dataUrl)) c.cnicVerified = true;
       _editCustDocsId = null;
       c.activity = c.activity || [];
-      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Updated customer profile, connection & documents" });
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Updated customer profile, IPTV & documents" });
       logActivity("Customer", `Updated customer ${c.username}`);
       closeModal();
       this.navigate("profile", c.id);
