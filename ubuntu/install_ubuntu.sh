@@ -184,14 +184,30 @@ if command -v ufw >/dev/null 2>&1 && ufw status | grep -qi "Status: active"; the
   ufw allow 3799/udp || true
 fi
 
-chmod +x "${APP_DIR}/ubuntu/live_sync_ubuntu.sh"
+chmod +x "${APP_DIR}/ubuntu/live_sync_ubuntu.sh" "${APP_DIR}/ubuntu/enable_live_sync.sh"
 cat > /etc/systemd/system/airnova-live-sync.service <<UNIT
 [Unit]
 Description=AirNova ISP Zero-Downtime GitHub Live Sync
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=oneshot
 ExecStart=/usr/bin/bash ${APP_DIR}/ubuntu/live_sync_ubuntu.sh
+UNIT
+
+cat > /etc/systemd/system/airnova-live-sync-boot.service <<UNIT
+[Unit]
+Description=AirNova ISP Auto-Sync Immediately on Server Boot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bash ${APP_DIR}/ubuntu/live_sync_ubuntu.sh --on-boot
+
+[Install]
+WantedBy=multi-user.target
 UNIT
 
 cat > /etc/systemd/system/airnova-live-sync.timer <<TIMER
@@ -199,8 +215,9 @@ cat > /etc/systemd/system/airnova-live-sync.timer <<TIMER
 Description=Run AirNova Zero-Downtime GitHub Live Sync every 30s
 
 [Timer]
-OnBootSec=20s
+OnBootSec=15s
 OnUnitActiveSec=30s
+Persistent=true
 Unit=airnova-live-sync.service
 
 [Install]
@@ -208,6 +225,7 @@ WantedBy=timers.target
 TIMER
 
 systemctl daemon-reload
+systemctl enable airnova-live-sync-boot.service
 systemctl enable --now airnova-live-sync.timer
 
 echo "[8/8] Installing Cron Jobs (Auto-Expire, Scheduled Packages, Daily Email Backup)..."
