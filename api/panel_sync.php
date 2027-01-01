@@ -1,23 +1,35 @@
 <?php
 /**
- * AirNova ISP — Upstream ISP Panel <-> Local FreeRADIUS Sync Bridge
- * Supports Pakistan ISP Panels (Transworld isp.tes.com.pk, National Broadband, Nayatel, StormFiber, PTCL)
+ * AirNova ISP — Upstream ISP Panel <-> Local FreeRADIUS 2-Way Sync Bridge
+ * Works WITH or WITHOUT upstream API key via the AirNova Chrome Extension
+ * (requires user to be logged in to isp.tes.com.pk / partner.nationalbroadband.pk in Google Chrome).
  *
- * Actions:
- *   GET  /api/panel_sync.php                    -> List recent panel_sync_logs
- *   POST /api/panel_sync.php { action: 'sync_event', provider, event, username, password, ... }
- *   POST /api/panel_sync.php { action: 'sync_batch', provider, rows: [ ... ] }
- *
- * External Webhook Auth:
- *   Either logged-in portal session OR header `X-Panel-Secret: <secret>` (default: airnova-panel-sync-2026)
+ * GET  /api/panel_sync.php                          -> Recent panel_sync_logs
+ * GET  /api/panel_sync.php?mode=status              -> Live Chrome login status + logs + outbound queue
+ * GET  /api/panel_sync.php?mode=pending_outbound    -> Chrome Extension polls pending RADIUS -> Panel tasks
+ * POST /api/panel_sync.php { action: 'heartbeat', provider, logged_in, tab_url }
+ * POST /api/panel_sync.php { action: 'sync_event', provider, event, username, ... }
+ * POST /api/panel_sync.php { action: 'sync_batch', provider, rows: [...] }
+ * POST /api/panel_sync.php { action: 'queue_outbound', provider, event, username, ... }
+ * POST /api/panel_sync.php { action: 'complete_outbound', id, status, detail }
  */
 declare(strict_types=1);
+
+// CORS headers so local Chrome Extension can call http://127.0.0.1:8080/api/panel_sync.php
+header('Access-Control-Allow-Origin: *');
+header('Access-Control-Allow-Methods: GET, POST, OPTIONS');
+header('Access-Control-Allow-Headers: Content-Type, X-Panel-Secret');
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+    http_response_code(204);
+    exit;
+}
+
 require_once __DIR__ . '/bootstrap.php';
 
 $pdo = db();
 $drv = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
 
-// Auto-create panel_sync_logs table (SQLite & MySQL compatible)
+// Auto-create sync tables (SQLite & MySQL compatible)
 try {
     if ($drv === 'sqlite') {
         $pdo->exec("
@@ -31,6 +43,29 @@ try {
                 status TEXT DEFAULT 'SUCCESS',
                 detail TEXT DEFAULT '',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS panel_extension_status (
+                provider TEXT PRIMARY KEY,
+                logged_in INTEGER DEFAULT 0,
+                tab_url TEXT DEFAULT '',
+                last_seen TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS panel_outbound_queue (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                provider TEXT NOT NULL,
+                event_type TEXT NOT NULL,
+                username TEXT NOT NULL,
+                password TEXT DEFAULT '',
+                package_code TEXT DEFAULT '',
+                expires_at TEXT DEFAULT '',
+                status TEXT DEFAULT 'PENDING',
+                detail TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         ");
     } else {
@@ -47,21 +82,44 @@ try {
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS panel_extension_status (
+                provider VARCHAR(120) PRIMARY KEY,
+                logged_in TINYINT(1) DEFAULT 0,
+                tab_url VARCHAR(255) DEFAULT '',
+                last_seen DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS panel_outbound_queue (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                provider VARCHAR(120) NOT NULL,
+                event_type VARCHAR(32) NOT NULL,
+                username VARCHAR(80) NOT NULL,
+                password VARCHAR(120) DEFAULT '',
+                package_code VARCHAR(80) DEFAULT '',
+                expires_at VARCHAR(40) DEFAULT '',
+                status VARCHAR(24) DEFAULT 'PENDING',
+                detail TEXT,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
     }
 } catch (Throwable $e) {
     // Ignore if already exists
 }
 
-// Auth: either active portal session OR valid X-Panel-Secret webhook token
+// Auth: either active portal session OR valid X-Panel-Secret (used by Chrome Extension)
 $user = current_user();
 $method = $_SERVER['REQUEST_METHOD'];
 $body = ($method === 'POST') ? read_json_body() : [];
 
 if (!$user) {
     $expectedSecret = $CONFIG['panel_sync_secret'] ?? 'airnova-panel-sync-2026';
-    $givenSecret = $_SERVER['HTTP_X_PANEL_SECRET'] ?? ($body['secret'] ?? '');
+    $givenSecret = $_SERVER['HTTP_X_PANEL_SECRET'] ?? ($_GET['secret'] ?? ($body['secret'] ?? ''));
     if ($givenSecret !== '' && hash_equals($expectedSecret, (string)$givenSecret)) {
-        $user = ['id' => 1, 'username' => 'panel_webhook', 'role' => 'super_admin'];
+        $user = ['id' => 1, 'username' => 'chrome_extension', 'role' => 'super_admin'];
     } else {
         json_response(['ok' => false, 'error' => 'Unauthorized (login or valid X-Panel-Secret required)'], 401);
     }
@@ -93,7 +151,7 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
 
     $radiusActions = [];
 
-    // 1) Sync FreeRADIUS radcheck (Cleartext-Password, Expiration, Auth-Type := Reject)
+    // 1) Sync FreeRADIUS radcheck
     try {
         if ($pass !== '') {
             $pdo->prepare("DELETE FROM radcheck WHERE username = ? AND attribute = 'Cleartext-Password'")->execute([$u]);
@@ -117,11 +175,9 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
                 $radiusActions[] = "Expiration:{$radExp}";
             }
         }
-    } catch (Throwable $e) {
-        // radcheck table optional in minimal setups
-    }
+    } catch (Throwable $e) {}
 
-    // 2) Sync radusergroup (Package profile)
+    // 2) Sync radusergroup
     if ($pkg !== '') {
         try {
             $pdo->prepare('DELETE FROM radusergroup WHERE username = ?')->execute([$u]);
@@ -130,7 +186,7 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
         } catch (Throwable $e) {}
     }
 
-    // 3) Sync radreply (Static IP if provided)
+    // 3) Sync radreply
     if ($framedIp !== '' && $framedIp !== '-') {
         try {
             $pdo->prepare("DELETE FROM radreply WHERE username = ? AND attribute = 'Framed-IP-Address'")->execute([$u]);
@@ -139,7 +195,7 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
         } catch (Throwable $e) {}
     }
 
-    // 4) Upsert customers table if present
+    // 4) Upsert customers table
     try {
         $chk = $pdo->prepare('SELECT id FROM customers WHERE LOWER(username) = LOWER(?) LIMIT 1');
         $chk->execute([$u]);
@@ -151,9 +207,7 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
             $pdo->prepare('INSERT INTO customers (reseller_id, username, pppoe_password, full_name, mobile, profile_status, expiration_at) VALUES (1, ?, ?, ?, ?, ?, ?)')
                 ->execute([$u, $pass ?: 'user1234', $fullName, $mobile, $profileStatus, $expiry ?: null]);
         }
-    } catch (Throwable $e) {
-        // Ignore if schema differs
-    }
+    } catch (Throwable $e) {}
 
     $actSummary = implode(' | ', $radiusActions) ?: 'RADIUS Synced';
     $detail = "{$provider} -> {$event} ({$profileStatus})" . ($pkg ? " [{$pkg}]" : '');
@@ -171,12 +225,85 @@ function sync_user_to_radius(PDO $pdo, array $item): array {
 }
 
 if ($method === 'GET') {
+    $mode = $_GET['mode'] ?? 'logs';
+
+    if ($mode === 'pending_outbound') {
+        $provider = trim((string)($_GET['provider'] ?? ''));
+        if ($provider !== '') {
+            $st = $pdo->prepare("SELECT * FROM panel_outbound_queue WHERE status = 'PENDING' AND provider = ? ORDER BY id ASC LIMIT 20");
+            $st->execute([$provider]);
+            $tasks = $st->fetchAll();
+        } else {
+            $tasks = $pdo->query("SELECT * FROM panel_outbound_queue WHERE status = 'PENDING' ORDER BY id ASC LIMIT 20")->fetchAll();
+        }
+        json_response(['ok' => true, 'tasks' => $tasks]);
+    }
+
+    if ($mode === 'status') {
+        $ext = $pdo->query('SELECT * FROM panel_extension_status ORDER BY last_seen DESC')->fetchAll();
+        $now = time();
+        foreach ($ext as &$e) {
+            $seenTs = strtotime((string)($e['last_seen'] ?? ''));
+            $e['online'] = ($seenTs && ($now - $seenTs) <= 45);
+            $e['logged_in'] = (bool)$e['logged_in'] && $e['online'];
+        }
+        $logs = $pdo->query('SELECT * FROM panel_sync_logs ORDER BY id DESC LIMIT 50')->fetchAll();
+        $outbound = $pdo->query('SELECT * FROM panel_outbound_queue ORDER BY id DESC LIMIT 30')->fetchAll();
+        json_response(['ok' => true, 'extension_status' => $ext, 'logs' => $logs, 'outbound' => $outbound]);
+    }
+
     $logs = $pdo->query('SELECT * FROM panel_sync_logs ORDER BY id DESC LIMIT 100')->fetchAll();
     json_response(['ok' => true, 'logs' => $logs]);
 }
 
 if ($method === 'POST') {
     $action = $body['action'] ?? 'sync_event';
+
+    if ($action === 'heartbeat') {
+        $provider = trim((string)($body['provider'] ?? ''));
+        if ($provider === '') json_response(['ok' => false, 'error' => 'provider required'], 422);
+        $loggedIn = !empty($body['logged_in']) ? 1 : 0;
+        $tabUrl = trim((string)($body['tab_url'] ?? ''));
+        $nowTs = date('Y-m-d H:i:s');
+        if ($drv === 'sqlite') {
+            $pdo->prepare('INSERT INTO panel_extension_status (provider, logged_in, tab_url, last_seen) VALUES (?, ?, ?, ?) ON CONFLICT(provider) DO UPDATE SET logged_in = excluded.logged_in, tab_url = excluded.tab_url, last_seen = excluded.last_seen')
+                ->execute([$provider, $loggedIn, $tabUrl, $nowTs]);
+        } else {
+            $pdo->prepare('INSERT INTO panel_extension_status (provider, logged_in, tab_url, last_seen) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE logged_in = VALUES(logged_in), tab_url = VALUES(tab_url), last_seen = VALUES(last_seen)')
+                ->execute([$provider, $loggedIn, $tabUrl, $nowTs]);
+        }
+        json_response(['ok' => true, 'provider' => $provider, 'logged_in' => (bool)$loggedIn, 'time' => $nowTs]);
+    }
+
+    if ($action === 'queue_outbound') {
+        $provider = trim((string)($body['provider'] ?? 'Transworld Home (TES)'));
+        $event    = strtoupper(trim((string)($body['event'] ?? 'ACTIVATE')));
+        $u        = trim((string)($body['username'] ?? ''));
+        if ($u === '') json_response(['ok' => false, 'error' => 'username required'], 422);
+        $nowTs = date('Y-m-d H:i:s');
+        $pdo->prepare('INSERT INTO panel_outbound_queue (provider, event_type, username, password, package_code, expires_at, status, detail, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([
+                $provider, $event, $u,
+                trim((string)($body['password'] ?? '')),
+                trim((string)($body['package_code'] ?? '')),
+                trim((string)($body['expires_at'] ?? '')),
+                'PENDING',
+                'Waiting for logged-in Chrome tab...',
+                $nowTs, $nowTs
+            ]);
+        json_response(['ok' => true, 'id' => (int)$pdo->lastInsertId(), 'status' => 'PENDING']);
+    }
+
+    if ($action === 'complete_outbound') {
+        $id = (int)($body['id'] ?? 0);
+        if ($id <= 0) json_response(['ok' => false, 'error' => 'valid id required'], 422);
+        $st = strtoupper(trim((string)($body['status'] ?? 'DONE')));
+        $detail = trim((string)($body['detail'] ?? ''));
+        $nowTs = date('Y-m-d H:i:s');
+        $pdo->prepare('UPDATE panel_outbound_queue SET status = ?, detail = ?, updated_at = ? WHERE id = ?')
+            ->execute([$st, $detail, $nowTs, $id]);
+        json_response(['ok' => true, 'id' => $id, 'status' => $st]);
+    }
 
     if ($action === 'sync_event') {
         $res = sync_user_to_radius($pdo, $body);

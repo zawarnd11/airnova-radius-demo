@@ -686,6 +686,35 @@
           </div>
         </div>
         <div class="panel-body">
+          <!-- Chrome Browser Auto-Sync (Without API Key — Login Required in Google Chrome) -->
+          <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;padding:12px;margin-bottom:14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <strong style="font-size:13px;color:#14532d;">Google Chrome 2-Way Auto-Sync (Without API Key — Chrome Login Lazmi)</strong>
+                <div style="font-size:11.5px;color:#166534;">
+                  Bilkul Pakistani ISP tareeqay se: Chrome mai <code>isp.tes.com.pk</code> ya <code>partner.nationalbroadband.pk</code> par login rahein — jese hi package activate / expire / new user banayein (ya AirNova RADIUS mai activate karein), dono aapas mai auto-sync ho jayenge. <strong>Agar Chrome mai login nahi hoga to sync kaam nahi karega.</strong>
+                </div>
+              </div>
+              <button type="button" onclick="AN.refreshChromePanelStatus()" class="btn btn-xs btn-success">↻ Check Chrome Login Status</button>
+            </div>
+            <div id="chromeExtStatusBox" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px;font-size:12px;">
+              ${(state.chromePanelStatus && state.chromePanelStatus.length)
+                ? state.chromePanelStatus.map(st => `
+                    <span class="badge ${st.logged_in ? "badge-active" : "badge-danger"}">
+                      ${st.logged_in ? "● Chrome Logged In:" : "● Chrome Not Logged In:"} ${esc(st.provider)}
+                    </span>
+                  `).join("")
+                : `<span class="badge badge-warning">● Chrome Extension Waiting — Load unpacked folder: <code>chrome-extension</code></span>`}
+            </div>
+            <div style="font-size:11.5px;color:#334155;background:#ffffff;border:1px solid #dcfce7;border-radius:5px;padding:8px 10px;">
+              <strong>Chrome Extension Install (1-Time, 10 Seconds):</strong>
+              1) Chrome mai <code>chrome://extensions</code> kholein →
+              2) Top-right <strong>Developer mode</strong> ON karein →
+              3) <strong>Load unpacked</strong> par click kar ke apna folder <code>E:\\Training Softwar\\airnova\\Reduis\\chrome-extension</code> select karein →
+              4) <code>isp.tes.com.pk</code> ya <code>partner.nationalbroadband.pk</code> par login karein!
+            </div>
+          </div>
+
           <!-- Upstream Panel -> Local RADIUS Auto-Sync Bridge Config -->
           <div style="background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;padding:12px;margin-bottom:14px;">
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">

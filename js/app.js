@@ -3695,6 +3695,7 @@
       state.dealerBalance -= p.dealerRate;
       const exp = futureExpiry30();
       c.pkg = p.code; c.profileStatus = "ACTIVE"; c.expiry = exp; c.expirySoon = false; c.lastRenewed = nowStr(); c.lastRenewedBy = actorName();
+      this.queuePanelOutbound("Transworld Home (TES)", "ACTIVATE", c);
       c.balance -= p.customerRate;
       c.ledger.unshift({ date: nowStr(), desc: `Recharge (${p.code})`, debit: p.customerRate, credit: 0, bal: c.balance });
       if (paid > 0) { c.balance += paid; c.ledger.unshift({ date: nowStr(), desc: `${method} Payment`, debit: 0, credit: paid, bal: c.balance }); }
@@ -4789,6 +4790,53 @@
       state.panelSyncConfig[key] = !!val;
       saveState();
       toast("Panel RADIUS sync rule updated");
+    },
+    async refreshChromePanelStatus() {
+      if (!window.AIRNOVA_PHP_SESSION) {
+        toast("Chrome status check karne ke liye PHP server (http://127.0.0.1:8080/index.php) par kholein", "warning");
+        return;
+      }
+      try {
+        const res = await fetch("api/panel_sync.php?mode=status", { credentials: "same-origin" });
+        const d = await res.json();
+        if (d && d.ok) {
+          state.chromePanelStatus = d.extension_status || [];
+          if (Array.isArray(d.logs) && d.logs.length) {
+            state.panelSyncLogs = d.logs.map(l => ({
+              time: l.created_at,
+              provider: l.provider,
+              event: l.event_type,
+              username: l.username,
+              radiusAction: l.radius_action || l.detail,
+              status: l.status || "SYNCED"
+            }));
+          }
+          renderMain();
+          const loggedCnt = state.chromePanelStatus.filter(x => x.logged_in).length;
+          toast(loggedCnt > 0 ? `Chrome Extension Connected (${loggedCnt} panel logged in)` : "Chrome Extension mai koi panel login nahi mila — pehle Chrome mai login karein", loggedCnt > 0 ? "" : "warning");
+        }
+      } catch (err) {
+        toast("Status check failed: " + err.message, "error");
+      }
+    },
+    async queuePanelOutbound(provider, event, cust) {
+      if (!window.AIRNOVA_PHP_SESSION || !cust) return;
+      try {
+        await fetch("api/panel_sync.php", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({
+            action: "queue_outbound",
+            provider: provider || "Transworld Home (TES)",
+            event: event || "ACTIVATE",
+            username: cust.username,
+            password: cust.password || "",
+            package_code: cust.pkg || "",
+            expires_at: cust.expiry || ""
+          })
+        });
+      } catch (_) {}
     },
     _applyPanelSyncLocal(providerName, item) {
       const u = String(item.username || "").trim();

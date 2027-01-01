@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "AirNova ISP — Chrome Panel ↔ RADIUS Auto-Sync",
+  "version": "1.0.0",
+  "description": "2-Way Auto-Sync between logged-in Pakistan ISP Panels (Transworld isp.tes.com.pk, National Broadband) and local AirNova RADIUS without API keys.",
+  "permissions": ["storage", "tabs", "alarms"],
+  "host_permissions": [
+    "https://isp.tes.com.pk/*",
+    "https://partner.nationalbroadband.pk/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AirNova Panel Sync"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://isp.tes.com.pk/*",
+        "https://partner.nationalbroadband.pk/*"
+      ],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
