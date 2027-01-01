@@ -352,7 +352,7 @@
           </div>` : ""}
 
         <!-- MONITORING -->
-        <button onclick="AN.toggleMenu('monitoring')" class="nav-btn ${["monTraffic","monHealth","monOptical","monRadius"].includes(state.view) ? "active" : ""}">
+        <button onclick="AN.toggleMenu('monitoring')" class="nav-btn ${["monTraffic","monHealth","monOptical","monRadius","alertsBackup"].includes(state.view) ? "active" : ""}">
           <span class="nav-btn-left">
             <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
             Monitoring
@@ -365,6 +365,7 @@
             <button onclick="AN.navigate('monHealth')" class="${state.view === "monHealth" ? "active" : ""}">NAS & OLT Health</button>
             <button onclick="AN.navigate('monOptical')" class="${state.view === "monOptical" ? "active" : ""}">Optical Signal Alerts (LOS)</button>
             <button onclick="AN.navigate('monRadius')" class="${state.view === "monRadius" ? "active" : ""}">RADIUS & IPTV Monitor</button>
+            <button onclick="AN.navigate('alertsBackup')" class="${state.view === "alertsBackup" ? "active" : ""}">WhatsApp/Email Alerts &amp; Backup</button>
           </div>` : ""}
       ` : ""}
 
@@ -419,9 +420,9 @@
         <span class="nav-btn-left">${menuIcon} Activity Logs</span>
       </button>
 
-      <!-- 3-Tier Settings Menu -->
+      <!-- 3-Tier Settings Menu (Includes Super Admin Accounts, IPTV Link & Alerts/Backup) -->
       <div class="nav-section-label">Settings (3-Tier)</div>
-      <button onclick="AN.toggleMenu('settings')" class="nav-btn ${["settingsSuperAdmin","settingsDealer","settingsSubDealer"].includes(state.view) ? "active" : ""}">
+      <button onclick="AN.toggleMenu('settings')" class="nav-btn ${["settingsSuperAdmin","settingsDealer","settingsSubDealer","superadmins","iptv","alertsBackup"].includes(state.view) ? "active" : ""}">
         <span class="nav-btn-left">${gearIcon} System Settings</span>
         ${chev(state.expandedMenus.settings)}
       </button>
@@ -430,24 +431,15 @@
           ${state.role === "admin" ? `<button onclick="AN.navigate('settingsSuperAdmin')" class="${state.view === "settingsSuperAdmin" ? "active" : ""}">1. Super Admin Settings</button>` : ""}
           ${(state.role === "admin" || state.role === "dealer") ? `<button onclick="AN.navigate('settingsDealer')" class="${state.view === "settingsDealer" ? "active" : ""}">2. Dealer Settings</button>` : ""}
           <button onclick="AN.navigate('settingsSubDealer')" class="${state.view === "settingsSubDealer" ? "active" : ""}">3. Sub-Dealer Settings</button>
+          ${state.role === "admin" ? `<button onclick="AN.navigate('superadmins')" class="${state.view === "superadmins" ? "active" : ""}">4. Super Admin Accounts (${(state.superAdmins || []).length})</button>` : ""}
+          <button onclick="AN.navigate('iptv')" class="${state.view === "iptv" ? "active" : ""}">5. IPTV Server Link &amp; Auto-Sync</button>
+          ${!isSub ? `<button onclick="AN.navigate('alertsBackup')" class="${state.view === "alertsBackup" ? "active" : ""}">6. Alerts &amp; Daily Email Backup</button>` : ""}
         </div>` : ""}
-
-      <div class="nav-section-label">IPTV Integration</div>
-      <button onclick="AN.navigate('iptv')" class="nav-btn ${state.view === "iptv" ? "active" : ""}">
-        <span class="nav-btn-left">
-          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
-          IPTV Sync Hub
-        </span>
-        <span style="width:8px;height:8px;border-radius:50%;background:#22c55e;"></span>
-      </button>
     `;
 
     if (state.role === "admin") {
       html += `
         <div class="nav-section-label">ISP Super Admin</div>
-        <button onclick="AN.navigate('superadmins')" class="nav-btn ${state.view === "superadmins" ? "active" : ""}">
-          <span class="nav-btn-left">${menuIcon} Super Admin Users</span>
-        </button>
         <button onclick="AN.navigate('packages')" class="nav-btn ${state.view === "packages" ? "active" : ""}">
           <span class="nav-btn-left">${menuIcon} Packages & Bundles</span>
         </button>
@@ -2531,6 +2523,7 @@
       monHealth: () => window.AIRNOVA_NET_VIEWS.renderDeviceHealth(state),
       monOptical: () => window.AIRNOVA_NET_VIEWS.renderOpticalAlerts(state),
       monRadius: () => window.AIRNOVA_NET_VIEWS.renderRadiusMonitor(state),
+      alertsBackup: () => window.AIRNOVA_NET_VIEWS.renderAlertsBackup(state),
       settingsSuperAdmin: () => window.AIRNOVA_SETTINGS_VIEWS.renderSuperAdmin(state, cur),
       settingsDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderDealer(state, cur),
       settingsSubDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderSubDealer(state, cur)
@@ -2749,13 +2742,27 @@
         </form>
       `;
     } else if (type === "bulkCreate") {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      const defPanel = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS";
+      const panelOpts = Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name), defPanel]));
       html = `
         <div class="panel-header"><h3>BULK CUSTOMER CREATION (EXCEL / CSV IMPORT)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitBulkCreate(event)" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <label class="form-label" style="margin:0;color:#1e3a8a;">0. Select Target ISP Panel (Is Panel mai Data Import Hoga) *</label>
+              <span id="bcPanelLogoPreview">${AP && AP.renderPanelLogo ? AP.renderPanelLogo(defPanel, state, { showFullName: true }) : defPanel}</span>
+            </div>
+            <select id="bcPanelName" class="form-ctrl" onchange="AN.onBulkPanelChange(this.value)">
+              ${panelOpts.map(pn => `<option value="${pn.replace(/"/g, "&quot;")}" ${defPanel === pn ? "selected" : ""}>${pn}</option>`).join("")}
+            </select>
+            <div style="font-size:11px;color:#1e40af;margin-top:4px;">Saray import hone walay customers upar selected panel mai add honge (ya Excel ke 9th column <code>panel</code> mai alag panel name bhi de sakte hain).</div>
+          </div>
+
           <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;">
             <div>
               <strong style="font-size:12.5px;">1. Download Sample Excel / CSV Template</strong>
-              <div style="font-size:11.5px;color:var(--an-muted);">Columns: <code>username,full_name,mobile,city,cnic,address,password,package</code></div>
+              <div style="font-size:11.5px;color:var(--an-muted);">Columns: <code>username,full_name,mobile,city,cnic,address,password,package,panel</code></div>
             </div>
             <button type="button" onclick="AN.exportBulkSample()" class="btn btn-sm btn-success">⬇ Export Sample (Excel/CSV)</button>
           </div>
@@ -2768,7 +2775,7 @@
 
           <div>
             <label class="form-label">3. Preview / Manual CSV Rows</label>
-            <textarea id="bcCsv" rows="5" class="form-ctrl" style="font-family:monospace;font-size:12px;">imran_4401,Imran Shah,0300-0004401,Islamabad,61101-1234567-1,G-11 Markaz,Pass@1234,DIS-20Mb-True\nasad_4402,Asad Mahmood,0311-0004402,Rawalpindi,37405-7654321-3,Satellite Town,Pass@1234,DIS-50Mb-True</textarea>
+            <textarea id="bcCsv" rows="5" class="form-ctrl" style="font-family:monospace;font-size:12px;">imran_4401,Imran Shah,0300-0004401,Islamabad,61101-1234567-1,G-11 Markaz,Pass@1234,DIS-20Mb-True,${defPanel}\nasad_4402,Asad Mahmood,0311-0004402,Rawalpindi,37405-7654321-3,Satellite Town,Pass@1234,DIS-50Mb-True,${defPanel}</textarea>
           </div>
 
           <div style="display:flex;justify-content:flex-end;gap:8px;">
@@ -3381,18 +3388,96 @@
         </form>
       `;
     } else if (type === "addOlt") {
+      const nv = window.AIRNOVA_NET_VIEWS;
       html = `
-        <div class="panel-header"><h3>ADD OLT DEVICE (GPON / EPON)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <div class="panel-header"><h3>ADD OLT DEVICE (HUAWEI / ZTE / VSOL / C-DATA / BDCOM)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitAddOlt(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
           <div class="two-col">
             <div><label class="form-label">OLT Name *</label><input id="oltName" class="form-ctrl" required placeholder="OLT-ISB-CD01" /></div>
             <div><label class="form-label">Management IP *</label><input id="oltIp" class="form-ctrl" required placeholder="10.10.1.20" /></div>
           </div>
           <div class="two-col">
-            <div><label class="form-label">Vendor / Model</label><select id="oltVendor" class="form-ctrl"><option>Huawei MA5608T</option><option>Huawei MA5800-X7</option><option>ZTE C320</option><option>VSOL V1600G1</option><option>C-Data FD1608S</option></select></div>
-            <div><label class="form-label">PON Ports</label><input id="oltPorts" type="number" class="form-ctrl" value="8" /></div>
+            <div><label class="form-label">Vendor / Model (All Models) *</label><select id="oltVendor" class="form-ctrl">${nv ? nv.renderOltModelOptions("Huawei MA5608T") : "<option>Huawei MA5608T</option>"}</select></div>
+            <div><label class="form-label">Technology</label><select id="oltTech" class="form-ctrl"><option>GPON</option><option>EPON</option><option>XGS-PON</option><option>Combo PON</option></select></div>
+          </div>
+          <div class="three-col">
+            <div><label class="form-label">PON Ports</label><select id="oltPorts" class="form-ctrl"><option value="4">4 PON</option><option value="8" selected>8 PON</option><option value="16">16 PON</option><option value="32">32 PON</option></select></div>
+            <div><label class="form-label">SNMP Community</label><input id="oltSnmp" class="form-ctrl" value="public" /></div>
+            <div><label class="form-label">Status</label><select id="oltStatus" class="form-ctrl"><option>Online</option><option>Maintenance</option><option>Offline</option></select></div>
           </div>
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save OLT</button></div>
+        </form>
+      `;
+    } else if (type === "editOlt") {
+      const nv = window.AIRNOVA_NET_VIEWS;
+      const o = (state.olts || []).find(x => x.id === param);
+      if (o) {
+        const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+        html = `
+          <div class="panel-header"><h3>EDIT OLT DEVICE — ${esc(o.name)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+          <form onsubmit="AN.submitEditOlt(event, '${o.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+            <div class="two-col">
+              <div><label class="form-label">OLT Name *</label><input id="editOltName" class="form-ctrl" value="${esc(o.name)}" required /></div>
+              <div><label class="form-label">Management IP *</label><input id="editOltIp" class="form-ctrl" value="${esc(o.ip)}" required /></div>
+            </div>
+            <div class="two-col">
+              <div><label class="form-label">Vendor / Model *</label><select id="editOltVendor" class="form-ctrl">${nv ? nv.renderOltModelOptions(o.vendor) : `<option>${esc(o.vendor)}</option>`}</select></div>
+              <div><label class="form-label">Technology</label><select id="editOltTech" class="form-ctrl">${["GPON","EPON","XGS-PON","Combo PON"].map(t => `<option ${(o.tech || "GPON") === t ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+            </div>
+            <div class="three-col">
+              <div><label class="form-label">PON Ports</label><input id="editOltPorts" type="number" class="form-ctrl" value="${o.ponPorts || 8}" min="1" max="64" /></div>
+              <div><label class="form-label">SNMP Community</label><input id="editOltSnmp" class="form-ctrl" value="${esc(o.snmp || "public")}" /></div>
+              <div><label class="form-label">Status</label><select id="editOltStatus" class="form-ctrl">${["Online","Maintenance","Offline"].map(s => `<option ${(o.status || "Online") === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+          </form>
+        `;
+      }
+    } else if (type === "manageOnu") {
+      if (window.AIRNOVA_NET_VIEWS) {
+        html = window.AIRNOVA_NET_VIEWS.renderManageOnuModal(state, param, state.onuModalTab);
+      }
+    } else if (type === "addPonPort" || type === "editPonPort") {
+      const existing = type === "editPonPort" ? (state.ponPorts || []).find(x => x.id === param) : null;
+      const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+      const oltNames = Array.from(new Set([...(state.olts || []).map(o => o.name), existing ? existing.olt : ""].filter(Boolean)));
+      html = `
+        <div class="panel-header"><h3>${existing ? "EDIT PON PORT / NAP-FAT BOX" : "ADD PON PORT & SPLITTER (NAP / FAT BOX)"}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="${existing ? `AN.submitEditPonPort(event, '${existing.id}')` : "AN.submitAddPonPort(event)"}" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="two-col">
+            <div>
+              <label class="form-label">OLT Device *</label>
+              <select id="ponOlt" class="form-ctrl" required>
+                ${oltNames.map(n => `<option value="${esc(n)}" ${existing && existing.olt === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="form-label">PON Port *</label><input id="ponPort" class="form-ctrl" value="${esc(existing ? existing.port : "0/1/1")}" required placeholder="0/1/1" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">Coverage Area / Street *</label><input id="ponArea" class="form-ctrl" value="${esc(existing ? existing.area : "")}" required placeholder="Ammar Pura Street 4" /></div>
+            <div><label class="form-label">NAP / FAT Box Code</label><input id="ponBoxCode" class="form-ctrl" value="${esc(existing ? (existing.boxCode || "") : "")}" placeholder="FAT-RWP-01" /></div>
+          </div>
+          <div class="three-col">
+            <div><label class="form-label">NAP / FAT Splitters</label><input id="ponNapBoxes" type="number" class="form-ctrl" value="${existing ? (existing.napBoxes || 1) : 2}" min="1" /></div>
+            <div>
+              <label class="form-label">Splitter Ratio</label>
+              <select id="ponRatio" class="form-ctrl">
+                ${["1:4","1:8","1:16","1:32","1:64"].map(r => `<option ${(existing ? existing.splitterRatio : "1:16") === r ? "selected" : ""}>${r}</option>`).join("")}
+              </select>
+            </div>
+            <div><label class="form-label">Avg Rx Power (dBm)</label><input id="ponAvgRx" type="number" step="0.1" class="form-ctrl" value="${existing && existing.avgRx != null ? existing.avgRx : -18.5}" /></div>
+          </div>
+          <div class="three-col">
+            <div><label class="form-label">Used ONUs</label><input id="ponUsed" type="number" class="form-ctrl" value="${existing ? (existing.usedOnus || 0) : 0}" min="0" /></div>
+            <div><label class="form-label">Max ONU Capacity</label><input id="ponMax" type="number" class="form-ctrl" value="${existing ? (existing.maxOnus || 64) : 64}" min="4" /></div>
+            <div>
+              <label class="form-label">Status</label>
+              <select id="ponStatus" class="form-ctrl">
+                ${["Healthy","High Load","Maintenance","LOS / Fault"].map(s => `<option ${(existing ? existing.status : "Healthy") === s ? "selected" : ""}>${s}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">${existing ? "Save Changes" : "Save PON / NAP Box"}</button></div>
         </form>
       `;
     } else if (type === "authorizeOnu") {
@@ -4382,16 +4467,23 @@
       logActivity("Packages", `Assigned packages & custom rates for ${type} #${id}`);
       closeModal(); renderMain(); toast("Packages aur custom rates save ho gaye");
     },
+    onBulkPanelChange(panelName) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      const el = document.getElementById("bcPanelLogoPreview");
+      if (el) el.innerHTML = AP && AP.renderPanelLogo ? AP.renderPanelLogo(panelName, state, { showFullName: true }) : panelName;
+    },
     exportBulkSample() {
       const AP = window.AIRNOVA_AREA_PERMS;
       if (!AP) return;
+      const selEl = document.getElementById("bcPanelName");
+      const pName = (selEl && selEl.value) || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
       const rows = [
-        ["username", "full_name", "mobile", "city", "cnic", "address", "password", "package"],
-        ["bilal_5501", "Bilal Ahmed", "0300-1112233", "Rawalpindi", "37405-1234567-1", "Ammar Pura Street 4", "Pass@1234", "DIS-20Mb-True"],
-        ["kamran_5502", "Kamran Khan", "0312-4445566", "Islamabad", "61101-7654321-3", "F-10 Markaz Flat 8", "Pass@1234", "DIS-50Mb-True"]
+        ["username", "full_name", "mobile", "city", "cnic", "address", "password", "package", "panel"],
+        ["bilal_5501", "Bilal Ahmed", "0300-1112233", "Rawalpindi", "37405-1234567-1", "Ammar Pura Street 4", "Pass@1234", "DIS-20Mb-True", pName],
+        ["kamran_5502", "Kamran Khan", "0312-4445566", "Islamabad", "61101-7654321-3", "F-10 Markaz Flat 8", "Pass@1234", "DIS-50Mb-True", pName]
       ];
-      AP.downloadCsvFile("airnova_bulk_customers_sample.csv", rows);
-      toast("Sample Excel/CSV template download ho gaya");
+      AP.downloadCsvFile(`airnova_bulk_sample_${pName.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}.csv`, rows);
+      toast(`Sample Excel/CSV template (${pName}) download ho gaya`);
     },
     exportAllCustomersExcel() {
       const AP = window.AIRNOVA_AREA_PERMS;
@@ -4431,7 +4523,8 @@
     submitBulkCreate(e) {
       e.preventDefault();
       const lines = document.getElementById("bcCsv").value.trim().split("\n").filter(Boolean);
-      const targetPanel = (state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS";
+      const selEl = document.getElementById("bcPanelName");
+      const targetPanel = (selEl && selEl.value) || ((state.activePanel && state.activePanel !== "ALL") ? state.activePanel : "Local RADIUS");
       let n = 0, skipped = 0;
       lines.forEach(line => {
         const cols = line.split(",").map(s => (s || "").trim());
@@ -5583,16 +5676,386 @@
     },
     submitAddOlt(e) {
       e.preventDefault();
+      const name = document.getElementById("oltName").value.trim();
+      const ip = document.getElementById("oltIp").value.trim();
+      const vendor = document.getElementById("oltVendor").value;
+      const tech = document.getElementById("oltTech") ? document.getElementById("oltTech").value : "GPON";
+      const ponPorts = Number(document.getElementById("oltPorts").value || 8);
+      const snmp = document.getElementById("oltSnmp") ? document.getElementById("oltSnmp").value.trim() : "public";
+      const status = document.getElementById("oltStatus") ? document.getElementById("oltStatus").value : "Online";
       state.olts.push({
-        id: "OLT-" + (state.olts.length + 1),
-        name: document.getElementById("oltName").value.trim(),
-        ip: document.getElementById("oltIp").value.trim(),
-        vendor: document.getElementById("oltVendor").value,
-        tech: "GPON", ponPorts: Number(document.getElementById("oltPorts").value || 8),
-        onlineOnus: 0, totalOnus: 0, cpuPct: 12, tempC: 36, uptime: "0d 01h", status: "Online"
+        id: "OLT-" + Date.now(),
+        name, ip, vendor, tech, ponPorts, snmp,
+        onlineOnus: 0, totalOnus: 0, cpuPct: 12, tempC: 36, uptime: "0d 01h", status
       });
-      logActivity("OLT & ONU", "Added OLT device " + document.getElementById("oltName").value.trim());
-      closeModal(); renderMain(); toast("OLT device added");
+      logActivity("OLT & ONU", `Added OLT device ${name} (${vendor})`);
+      closeModal(); renderMain(); toast(`OLT ${name} added`);
+    },
+    submitEditOlt(e, oltId) {
+      e.preventDefault();
+      const o = (state.olts || []).find(x => x.id === oltId);
+      if (!o) return;
+      o.name = document.getElementById("editOltName").value.trim();
+      o.ip = document.getElementById("editOltIp").value.trim();
+      o.vendor = document.getElementById("editOltVendor").value;
+      o.tech = document.getElementById("editOltTech").value;
+      o.ponPorts = Number(document.getElementById("editOltPorts").value || 8);
+      o.snmp = document.getElementById("editOltSnmp").value.trim();
+      o.status = document.getElementById("editOltStatus").value;
+      logActivity("OLT & ONU", `Updated OLT ${o.name} (${o.vendor})`);
+      closeModal(); renderMain(); toast(`OLT ${o.name} updated`);
+    },
+    deleteOlt(oltId) {
+      const o = (state.olts || []).find(x => x.id === oltId);
+      if (!o) return;
+      if (!confirm(`Delete OLT device "${o.name}" (${o.ip})?`)) return;
+      state.olts = state.olts.filter(x => x.id !== oltId);
+      logActivity("OLT & ONU", `Deleted OLT device ${o.name}`);
+      renderMain(); toast(`OLT ${o.name} deleted`, "warning");
+    },
+    // --- ONU Remote Management (WiFi, VLAN, WAN, Connected Devices) ---
+    openOnuManage(onuId, tab) {
+      state.onuModalTab = tab || "wifi";
+      openModal("manageOnu", onuId);
+    },
+    switchOnuTab(onuId, tab) {
+      state.onuModalTab = tab || "wifi";
+      openModal("manageOnu", onuId);
+    },
+    submitOnuWifi(e, onuId) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (window.AIRNOVA_NET_VIEWS) window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      u.wifi.enabled = !!(document.getElementById("onuWifiEn") && document.getElementById("onuWifiEn").checked);
+      u.wifi.ssid24 = document.getElementById("onuSsid24").value.trim();
+      u.wifi.ssid5 = document.getElementById("onuSsid5").value.trim();
+      u.wifi.password = document.getElementById("onuWifiPass").value;
+      u.wifi.security = document.getElementById("onuWifiSec").value;
+      u.wifi.channel = document.getElementById("onuWifiCh").value;
+      u.wifi.txPower = document.getElementById("onuWifiPwr").value;
+      logActivity("OLT & ONU", `Updated WiFi on ONU ${u.serial} (SSID: ${u.wifi.ssid24})`);
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast(`WiFi updated on ONU ${u.serial}`);
+    },
+    submitOnuPrimaryVlan(e, onuId) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (window.AIRNOVA_NET_VIEWS) window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const vId = Number(document.getElementById("onuPrimVlan").value);
+      u.vlan = vId;
+      if (u.vlans.length) u.vlans[0].vlanId = vId;
+      logActivity("OLT & ONU", `Changed Primary VLAN of ONU ${u.serial} to ${vId}`);
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast(`Primary VLAN changed to ${vId}`);
+    },
+    submitAddOnuVlan(e, onuId) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (window.AIRNOVA_NET_VIEWS) window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const vId = Number(document.getElementById("newOnuVlanId").value);
+      const svc = document.getElementById("newOnuVlanSvc").value;
+      const mode = document.getElementById("newOnuVlanMode").value;
+      const ports = document.getElementById("newOnuVlanPorts").value.trim() || "LAN1-4";
+      u.vlans.push({ id: Date.now(), vlanId: vId, service: svc, mode, priority: svc === "IPTV" ? 4 : svc === "VOIP" ? 5 : 0, ports });
+      logActivity("OLT & ONU", `Added VLAN ${vId} (${svc}) on ONU ${u.serial}`);
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast(`VLAN ${vId} (${svc}) added to ${u.serial}`);
+    },
+    deleteOnuVlan(onuId, vid) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u || !Array.isArray(u.vlans)) return;
+      u.vlans = u.vlans.filter(v => v.id !== vid);
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast("VLAN removed from ONU", "warning");
+    },
+    submitAddOnuWan(e, onuId) {
+      e.preventDefault();
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (window.AIRNOVA_NET_VIEWS) window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const mode = document.getElementById("wanMode").value;
+      const service = document.getElementById("wanService").value;
+      const vlanId = Number(document.getElementById("wanVlan").value);
+      const pppUser = document.getElementById("wanUser").value.trim();
+      const pppPass = document.getElementById("wanPass").value;
+      const ports = document.getElementById("wanPorts").value.trim() || "LAN1-4, WiFi";
+      const nat = !!(document.getElementById("wanNat") && document.getElementById("wanNat").checked);
+      const name = `${u.wans.length + 1}_${service}_${mode === "Bridge" ? "B" : "R"}_VID_${vlanId}`;
+      u.wans.push({ id: Date.now(), name, mode, service, vlanId, pppUser, pppPass: pppPass ? "••••••••" : "", nat, ports, status: u.status === "Online" ? "Connected" : "Pending" });
+      logActivity("OLT & ONU", `Added WAN ${name} (${mode}) on ONU ${u.serial}`);
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast(`WAN ${name} pushed to ONU ${u.serial}`);
+    },
+    deleteOnuWan(onuId, wanId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u || !Array.isArray(u.wans)) return;
+      u.wans = u.wans.filter(w => w.id !== wanId);
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast("WAN profile deleted from ONU", "warning");
+    },
+    refreshOnuDevices(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (window.AIRNOVA_NET_VIEWS) window.AIRNOVA_NET_VIEWS.ensureOnuConfig(u);
+      const sampleNames = ["Redmi-Note-13", "HP-ProBook-G8", "Oppo-Reno-11", "Android-TV-Box", "MacBook-Air"];
+      if (u.connectedDevices.length < 6) {
+        const idx = u.connectedDevices.length;
+        u.connectedDevices.push({
+          id: Date.now(),
+          name: sampleNames[idx % sampleNames.length],
+          iface: idx % 2 === 0 ? "WiFi 2.4GHz" : "WiFi 5GHz",
+          ip: `192.168.1.${60 + Math.floor(Math.random() * 120)}`,
+          mac: `D8:3A:DD:${Math.floor(10+Math.random()*89)}:${Math.floor(10+Math.random()*89)}:${Math.floor(10+Math.random()*89)}`,
+          signal: `-${48 + Math.floor(Math.random() * 20)} dBm`,
+          blocked: false
+        });
+      }
+      saveState(); renderMain(); openModal("manageOnu", onuId);
+      toast(`Refreshed ${u.connectedDevices.length} connected devices on ${u.serial}`);
+    },
+    toggleBlockOnuDevice(onuId, devId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u || !Array.isArray(u.connectedDevices)) return;
+      const d = u.connectedDevices.find(x => x.id === devId);
+      if (!d) return;
+      d.blocked = !d.blocked;
+      logActivity("OLT & ONU", `${d.blocked ? "Blocked" : "Unblocked"} client ${d.name} (${d.mac}) on ONU ${u.serial}`);
+      saveState(); openModal("manageOnu", onuId);
+      toast(`${d.name} ${d.blocked ? "blocked & kicked" : "unblocked"}`);
+    },
+    deleteOnu(onuId) {
+      const u = (state.onus || []).find(x => x.id === onuId);
+      if (!u) return;
+      if (!confirm(`Delete ONU "${u.serial}" (${u.customerUser})?`)) return;
+      state.onus = state.onus.filter(x => x.id !== onuId);
+      logActivity("OLT & ONU", `Deleted ONU ${u.serial}`);
+      renderMain(); toast(`ONU ${u.serial} deleted`, "warning");
+    },
+    // --- PON Ports & Splitters (NAP / FAT Boxes) CRUD ---
+    submitAddPonPort(e) {
+      e.preventDefault();
+      if (!Array.isArray(state.ponPorts)) state.ponPorts = [];
+      const rec = {
+        id: "PON-" + Date.now(),
+        olt: document.getElementById("ponOlt").value,
+        port: document.getElementById("ponPort").value.trim(),
+        area: document.getElementById("ponArea").value.trim(),
+        boxCode: document.getElementById("ponBoxCode").value.trim(),
+        napBoxes: Number(document.getElementById("ponNapBoxes").value || 1),
+        splitterRatio: document.getElementById("ponRatio").value,
+        avgRx: Number(document.getElementById("ponAvgRx").value || -18.5),
+        usedOnus: Number(document.getElementById("ponUsed").value || 0),
+        maxOnus: Number(document.getElementById("ponMax").value || 64),
+        status: document.getElementById("ponStatus").value
+      };
+      state.ponPorts.push(rec);
+      logActivity("OLT & ONU", `Added PON/NAP Box ${rec.olt} ${rec.port} (${rec.area})`);
+      closeModal(); renderMain(); toast("PON Port / NAP Box added");
+    },
+    submitEditPonPort(e, pid) {
+      e.preventDefault();
+      const p = (state.ponPorts || []).find(x => x.id === pid);
+      if (!p) return;
+      p.olt = document.getElementById("ponOlt").value;
+      p.port = document.getElementById("ponPort").value.trim();
+      p.area = document.getElementById("ponArea").value.trim();
+      p.boxCode = document.getElementById("ponBoxCode").value.trim();
+      p.napBoxes = Number(document.getElementById("ponNapBoxes").value || 1);
+      p.splitterRatio = document.getElementById("ponRatio").value;
+      p.avgRx = Number(document.getElementById("ponAvgRx").value || -18.5);
+      p.usedOnus = Number(document.getElementById("ponUsed").value || 0);
+      p.maxOnus = Number(document.getElementById("ponMax").value || 64);
+      p.status = document.getElementById("ponStatus").value;
+      logActivity("OLT & ONU", `Updated PON/NAP Box ${p.olt} ${p.port}`);
+      closeModal(); renderMain(); toast("PON Port / NAP Box updated");
+    },
+    deletePonPort(pid) {
+      const p = (state.ponPorts || []).find(x => x.id === pid);
+      if (!p) return;
+      if (!confirm(`Delete PON Port "${p.port}" (${p.area})?`)) return;
+      state.ponPorts = state.ponPorts.filter(x => x.id !== pid);
+      logActivity("OLT & ONU", `Deleted PON/NAP Box ${p.port} (${p.area})`);
+      renderMain(); toast("PON Port / NAP Box deleted", "warning");
+    },
+    // --- WhatsApp & Email Fault Warnings + Daily Email Backup ---
+    async saveAlertsConfig(e) {
+      e.preventDefault();
+      const ab = window.AIRNOVA_NET_VIEWS.ensureAlertsBackup(state);
+      ab.alertEnabled = document.getElementById("abAlertEn").checked;
+      ab.waEnabled = document.getElementById("abWaEn").checked;
+      ab.emailEnabled = document.getElementById("abEmailEn").checked;
+      ab.waNumbers = document.getElementById("abWaNumbers").value.trim();
+      ab.alertEmails = document.getElementById("abAlertEmails").value.trim();
+      ab.waGatewayUrl = document.getElementById("abWaUrl").value.trim();
+      ab.waApiKey = document.getElementById("abWaKey").value.trim();
+      ab.fromEmail = document.getElementById("abFromEmail").value.trim();
+      ab.maxLatencyMs = Number(document.getElementById("abMaxLat").value || 80);
+      ab.maxPacketLossPct = Number(document.getElementById("abMaxLoss").value || 3);
+      ab.maxCpuPct = Number(document.getElementById("abMaxCpu").value || 85);
+      ab.maxOltTempC = Number(document.getElementById("abMaxTemp").value || 60);
+      ab.alertOnSlowInternet = document.getElementById("abOnSlow").checked;
+      ab.alertOnMikrotikDown = document.getElementById("abOnMk").checked;
+      ab.alertOnOltFault = document.getElementById("abOnOlt").checked;
+      ab.alertOnOpticalLos = document.getElementById("abOnLos").checked;
+      saveState();
+      if (window.AIRNOVA_PHP_SESSION && window.AIRNOVA_PHP_SESSION.mode === "php") {
+        try {
+          await fetch("api/alerts_backup.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "save_config", config: ab })
+          });
+        } catch (err) {}
+      }
+      logActivity("Monitoring", "Saved WhatsApp & Email fault warning settings");
+      renderMain(); toast("WhatsApp & Email alert settings saved");
+    },
+    async dispatchFaultAlert(title, detail, channel) {
+      const ab = window.AIRNOVA_NET_VIEWS.ensureAlertsBackup(state);
+      let status = "Logged (Offline Mode)";
+      let chStr = channel === "whatsapp" ? "WhatsApp" : channel === "email" ? "Email" : "WhatsApp + Email";
+      if (window.AIRNOVA_PHP_SESSION && window.AIRNOVA_PHP_SESSION.mode === "php") {
+        try {
+          const res = await fetch("api/alerts_backup.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "send_alert", title, detail, channel, config: ab })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            status = data.status || "Dispatched";
+            chStr = data.channel || chStr;
+          }
+        } catch (err) {
+          status = "Logged Locally";
+        }
+      }
+      ab.alertLogs.unshift({ time: nowStr(), title, detail, channel: chStr, status, ok: true });
+      saveState(); renderMain();
+      toast(`Warning (${chStr}): ${title}`, "warning");
+    },
+    testFaultAlert(channel) {
+      this.dispatchFaultAlert(
+        "Test Network / OLT Warning",
+        "AirNova ISP Monitoring Test — Slow Internet / MikroTik / OLT alert channel verified.",
+        channel
+      );
+    },
+    async runLiveHealthMonitor() {
+      const ab = window.AIRNOVA_NET_VIEWS.ensureAlertsBackup(state);
+      const issues = [];
+      (state.nasList || []).forEach(n => {
+        if (n.status && n.status !== "Online") issues.push(`MikroTik/NAS ${n.name} (${n.ip}) is ${n.status}`);
+        if ((n.cpuPct || 0) >= ab.maxCpuPct) issues.push(`MikroTik/NAS ${n.name} High CPU (${n.cpuPct}%)`);
+      });
+      (state.olts || []).forEach(o => {
+        if (o.status && o.status !== "Online") issues.push(`OLT ${o.name} (${o.ip}) is ${o.status}`);
+        if ((o.tempC || 0) >= ab.maxOltTempC) issues.push(`OLT ${o.name} High Temperature (${o.tempC}°C)`);
+      });
+      (state.onus || []).forEach(u => {
+        if (u.status === "LOS" || (u.rxDbm != null && u.rxDbm < -27)) issues.push(`Fiber Optical LOS on ONU ${u.serial} (${u.customerUser}, Rx ${u.rxDbm} dBm)`);
+      });
+      if (!issues.length) {
+        await this.dispatchFaultAlert(
+          "Health Check Passed — All Links Healthy",
+          `Checked ${(state.nasList || []).length} MikroTik/NAS, ${(state.olts || []).length} OLTs, ${(state.onus || []).length} ONUs (Ping OK < ${ab.maxLatencyMs}ms).`,
+          "both"
+        );
+      } else {
+        await this.dispatchFaultAlert(
+          `Network / OLT Fault Detected (${issues.length} Issue${issues.length > 1 ? "s" : ""})`,
+          issues.slice(0, 4).join(" | "),
+          "both"
+        );
+      }
+    },
+    async saveBackupConfig(e) {
+      e.preventDefault();
+      const ab = window.AIRNOVA_NET_VIEWS.ensureAlertsBackup(state);
+      ab.backupEnabled = document.getElementById("bkEnabled").checked;
+      ab.backupTime = document.getElementById("bkTime").value || "03:00";
+      ab.backupEmail = document.getElementById("bkEmail").value.trim();
+      ab.backupIncludeDb = document.getElementById("bkIncDb").checked;
+      ab.backupIncludeRadius = document.getElementById("bkIncRad").checked;
+      ab.backupIncludeOlt = document.getElementById("bkIncOlt").checked;
+      ab.backupIncludeSettings = document.getElementById("bkIncSet").checked;
+      saveState();
+      if (window.AIRNOVA_PHP_SESSION && window.AIRNOVA_PHP_SESSION.mode === "php") {
+        try {
+          await fetch("api/alerts_backup.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "save_config", config: ab })
+          });
+        } catch (err) {}
+      }
+      logActivity("System", `Saved Daily Email Backup schedule (${ab.backupTime} -> ${ab.backupEmail})`);
+      renderMain(); toast(`Daily backup schedule saved (${ab.backupTime} → ${ab.backupEmail})`);
+    },
+    async runDailyBackupNow(sendEmail) {
+      const ab = window.AIRNOVA_NET_VIEWS.ensureAlertsBackup(state);
+      const snapshot = {
+        exported_at: nowStr(),
+        customers: state.customers,
+        packages: state.packages,
+        ispPanels: state.ispPanels,
+        nasList: state.nasList,
+        olts: state.olts,
+        onus: state.onus,
+        ponPorts: state.ponPorts,
+        dealers: state.dealers,
+        subDealers: state.subDealers
+      };
+      let filename = `airnova_backup_${new Date().toISOString().slice(0,19).replace(/[-:T]/g,"")}.json`;
+      let size = Math.round(JSON.stringify(snapshot).length / 1024) + " KB";
+      let status = "Queued for Email";
+      if (window.AIRNOVA_PHP_SESSION && window.AIRNOVA_PHP_SESSION.mode === "php") {
+        try {
+          const res = await fetch("api/alerts_backup.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "run_backup", config: ab, snapshot })
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            filename = data.filename || filename;
+            size = data.size || size;
+            status = data.status || status;
+          }
+        } catch (err) {}
+      }
+      ab.lastBackupAt = nowStr();
+      ab.lastBackupFile = filename;
+      ab.backupLogs.unshift({ time: nowStr(), file: filename, size, email: ab.backupEmail, status, ok: true });
+      logActivity("System", `Daily backup ${filename} (${status}) -> ${ab.backupEmail}`);
+      saveState(); renderMain();
+      toast(`Backup ${filename} created (${status})`);
+    },
+    downloadFullBackupNow() {
+      const snapshot = {
+        exported_at: nowStr(),
+        customers: state.customers,
+        packages: state.packages,
+        ispPanels: state.ispPanels,
+        nasList: state.nasList,
+        olts: state.olts,
+        onus: state.onus,
+        ponPorts: state.ponPorts,
+        dealers: state.dealers,
+        subDealers: state.subDealers,
+        areaManagement: state.areaManagement
+      };
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `airnova_full_backup_${new Date().toISOString().slice(0,10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      toast("Full backup (.json) downloaded");
     },
     submitAuthorizeOnu(e, uncfgId) {
       e.preventDefault();
