@@ -110,14 +110,14 @@ function ab_save_config(PDO $pdo, $driver, array $cfg) {
 }
 
 function ab_send_whatsapp($url, $apiKey, $numbersCsv, $message) {
-    $url = trim((string)$url);
+    $url = trim((string)$url) ?: 'http://127.0.0.1:3099/send';
     $nums = array_filter(array_map('trim', explode(',', (string)$numbersCsv)));
-    if (!$url || empty($nums)) {
-        return ['sent' => false, 'detail' => 'WhatsApp Gateway URL ya number configured nahi (logged locally)'];
+    if (empty($nums)) {
+        return ['sent' => false, 'detail' => 'WhatsApp number configured nahi (logged locally)'];
     }
     $okCount = 0;
     foreach ($nums as $num) {
-        $payload = json_encode(['to' => $num, 'phone' => $num, 'message' => $message, 'text' => $message]);
+        $payload = json_encode(['sessionId' => 'superadmin', 'to' => $num, 'phone' => $num, 'message' => $message, 'text' => $message]);
         $headers = "Content-Type: application/json\r\n";
         if ($apiKey) $headers .= "Authorization: Bearer {$apiKey}\r\n";
         $ctx = stream_context_create([

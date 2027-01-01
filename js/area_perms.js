@@ -560,10 +560,11 @@
               ${wa.connectedAt ? `<div>Connected: ${esc(wa.connectedAt)}</div>` : ""}
             </div>
             <div style="display:flex;justify-content:center;gap:6px;margin-top:10px;flex-wrap:wrap;">
+              <button type="button" onclick="AN.loadLiveUbuntuWaQr('${type}', '${esc(id)}')" class="btn btn-xs btn-primary">📡 Live Ubuntu QR</button>
               <button type="button" onclick="AN.refreshWhatsAppQr('${type}', '${esc(id)}')" class="btn btn-xs btn-outline">↻ Refresh QR</button>
               ${wa.connected
                 ? `<button type="button" onclick="AN.disconnectWhatsApp('${type}', '${esc(id)}')" class="btn btn-xs btn-danger">Disconnect WA</button>`
-                : `<button type="button" onclick="AN.connectWhatsApp('${type}', '${esc(id)}')" class="btn btn-xs btn-success">✓ Mark Scanned / Connected</button>`}
+                : `<button type="button" onclick="AN.connectWhatsApp('${type}', '${esc(id)}')" class="btn btn-xs btn-success">✓ Mark Connected</button>`}
             </div>
           </div>
 
@@ -573,8 +574,8 @@
               <input id="waPhone" class="form-ctrl" value="${esc(wa.phone || acc.phone || "")}" placeholder="0300-1234567" maxlength="12" oninput="AN.formatPkMobile(this)" />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">WhatsApp Gateway API URL (Baileys / WA-Web)</label>
-              <input id="waGatewayUrl" class="form-ctrl" value="${esc(wa.gatewayUrl || "http://127.0.0.1:3001/api/whatsapp")}" />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">WhatsApp Gateway API URL (Ubuntu Baileys :3099)</label>
+              <input id="waGatewayUrl" class="form-ctrl" value="${esc(wa.gatewayUrl || "http://127.0.0.1:3099/send")}" />
             </div>
             <div style="padding:10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;font-size:12px;display:flex;flex-direction:column;gap:6px;">
               <strong>Auto WhatsApp Notifications</strong>

@@ -6575,6 +6575,34 @@
       renderMain();
       toast(`${d.name} (${d.mac}) ${d.blocked ? "blocked" : "unblocked"}`, d.blocked ? "warning" : "");
     },
+    async loadLiveUbuntuWaQr(type, id) {
+      const sid = `${type}_${id}`;
+      try {
+        const res = await fetch(`api/whatsapp.php?action=connect&session=${encodeURIComponent(sid)}`, {
+          method: "POST",
+          credentials: "same-origin"
+        });
+        const d = await res.json();
+        const box = document.getElementById("waQrBox");
+        if (d && d.status === "connected") {
+          if (window.AIRNOVA_AREA_PERMS) {
+            const wa = window.AIRNOVA_AREA_PERMS.getWhatsApp(state, type, id);
+            wa.connected = true;
+            wa.phone = d.phone || wa.phone;
+            wa.connectedAt = nowStr();
+          }
+          toast(`WhatsApp Connected (${d.phone || sid})!`);
+          this.openModal(type === "dealer" ? "dealerWa" : "subDealerWa", id);
+        } else if (d && d.qrDataUrl && box) {
+          box.innerHTML = `<img src="${d.qrDataUrl}" alt="Live WhatsApp QR" style="width:210px;height:210px;border-radius:6px;background:#fff;padding:6px;border:1px solid #e2e8f0;" />`;
+          toast("Live Ubuntu WhatsApp QR loaded — apne phone ke WhatsApp > Linked Devices se scan karein!");
+        } else {
+          toast(d && d.error ? d.error : "Ubuntu WhatsApp Gateway offline (Windows PC demo mode)", "warning");
+        }
+      } catch (err) {
+        toast("Ubuntu WhatsApp Gateway connect failed: " + err.message, "warning");
+      }
+    },
     checkOnuSignal(onuId) {
       const u = state.onus.find(x => x.id === onuId);
       if (!u) return;
