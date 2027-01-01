@@ -280,7 +280,7 @@
     enforceRealOnlineStatus();
     const c = getScopedCustomers();
     return {
-      total: c.length,
+      total: c.filter(x => x.profileStatus !== "REGISTERED").length,
       active: c.filter(x => x.profileStatus === "ACTIVE").length,
       online: c.filter(x => x.profileStatus !== "REGISTERED" && x.networkStatus === "Online").length,
       offline: c.filter(x => x.profileStatus !== "REGISTERED" && x.networkStatus === "Offline").length,
@@ -478,7 +478,7 @@
 
       <!-- 3-Tier Settings Menu (Includes Super Admin Accounts, IPTV Link & Alerts/Backup) -->
       <div class="nav-section-label">Settings (3-Tier)</div>
-      <button onclick="AN.toggleMenu('settings')" class="nav-btn ${["settingsSuperAdmin","settingsDealer","settingsSubDealer","superadmins","iptv","alertsBackup"].includes(state.view) ? "active" : ""}">
+      <button onclick="AN.toggleMenu('settings')" class="nav-btn ${["settingsSuperAdmin","settingsDealer","settingsSubDealer","superadmins","iptv","alertsBackup","whatsappAutomation"].includes(state.view) ? "active" : ""}">
         <span class="nav-btn-left">${gearIcon} System Settings</span>
         ${chev(state.expandedMenus.settings)}
       </button>
@@ -490,6 +490,7 @@
           ${state.role === "admin" ? `<button onclick="AN.navigate('superadmins')" class="${state.view === "superadmins" ? "active" : ""}">4. Super Admin Accounts (${(state.superAdmins || []).length})</button>` : ""}
           <button onclick="AN.navigate('iptv')" class="${state.view === "iptv" ? "active" : ""}">5. IPTV Server Link &amp; Auto-Sync</button>
           ${!isSub ? `<button onclick="AN.navigate('alertsBackup')" class="${state.view === "alertsBackup" ? "active" : ""}">6. Alerts &amp; Daily Email Backup</button>` : ""}
+          ${!isSub ? `<button onclick="AN.navigate('whatsappAutomation')" class="${state.view === "whatsappAutomation" ? "active" : ""}">7. WhatsApp Expiry &amp; Delivery Report</button>` : ""}
         </div>` : ""}
     `;
 
@@ -523,8 +524,22 @@
 
     const ap = state.activePanel && state.activePanel !== "ALL" ? state.activePanel : null;
     const panelObj = ap ? (state.ispPanels || []).find(p => p.name === ap) : null;
+    const pinnedNotes = (state.publicNotes || []).filter(n => n.pinned);
 
     return `
+      ${pinnedNotes.length ? `
+        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+          ${pinnedNotes.map(n => `
+            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 14px;background:#fefce8;border:1px solid #fde047;border-radius:8px;">
+              <div>
+                <div style="font-size:12.5px;font-weight:700;color:#854d0e;">📢 ${String(n.title || "Public Notice").replace(/</g, "&lt;")}</div>
+                <div style="font-size:12px;color:#713f12;margin-top:2px;">${String(n.body || "").replace(/</g, "&lt;")}</div>
+              </div>
+              <span style="font-size:10.5px;color:#a16207;white-space:nowrap;">${String(n.createdAt || "")}</span>
+            </div>
+          `).join("")}
+        </div>
+      ` : ""}
       ${ap ? `
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -700,6 +715,7 @@
   function getFilteredCustomers() {
     const f = state.filters;
     return getScopedCustomers().filter(c => {
+      if (f.reportType === "All Customers" && c.profileStatus === "REGISTERED") return false;
       if (f.reportType === "Active" && c.profileStatus !== "ACTIVE") return false;
       if (f.reportType === "Online" && (c.profileStatus === "REGISTERED" || c.networkStatus !== "Online")) return false;
       if (f.reportType === "Offline" && (c.profileStatus === "REGISTERED" || c.networkStatus !== "Offline")) return false;
@@ -2597,6 +2613,7 @@
       monOptical: () => window.AIRNOVA_NET_VIEWS.renderOpticalAlerts(state),
       monRadius: () => window.AIRNOVA_NET_VIEWS.renderRadiusMonitor(state),
       alertsBackup: () => window.AIRNOVA_NET_VIEWS.renderAlertsBackup(state),
+      whatsappAutomation: () => window.AIRNOVA_NET_VIEWS.renderWhatsAppAutomation(state),
       settingsSuperAdmin: () => window.AIRNOVA_SETTINGS_VIEWS.renderSuperAdmin(state, cur),
       settingsDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderDealer(state, cur),
       settingsSubDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderSubDealer(state, cur)
@@ -4429,6 +4446,12 @@
         state.customers.unshift(newCust);
         if (iptvEnabled && state.iptvConfig && state.iptvConfig.autoCreateOnCustomer !== false) {
           this.pushIptvApi("CREATE", newCust);
+        }
+        if (this.dispatchWhatsAppMessage && window.AIRNOVA_NET_VIEWS) {
+          const waCfg = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+          if (waCfg.enabled && waCfg.sendWelcome && newCust.mobile) {
+            this.dispatchWhatsAppMessage("welcome", newCust);
+          }
         }
         _createCustDocs = [
           { type: "CNIC Front", fileName: "", dataUrl: "" },
@@ -6912,6 +6935,224 @@
         toast(`${done} user(s) successfully ${actionMode === "copy" ? "copied" : "moved"}!` + (skipped ? ` (${skipped} skipped due to same-panel duplicate)` : ""));
       }
     },
+    // WhatsApp Automation: Expiry Reminders (7d/3d/1d/Expired), Welcome, Broadcast, Delivery Report & Public Notes
+    async dispatchWhatsAppMessage(type, cust, overrideMsg) {
+      const nv = window.AIRNOVA_NET_VIEWS;
+      if (!nv || !cust || !cust.mobile) return { ok: false, status: "FAILED", detail: "No mobile number" };
+      const wa = nv.ensureWaAutomation(state);
+      const tplKey = type === "7d" ? "d7" : (type === "3d" ? "d3" : (type === "1d" ? "d1" : type));
+      const rawTpl = overrideMsg || (wa.templates && wa.templates[tplKey]) || "";
+      const text = nv.formatWaMessage(rawTpl, cust, state);
+
+      const entry = {
+        id: "WA-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        time: nowStr(),
+        type: String(type || "msg").toLowerCase(),
+        customer: cust.name || cust.username || "Customer",
+        username: cust.username || "",
+        phone: cust.mobile,
+        message: text,
+        status: "QUEUED",
+        detail: "Pending dispatch"
+      };
+      state.waDeliveryLogs.unshift(entry);
+      if (state.waDeliveryLogs.length > 300) state.waDeliveryLogs.length = 300;
+
+      if (window.AIRNOVA_PHP_SESSION) {
+        try {
+          const res = await fetch("api/whatsapp.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify({
+              action: "send",
+              sessionId: wa.sessionId || "superadmin",
+              phone: cust.mobile,
+              message: text
+            })
+          });
+          const d = await res.json();
+          if (d && d.ok && d.sent) {
+            entry.status = "DELIVERED";
+            entry.detail = `Sent via Ubuntu WA Gateway (${d.to || cust.mobile})`;
+          } else if (d && d.mode === "demo") {
+            entry.status = "QUEUED";
+            entry.detail = "Logged locally (Ubuntu WA Gateway offline)";
+          } else {
+            entry.status = "FAILED";
+            entry.detail = (d && d.error) ? d.error : "Gateway rejected";
+          }
+        } catch (err) {
+          entry.status = "FAILED";
+          entry.detail = err.message || "Network error";
+        }
+      } else {
+        entry.status = "QUEUED";
+        entry.detail = "Offline demo mode (logged in Delivery Report)";
+      }
+      saveState();
+      if (state.view === "whatsappAutomation") renderMain();
+      return entry;
+    },
+    saveWaAutomation(e) {
+      e.preventDefault();
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+      const gc = (id) => !!(document.getElementById(id) && document.getElementById(id).checked);
+      wa.gatewayUrl = gv("waAutoUrl") || "http://127.0.0.1:3099/send";
+      wa.sessionId = gv("waAutoSession") || "superadmin";
+      wa.supportPhone = gv("waAutoSupport") || "0300-1110001";
+      wa.sendTime = gv("waAutoTime") || "10:00";
+      wa.enabled = gc("waAutoEn");
+      wa.sendWelcome = gc("waAutoWelcome");
+      wa.send7d = gc("waAuto7d");
+      wa.send3d = gc("waAuto3d");
+      wa.send1d = gc("waAuto1d");
+      wa.sendExpired = gc("waAutoExp");
+      wa.templates = {
+        welcome: document.getElementById("waTplWelcome").value,
+        d7: document.getElementById("waTpl7d").value,
+        d3: document.getElementById("waTpl3d").value,
+        d1: document.getElementById("waTpl1d").value,
+        expired: document.getElementById("waTplExp").value
+      };
+      logActivity("WhatsApp Automation", "Updated WhatsApp expiry schedule & custom message templates");
+      saveState();
+      renderMain();
+      toast("WhatsApp API settings & custom templates saved!");
+    },
+    resetWaTemplates() {
+      const nv = window.AIRNOVA_NET_VIEWS;
+      const wa = nv.ensureWaAutomation(state);
+      wa.templates = Object.assign({}, nv.DEFAULT_WA_TEMPLATES);
+      saveState();
+      renderMain();
+      toast("Default WhatsApp templates restored");
+    },
+    async testWaAutomation() {
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      const phone = wa.supportPhone || "0300-1110001";
+      const sample = { name: "Test Customer", username: "test_user", password: "demo1234", pkg: "DIS-25Mb-Pro", expiry: "08 JAN 2027 12:00", panelName: "Local RADIUS", mobile: phone };
+      const res = await this.dispatchWhatsAppMessage("welcome", sample);
+      toast(`Test WhatsApp (${phone}): ${res.status} — ${res.detail}`, res.status === "FAILED" ? "warning" : "");
+    },
+    async runWaExpiryRemindersNow() {
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      if (!wa.enabled) { toast("Auto WhatsApp disabled hai — pehle enable karein", "warning"); return; }
+      const now = new Date();
+      const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const DAY_MS = 24 * 60 * 60 * 1000;
+      let count = 0;
+      const list = (state.customers || []).filter(c => c.profileStatus !== "REGISTERED" && c.mobile);
+      for (const c of list) {
+        const expMs = parseExpiryMs(c.expiry);
+        if (expMs === null) continue;
+        const expDay = new Date(expMs);
+        const expStart = new Date(expDay.getFullYear(), expDay.getMonth(), expDay.getDate()).getTime();
+        const diffDays = Math.round((expStart - todayStart) / DAY_MS);
+        let matchType = null;
+        if (diffDays === 7 && wa.send7d) matchType = "7d";
+        else if (diffDays === 3 && wa.send3d) matchType = "3d";
+        else if (diffDays === 1 && wa.send1d) matchType = "1d";
+        else if (diffDays === 0 && wa.sendExpired) matchType = "expired";
+        if (matchType) {
+          await this.dispatchWhatsAppMessage(matchType, c);
+          count++;
+        }
+      }
+      renderMain();
+      toast(count > 0 ? `${count} WhatsApp expiry reminder(s) processed & logged in Delivery Report!` : "Aaj 7d / 3d / 1d / Expiry Day ke criteria me koi customer match nahi hua", count > 0 ? "" : "warning");
+    },
+    addPublicNote(e) {
+      e.preventDefault();
+      window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      const title = (document.getElementById("pnTitle").value || "").trim();
+      const body = (document.getElementById("pnBody").value || "").trim();
+      const audience = document.getElementById("pnAudience").value;
+      const pinned = !!(document.getElementById("pnPinned") && document.getElementById("pnPinned").checked);
+      if (!title || !body) return;
+      state.publicNotes.unshift({
+        id: "NOTE-" + Date.now(),
+        title,
+        body,
+        audience,
+        pinned,
+        createdAt: nowStr(),
+        by: actorName()
+      });
+      logActivity("Public Notes", `Published public note: ${title}`);
+      saveState();
+      renderMain();
+      toast("Public Note publish ho gaya!");
+    },
+    togglePinPublicNote(id) {
+      const n = (state.publicNotes || []).find(x => x.id === id);
+      if (!n) return;
+      n.pinned = !n.pinned;
+      saveState();
+      renderMain();
+    },
+    deletePublicNote(id) {
+      if (!confirm("Delete this public note?")) return;
+      state.publicNotes = (state.publicNotes || []).filter(x => x.id !== id);
+      saveState();
+      renderMain();
+      toast("Public note deleted", "warning");
+    },
+    async sendWaBroadcast(e) {
+      e.preventDefault();
+      const target = document.getElementById("waBcTarget").value;
+      const scope = document.getElementById("waBcScope").value;
+      const msg = (document.getElementById("waBcMsg").value || "").trim();
+      if (!msg) return;
+      let list = (state.customers || []).filter(c => !!c.mobile);
+      if (target === "active") list = list.filter(c => c.profileStatus === "ACTIVE");
+      else if (target === "all") list = list.filter(c => c.profileStatus !== "REGISTERED");
+      else if (target === "expired") list = list.filter(c => c.profileStatus === "EXPIRED");
+      else if (target === "soon") list = list.filter(c => c.profileStatus === "ACTIVE" && c.expirySoon);
+      else if (target === "pending") list = list.filter(c => c.profileStatus === "REGISTERED");
+
+      if (scope.startsWith("panel:")) {
+        const pn = scope.slice(6).toLowerCase();
+        list = list.filter(c => String(c.panelName || "Local RADIUS").toLowerCase() === pn);
+      } else if (scope.startsWith("city:")) {
+        const ct = scope.slice(5).toLowerCase();
+        list = list.filter(c => String(c.city || "").toLowerCase() === ct);
+      }
+      if (!list.length) { toast("Selected filter me koi customer nahi mila", "warning"); return; }
+      for (const c of list) {
+        await this.dispatchWhatsAppMessage("broadcast", c, msg);
+      }
+      logActivity("WhatsApp Broadcast", `Sent public notice broadcast to ${list.length} customer(s)`);
+      renderMain();
+      toast(`WhatsApp broadcast ${list.length} customer(s) ko dispatch ho gaya — Delivery Report check karein!`);
+    },
+    setWaLogFilter(val) {
+      window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      state.waUi.logFilter = val;
+      renderMain();
+    },
+    exportWaDeliveryCsv() {
+      const logs = state.waDeliveryLogs || [];
+      if (!logs.length) { toast("Export ke liye koi delivery record nahi hai", "warning"); return; }
+      const hdr = ["Time", "Type", "Customer", "Username", "Mobile", "Status", "Detail", "Message"];
+      const csv = [hdr.join(","), ...logs.map(l => [
+        `"${l.time}"`, l.type, `"${(l.customer || "").replace(/"/g, '""')}"`, l.username || "", l.phone || "", l.status, `"${(l.detail || "").replace(/"/g, '""')}"`, `"${(l.message || "").replace(/"/g, '""').replace(/\n/g, ' ')}"`
+      ].join(","))].join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `whatsapp_delivery_report_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      toast(`Exported ${logs.length} WhatsApp delivery records to CSV`);
+    },
+    clearWaDeliveryLogs() {
+      if (!confirm("Clear all WhatsApp delivery report logs?")) return;
+      state.waDeliveryLogs = [];
+      saveState();
+      renderMain();
+      toast("WhatsApp delivery logs cleared", "warning");
+    },
     // What's New Live Update Notification (Super Admin + Dealer + Sub-Dealer)
     _latestVersionInfo: null,
     _dismissedBuild: null,
@@ -6924,7 +7165,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.36";
+      const CURRENT_BUILD = "2027-01-01.37";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

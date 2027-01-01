@@ -675,10 +675,10 @@
       ? (state.customers || [])
       : (state.customers || []).filter(c => String(c.panelName || "Local RADIUS").toLowerCase() === String(panelName).toLowerCase());
     return {
-      total: list.length,
+      total: list.filter(x => x.profileStatus !== "REGISTERED").length,
       active: list.filter(x => x.profileStatus === "ACTIVE").length,
-      online: list.filter(x => x.networkStatus === "Online").length,
-      offline: list.filter(x => x.networkStatus === "Offline").length,
+      online: list.filter(x => x.profileStatus !== "REGISTERED" && x.networkStatus === "Online").length,
+      offline: list.filter(x => x.profileStatus !== "REGISTERED" && x.networkStatus === "Offline").length,
       expired: list.filter(x => x.profileStatus === "EXPIRED").length,
       pending: list.filter(x => x.profileStatus === "REGISTERED").length,
       disabled: list.filter(x => x.profileStatus === "DISABLED").length

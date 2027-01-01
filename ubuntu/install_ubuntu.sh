@@ -228,10 +228,11 @@ systemctl daemon-reload
 systemctl enable airnova-live-sync-boot.service
 systemctl enable --now airnova-live-sync.timer
 
-echo "[8/8] Installing Cron Jobs (Auto-Expire, Scheduled Packages, Daily Email Backup)..."
+echo "[8/8] Installing Cron Jobs (Auto-Expire, Scheduled Packages, WhatsApp Reminders, Daily Email Backup)..."
 cat > /etc/cron.d/airnova-radius <<CRON
 */5 * * * * www-data /usr/bin/php ${APP_DIR}/cron/auto_expire.php >> /var/log/airnova_cron.log 2>&1
 */15 * * * * www-data /usr/bin/php ${APP_DIR}/cron/apply_scheduled_packages.php >> /var/log/airnova_cron.log 2>&1
+0 10 * * * www-data /usr/bin/php ${APP_DIR}/cron/whatsapp_reminders.php >> /var/log/airnova_wa_cron.log 2>&1
 0 3 * * * www-data /usr/bin/php ${APP_DIR}/api/alerts_backup.php --daily-backup >> /var/log/airnova_backup.log 2>&1
 CRON
 chmod 644 /etc/cron.d/airnova-radius

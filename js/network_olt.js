@@ -3002,5 +3002,297 @@ window.AIRNOVA_NET_VIEWS = {
         </section>
       </div>
     `;
+  },
+
+  // --------------------------------------------------------------------------
+  // WHATSAPP EXPIRY REMINDERS (7d / 3d / 1d / Expired), WELCOME MSG,
+  // CUSTOM TEMPLATES, DELIVERY REPORT & PUBLIC NOTES
+  // --------------------------------------------------------------------------
+  DEFAULT_WA_TEMPLATES: {
+    welcome: "Assalam-o-Alaikum {name}! {brand} Fiber me khush amdeed.\nUsername: {username}\nPassword: {password}\nPanel: {panel}\nSupport: {support_phone}",
+    d7: "Assalam-o-Alaikum {name}, aapka internet package ({package}) 7 din baad ({expiry}) ko expire ho jayega. Baraye meharbani waqt par renew karwa lein. — {brand}",
+    d3: "Reminder: {name} ({username}), aapka internet package ({package}) sirf 3 din me ({expiry}) ko expire hone wala hai. Recharge karwayein. — {brand}",
+    d1: "Urgent Reminder: {name} ({username}), aapka internet kal ({expiry}) ko expire ho jayega! Fauri renew karwayein. — {brand}",
+    expired: "Assalam-o-Alaikum {name} ({username}), aapka internet package aaj ({expiry}) ko EXPIRE ho gaya hai. Internet chalu karwane ke liye dealer se rabta karein. — {brand}"
+  },
+
+  ensureWaAutomation(state) {
+    if (!state.waAutomation || typeof state.waAutomation !== "object") {
+      state.waAutomation = {
+        enabled: true,
+        gatewayUrl: "http://127.0.0.1:3099/send",
+        sessionId: "superadmin",
+        apiKey: "",
+        supportPhone: "0300-1110001",
+        sendTime: "10:00",
+        sendWelcome: true,
+        send7d: true,
+        send3d: true,
+        send1d: true,
+        sendExpired: true,
+        templates: Object.assign({}, this.DEFAULT_WA_TEMPLATES)
+      };
+    }
+    if (!state.waAutomation.templates) state.waAutomation.templates = Object.assign({}, this.DEFAULT_WA_TEMPLATES);
+    Object.keys(this.DEFAULT_WA_TEMPLATES).forEach(k => {
+      if (!state.waAutomation.templates[k]) state.waAutomation.templates[k] = this.DEFAULT_WA_TEMPLATES[k];
+    });
+    if (!Array.isArray(state.waDeliveryLogs)) state.waDeliveryLogs = [];
+    if (!Array.isArray(state.publicNotes)) {
+      state.publicNotes = [
+        {
+          id: "NOTE-1",
+          title: "Welcome to AirNova ISP Portal",
+          body: "Tamam Dealers aur Sub-Dealers ko aagah kiya jata hai ke expiry se 7, 3 aur 1 din pehle WhatsApp reminders auto-schedule par active hain.",
+          audience: "Dealers & Sub-Dealers",
+          pinned: true,
+          createdAt: "01 Jan 2027 10:00",
+          by: "Super Admin"
+        }
+      ];
+    }
+    if (!state.waUi) state.waUi = { logFilter: "all" };
+    return state.waAutomation;
+  },
+
+  formatWaMessage(tpl, cust, state) {
+    const wa = this.ensureWaAutomation(state);
+    const brand = (state.brand && state.brand.name) ? state.brand.name : "AirNova ISP";
+    const map = {
+      "{name}": (cust && cust.name) || "Customer",
+      "{username}": (cust && cust.username) || "",
+      "{password}": (cust && cust.password) || "",
+      "{package}": (cust && cust.pkg) || "Fiber Internet",
+      "{expiry}": (cust && cust.expiry) || "N/A",
+      "{panel}": (cust && cust.panelName) || "Local RADIUS",
+      "{brand}": brand,
+      "{support_phone}": wa.supportPhone || "0300-1110001"
+    };
+    let out = String(tpl || "");
+    Object.keys(map).forEach(k => { out = out.split(k).join(map[k]); });
+    return out;
+  },
+
+  renderWhatsAppAutomation(state) {
+    const wa = this.ensureWaAutomation(state);
+    const logs = state.waDeliveryLogs || [];
+    const notes = state.publicNotes || [];
+    const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    const filter = (state.waUi && state.waUi.logFilter) || "all";
+    const filteredLogs = logs.filter(l => filter === "all" || String(l.type || "").toLowerCase() === filter);
+    const deliveredCnt = logs.filter(l => l.status === "DELIVERED").length;
+    const failedCnt = logs.filter(l => l.status === "FAILED").length;
+    const queuedCnt = logs.length - deliveredCnt - failedCnt;
+    const panels = Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name)]));
+    const cities = Array.from(new Set((state.customers || []).map(c => c.city).filter(Boolean)));
+
+    return `
+      <div style="display:flex;flex-direction:column;gap:16px;">
+        <!-- 1. WHATSAPP API & EXPIRY REMINDER SCHEDULE -->
+        <section class="panel" style="margin:0;">
+          <div class="panel-header">
+            <h1>💬 WHATSAPP API, EXPIRY REMINDERS (7D / 3D / 1D / EXPIRED) &amp; WELCOME MESSAGE</h1>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" onclick="AN.runWaExpiryRemindersNow()" class="btn btn-xs btn-warning">▶ Run Expiry Reminders Now</button>
+              <button type="button" onclick="AN.testWaAutomation()" class="btn btn-xs btn-outline">Send Test WhatsApp</button>
+            </div>
+          </div>
+          <form onsubmit="AN.saveWaAutomation(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="four-col">
+              <div>
+                <label class="form-label">WhatsApp Gateway URL (Ubuntu :3099)</label>
+                <input id="waAutoUrl" class="form-ctrl" value="${esc(wa.gatewayUrl)}" placeholder="http://127.0.0.1:3099/send" />
+              </div>
+              <div>
+                <label class="form-label">Session ID (Super Admin / Dealer)</label>
+                <input id="waAutoSession" class="form-ctrl" value="${esc(wa.sessionId || "superadmin")}" placeholder="superadmin" />
+              </div>
+              <div>
+                <label class="form-label">Support Phone ({support_phone})</label>
+                <input id="waAutoSupport" class="form-ctrl" value="${esc(wa.supportPhone || "")}" placeholder="0300-1110001" />
+              </div>
+              <div>
+                <label class="form-label">Daily Reminder Time (PKT)</label>
+                <input id="waAutoTime" type="time" class="form-ctrl" value="${esc(wa.sendTime || "10:00")}" />
+              </div>
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:14px;padding:10px 12px;background:#f8fafc;border:1px solid var(--an-border);border-radius:8px;font-size:12.5px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;"><input type="checkbox" id="waAutoEn" ${wa.enabled ? "checked" : ""} /> Enable Auto WhatsApp</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoWelcome" ${wa.sendWelcome ? "checked" : ""} /> ✅ New User Welcome Msg</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto7d" ${wa.send7d ? "checked" : ""} /> 📅 7 Din Pehle</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto3d" ${wa.send3d ? "checked" : ""} /> 📅 3 Din Pehle</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto1d" ${wa.send1d ? "checked" : ""} /> ⏰ 1 Din Pehle</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoExp" ${wa.sendExpired ? "checked" : ""} /> 🔴 Expiry Day Msg</label>
+            </div>
+
+            <!-- 2. CUSTOMIZABLE MESSAGE TEMPLATES -->
+            <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 12px;font-size:12px;color:#1e3a8a;">
+              <strong>Variables use karein:</strong>
+              <code>{name}</code> <code>{username}</code> <code>{password}</code> <code>{package}</code> <code>{expiry}</code> <code>{panel}</code> <code>{brand}</code> <code>{support_phone}</code>
+            </div>
+
+            <div class="two-col" style="gap:12px;">
+              <div>
+                <label class="form-label">1. New User Welcome Message (Create Customer par auto-send)</label>
+                <textarea id="waTplWelcome" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.welcome)}</textarea>
+              </div>
+              <div>
+                <label class="form-label">2. 7 Days Before Expiry Message</label>
+                <textarea id="waTpl7d" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.d7)}</textarea>
+              </div>
+              <div>
+                <label class="form-label">3. 3 Days Before Expiry Message</label>
+                <textarea id="waTpl3d" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.d3)}</textarea>
+              </div>
+              <div>
+                <label class="form-label">4. 1 Day Before Expiry Message</label>
+                <textarea id="waTpl1d" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.d1)}</textarea>
+              </div>
+            </div>
+            <div>
+              <label class="form-label">5. On Expiry Day (Expired) Message</label>
+              <textarea id="waTplExp" class="form-ctrl" rows="2" style="height:auto;">${esc(wa.templates.expired)}</textarea>
+            </div>
+
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" onclick="AN.resetWaTemplates()" class="btn btn-xs btn-outline">↻ Reset Default Templates</button>
+              <button type="submit" class="btn btn-sm btn-primary">💾 Save WhatsApp Settings &amp; Templates</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 3. PUBLIC NOTES & BULK WHATSAPP BROADCAST -->
+        <div class="two-col" style="align-items:start;">
+          <section class="panel" style="margin:0;">
+            <div class="panel-header"><h2>📢 PUBLIC NOTES &amp; NOTICE BOARD (${notes.length})</h2></div>
+            <div class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+              <form onsubmit="AN.addPublicNote(event)" style="display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--an-border);">
+                <div class="two-col" style="gap:8px;">
+                  <div><label class="form-label">Notice Title *</label><input id="pnTitle" class="form-ctrl" placeholder="e.g. Fiber Maintenance Alert" required /></div>
+                  <div>
+                    <label class="form-label">Visible To</label>
+                    <select id="pnAudience" class="form-ctrl">
+                      <option value="All (Admin, Dealers & Sub-Dealers)">All (Admin, Dealers &amp; Sub-Dealers)</option>
+                      <option value="Dealers & Sub-Dealers">Dealers &amp; Sub-Dealers</option>
+                      <option value="Public / Customers">Public / Customers</option>
+                    </select>
+                  </div>
+                </div>
+                <div><label class="form-label">Public Note / Announcement *</label><textarea id="pnBody" class="form-ctrl" rows="2" style="height:auto;" placeholder="Raat 2 baje se 4 baje tak main fiber maintenance hogi..." required></textarea></div>
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;"><input type="checkbox" id="pnPinned" checked /> Pin on Dashboard</label>
+                  <button type="submit" class="btn btn-xs btn-primary">+ Publish Public Note</button>
+                </div>
+              </form>
+
+              <div style="display:flex;flex-direction:column;gap:8px;max-height:260px;overflow-y:auto;">
+                ${notes.length === 0 ? `<div style="text-align:center;color:var(--an-muted);padding:14px;">No public notes published yet.</div>` : notes.map(n => `
+                  <div style="border:1px solid ${n.pinned ? "#93c5fd" : "var(--an-border)"};background:${n.pinned ? "#eff6ff" : "#fff"};border-radius:8px;padding:10px 12px;">
+                    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                      <strong style="font-size:12.5px;color:#0f172a;">${n.pinned ? "📌 " : ""}${esc(n.title)}</strong>
+                      <div style="display:flex;gap:4px;">
+                        <button type="button" onclick="AN.togglePinPublicNote('${n.id}')" class="btn btn-xs btn-outline">${n.pinned ? "Unpin" : "Pin"}</button>
+                        <button type="button" onclick="AN.deletePublicNote('${n.id}')" class="btn btn-xs btn-danger">Del</button>
+                      </div>
+                    </div>
+                    <div style="font-size:12px;color:#334155;margin-top:4px;">${esc(n.body)}</div>
+                    <div style="font-size:10.5px;color:var(--an-muted);margin-top:5px;">${esc(n.audience)} • ${esc(n.createdAt)} • by ${esc(n.by)}</div>
+                  </div>
+                `).join("")}
+              </div>
+            </div>
+          </section>
+
+          <section class="panel" style="margin:0;">
+            <div class="panel-header"><h2>📨 BULK WHATSAPP PUBLIC NOTICE BROADCAST</h2></div>
+            <form onsubmit="AN.sendWaBroadcast(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+              <div class="two-col" style="gap:8px;">
+                <div>
+                  <label class="form-label">Target Customers</label>
+                  <select id="waBcTarget" class="form-ctrl">
+                    <option value="active">All Active Customers</option>
+                    <option value="all">All Non-Pending Customers</option>
+                    <option value="expired">Expired Customers Only</option>
+                    <option value="soon">Expiring Soon Customers</option>
+                    <option value="pending">Pending (Registered) Only</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label">Filter by Panel / City</label>
+                  <select id="waBcScope" class="form-ctrl">
+                    <option value="ALL">All Panels &amp; Cities</option>
+                    <optgroup label="ISP Panels">
+                      ${panels.map(p => `<option value="panel:${esc(p)}">Panel: ${esc(p)}</option>`).join("")}
+                    </optgroup>
+                    ${cities.length ? `<optgroup label="Cities">${cities.map(ct => `<option value="city:${esc(ct)}">City: ${esc(ct)}</option>`).join("")}</optgroup>` : ""}
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label class="form-label">Broadcast Message * (Variables: {name}, {username}, {expiry}, {brand})</label>
+                <textarea id="waBcMsg" class="form-ctrl" rows="4" style="height:auto;" placeholder="Assalam-o-Alaikum {name}, aaj raat 2:00 AM se 3:00 AM tak area fiber upgrade hoga. — {brand}" required></textarea>
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="submit" class="btn btn-sm btn-success">📤 Send WhatsApp Broadcast Now</button>
+              </div>
+            </form>
+          </section>
+        </div>
+
+        <!-- 4. WHATSAPP DELIVERY REPORT -->
+        <section class="panel" style="margin:0;">
+          <div class="panel-header">
+            <h2>📊 WHATSAPP DELIVERY REPORT (${logs.length})</h2>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span class="badge badge-active">Delivered: ${deliveredCnt}</span>
+              <span class="badge badge-info">Queued/Demo: ${queuedCnt}</span>
+              <span class="badge badge-expired">Failed: ${failedCnt}</span>
+              <select onchange="AN.setWaLogFilter(this.value)" class="form-ctrl" style="width:140px;height:28px;font-size:11.5px;">
+                <option value="all" ${filter === "all" ? "selected" : ""}>All Types</option>
+                <option value="welcome" ${filter === "welcome" ? "selected" : ""}>Welcome (New User)</option>
+                <option value="7d" ${filter === "7d" ? "selected" : ""}>7-Day Reminder</option>
+                <option value="3d" ${filter === "3d" ? "selected" : ""}>3-Day Reminder</option>
+                <option value="1d" ${filter === "1d" ? "selected" : ""}>1-Day Reminder</option>
+                <option value="expired" ${filter === "expired" ? "selected" : ""}>Expiry Day</option>
+                <option value="broadcast" ${filter === "broadcast" ? "selected" : ""}>Public Broadcast</option>
+              </select>
+              <button type="button" onclick="AN.exportWaDeliveryCsv()" class="btn btn-xs btn-outline">Export CSV</button>
+              <button type="button" onclick="AN.clearWaDeliveryLogs()" class="btn btn-xs btn-danger">Clear</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Type</th>
+                  <th>Customer / Username</th>
+                  <th>Mobile</th>
+                  <th>Message</th>
+                  <th>Delivery Status</th>
+                  <th>Detail</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filteredLogs.length === 0 ? `
+                  <tr><td colspan="7" style="text-align:center;padding:20px;color:var(--an-muted);">Abhi koi WhatsApp delivery record nahi hai. Naya user banayein ya <strong>Run Expiry Reminders Now</strong> click karein.</td></tr>
+                ` : filteredLogs.slice(0, 60).map(l => `
+                  <tr>
+                    <td style="white-space:nowrap;font-size:11.5px;">${esc(l.time)}</td>
+                    <td><span class="badge badge-info">${esc(String(l.type || "MSG").toUpperCase())}</span></td>
+                    <td><strong>${esc(l.customer || "—")}</strong> <span style="font-size:11px;color:var(--an-muted);">${l.username ? `(${esc(l.username)})` : ""}</span></td>
+                    <td><code>${esc(l.phone)}</code></td>
+                    <td style="max-width:320px;font-size:11.5px;white-space:pre-wrap;">${esc(String(l.message || "").slice(0, 140))}${String(l.message || "").length > 140 ? "…" : ""}</td>
+                    <td><span class="badge ${l.status === "DELIVERED" ? "badge-active" : (l.status === "FAILED" ? "badge-expired" : "badge-warning")}">${esc(l.status)}</span></td>
+                    <td style="font-size:11px;color:var(--an-muted);">${esc(l.detail || "")}</td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    `;
   }
 };
