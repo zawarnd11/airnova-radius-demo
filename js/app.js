@@ -3329,7 +3329,12 @@
     pingAllDevices() {
       logActivity("Monitoring", `Pinged ${state.nasList.length} NAS + ${state.olts.length} OLT devices (100% Reachable)`);
       toast(`All ${state.nasList.length} NAS & ${state.olts.length} OLTs reachable (avg 3.4ms)`);
-    }
+    },
+    // Internal hooks used by js/accounts_db.js (PHP mode DB persistence)
+    _getState() { return state; },
+    _rerender() { renderHeader(); renderSidebar(); renderMain(); },
+    _toast(msg, type) { toast(msg, type); },
+    _closeModal() { closeModal(); }
   };
 
   document.addEventListener("DOMContentLoaded", () => {
