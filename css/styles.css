@@ -597,6 +597,27 @@ table.data-table tbody tr:hover { background: #f8fafc; }
 @media (max-width: 760px) {
   .data-usage-layout { grid-template-columns: 1fr; }
 }
+.form-req { color: #dc2645; font-weight: 700; }
+.form-ctrl[readonly], .form-ctrl:disabled {
+  background: #eceff3;
+  color: #475569;
+  cursor: not-allowed;
+}
+.edit-section-toggle {
+  cursor: pointer;
+  user-select: none;
+  margin-top: 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--an-border);
+}
+.edit-footer-bar {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--an-border);
+}
 .accordion-bar {
   width: 100%;
   border: none;

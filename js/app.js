@@ -1001,7 +1001,7 @@
 
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
               <button onclick="AN.openModal('changePass', ${c.id})" class="btn btn-warning" style="width:100%;">Change Password</button>
-              <button onclick="AN.openModal('editCustomer', ${c.id})" class="btn btn-dark" style="width:100%;">Edit Customer</button>
+              <button onclick="AN.navigate('editCustomer', ${c.id})" class="btn btn-dark" style="width:100%;">Edit Customer</button>
               <button onclick="AN.toggleActive(${c.id})" class="btn ${c.profileStatus === "DISABLED" ? "btn-success" : "btn-danger"}" style="width:100%;">
                 ${c.profileStatus === "DISABLED" ? "Activate" : "Deactivate"}
               </button>
@@ -1231,6 +1231,216 @@
           </section>
         </div>
       </div>
+    `;
+  }
+
+  function viewEditCustomer() {
+    const c = state.customers.find(x => x.id === state.selectedCustomerId) || state.customers[0];
+    if (!c) return "";
+    const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    const cities = Array.from(new Set([c.city || "Karachi", "Karachi", "Islamabad", "Rawalpindi", "Lahore", "Peshawar", "Faisalabad", "Multan", "Quetta", "Abbottabad", "Hyderabad"].filter(Boolean)));
+    const areas = Array.from(new Set([c.area || "Garden", "Garden", "F-10", "G-11", "Tarnol", "Bahria Town", "Satellite Town", "DHA", "Gulberg", "Clifton", "Saddar"].filter(Boolean)));
+    const subAreas = Array.from(new Set([c.subArea || ((c.area || "Garden") + " Sub-Area"), "Garden Sub-Area", "Sector 1", "Sector 2", "Main Bazar", "Phase 1", "Phase 2"].filter(Boolean)));
+    const nasOptions = Array.from(new Set([c.nas, ...(state.nasList || []).map(n => `${n.ip} (${n.name})`)].filter(Boolean)));
+    const connTypes = Array.from(new Set([c.connType || "Radius PPPoE", "Radius PPPoE", "IPoE / DHCP", "Static IP", "Hotspot"]));
+    const macLocked = c.macLock === "Enable" || (c.mac && c.mac !== "Not Bound" && c.mac !== "-" && c.macLock !== "Disable");
+    const billingType = c.billingType || "Variable";
+
+    return `
+      <div style="margin-bottom:10px;">
+        <button type="button" onclick="AN.navigate('profile', ${c.id})" class="btn btn-sm btn-outline">← Back to Customer Profile</button>
+      </div>
+
+      <section class="panel">
+        <div class="panel-header">
+          <h2>EDIT CUSTOMER</h2>
+        </div>
+        <form id="editCustomerPageForm" onsubmit="AN.submitEditCustomer(event, ${c.id})" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+          <!-- Row 1: Username / Password / Confirm Password -->
+          <div class="three-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Username: <span class="form-req">*</span></label>
+              <input id="ecUser" class="form-ctrl" value="${esc(c.username)}" readonly />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password: <span class="form-req">*</span></label>
+              <input id="ecPass" type="password" class="form-ctrl" value="${esc(c.password || '1234')}" readonly />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Confirm Password: <span class="form-req">*</span></label>
+              <input id="ecPassConf" type="password" class="form-ctrl" value="${esc(c.password || '1234')}" readonly />
+            </div>
+          </div>
+
+          <!-- Row 2: Full Name / CNIC -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name: <span class="form-req">*</span></label>
+              <input id="ecName" class="form-ctrl" value="${esc(c.name)}" required />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">CNIC: <span class="form-req">*</span></label>
+              <input id="ecCnic" class="form-ctrl" value="${esc(c.cnic)}" required />
+            </div>
+          </div>
+
+          <!-- Row 3: Email / Mobile -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email:</label>
+              <input id="ecEmail" type="email" class="form-ctrl" value="${esc(c.email)}" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile: <span class="form-req">*</span></label>
+              <input id="ecMob" class="form-ctrl" value="${esc(c.mobile)}" required />
+            </div>
+          </div>
+
+          <!-- Row 4: City / Area / Sub-Area -->
+          <div class="three-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">City: <span class="form-req">*</span></label>
+              <select id="ecCity" class="form-ctrl" required>
+                ${cities.map(ct => `<option value="${esc(ct)}" ${(c.city || "Karachi") === ct ? "selected" : ""}>${esc(ct)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Area: <span class="form-req">*</span></label>
+              <select id="ecArea" class="form-ctrl" required>
+                ${areas.map(ar => `<option value="${esc(ar)}" ${(c.area || "Garden") === ar ? "selected" : ""}>${esc(ar)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Sub-Area: <span class="form-req">*</span></label>
+              <select id="ecSubArea" class="form-ctrl" required>
+                ${subAreas.map(sa => `<option value="${esc(sa)}" ${(c.subArea || ((c.area || "Garden") + " Sub-Area")) === sa ? "selected" : ""}>${esc(sa)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <!-- Row 5: Address -->
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Address: <span class="form-req">*</span></label>
+            <input id="ecAddr" class="form-ctrl" value="${esc(c.address)}" required />
+          </div>
+
+          <!-- Row 6: MAC Lock / MAC Address -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MAC Lock: <span class="form-req">*</span></label>
+              <select id="ecMacLock" class="form-ctrl" onchange="AN.toggleMacLockInput()">
+                <option value="Disable" ${!macLocked ? "selected" : ""}>Disable</option>
+                <option value="Enable" ${macLocked ? "selected" : ""}>Enable</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MAC Address:</label>
+              <input id="ecMac" class="form-ctrl" value="${esc(c.mac === "Not Bound" || c.mac === "-" ? "" : c.mac)}" placeholder="AA:BB:CC:DD:EE:FF" ${!macLocked ? "disabled" : ""} />
+            </div>
+          </div>
+
+          <!-- Row 7: Billing Type -->
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Billing Type: <span class="form-req">*</span></label>
+            <div style="display:flex;align-items:center;gap:18px;font-size:13px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="radio" name="ecBillingType" value="Variable" ${billingType === "Variable" ? "checked" : ""} /> Variable
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="radio" name="ecBillingType" value="Fixed" ${billingType === "Fixed" ? "checked" : ""} /> Fixed
+              </label>
+            </div>
+          </div>
+
+          <!-- Row 8: Description / Comment -->
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Description/Comment:</label>
+            <input id="ecComment" class="form-ctrl" value="${esc(c.comment || "")}" />
+          </div>
+
+          <!-- CONNECTION INFORMATION (Collapsible) -->
+          <div class="edit-section-toggle" onclick="AN.toggleEditConnInfo()">
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;">CONNECTION INFORMATION</div>
+            <div id="ecConnToggleHint" style="font-size:11.5px;color:var(--an-muted);margin-top:2px;">Click to collapse</div>
+          </div>
+
+          <div id="ecConnInfoBody" style="display:flex;flex-direction:column;gap:14px;">
+            <!-- Row A -->
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Connection Type: <span class="form-req">*</span></label>
+                <select id="ecConnType" class="form-ctrl">
+                  ${connTypes.map(t => `<option value="${esc(t)}" ${(c.connType || "Radius PPPoE") === t ? "selected" : ""}>${esc(t)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">NAS: <span class="form-req">*</span></label>
+                <select id="ecNas" class="form-ctrl">
+                  ${nasOptions.map(n => `<option value="${esc(n)}" ${c.nas === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Box/POP Number:</label>
+                <input id="ecBoxPopNo" class="form-ctrl" value="${esc(c.boxPopNumber || "")}" />
+              </div>
+            </div>
+
+            <!-- Row B -->
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Box/POP Address:</label>
+                <input id="ecBoxPopAddr" class="form-ctrl" value="${esc(c.boxPopAddress || "")}" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Electricity Type/Socket:</label>
+                <input id="ecElecSocket" class="form-ctrl" value="${esc(c.electricitySocket || "")}" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Cable Type:</label>
+                <input id="ecCableType" class="form-ctrl" value="${esc(c.cableType || "")}" />
+              </div>
+            </div>
+
+            <!-- Row C -->
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Uplink Port:</label>
+                <input id="ecUplinkPort" class="form-ctrl" value="${esc(c.uplinkPort || "")}" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Fiber Code/ID:</label>
+                <input id="ecFiberCode" class="form-ctrl" value="${esc(c.fiberCodeId || "")}" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Fiber Colors:</label>
+                <input id="ecFiberColors" class="form-ctrl" value="${esc(c.fiberColors || "")}" />
+              </div>
+            </div>
+
+            <!-- Row D -->
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MC/Switch/ONU Board:</label>
+                <input id="ecOnuBoard" class="form-ctrl" value="${esc(c.onuBoard || "")}" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Switch/ONU Port:</label>
+                <input id="ecOnuPort" class="form-ctrl" value="${esc(c.onuPort || "")}" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Backup Connection:</label>
+                <input id="ecBackupConn" class="form-ctrl" value="${esc(c.backupConn || "")}" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Footer Buttons -->
+          <div class="edit-footer-bar">
+            <button type="reset" class="btn btn-outline" style="background:#cbd5e1;border-color:#cbd5e1;color:#334155;">Reset</button>
+            <button type="submit" class="btn btn-dark">Edit Customer</button>
+          </div>
+        </form>
+      </section>
     `;
   }
 
@@ -1724,6 +1934,7 @@
       dashboard: viewDashboard,
       customers: viewCustomers,
       profile: viewProfile,
+      editCustomer: viewEditCustomer,
       invalidLogins: viewInvalidLogins,
       connectionDetails: viewConnectionDetails,
       distributionReport: viewDistributionReport,
@@ -2800,12 +3011,62 @@
       logActivity("Customer", `Changed password for ${c.username}`);
       closeModal(); renderMain(); toast("Password updated");
     },
+    toggleMacLockInput() {
+      const sel = document.getElementById("ecMacLock");
+      const inp = document.getElementById("ecMac");
+      if (!sel || !inp) return;
+      const enabled = sel.value === "Enable";
+      inp.disabled = !enabled;
+      if (enabled) inp.focus();
+    },
+    toggleEditConnInfo() {
+      const body = document.getElementById("ecConnInfoBody");
+      const hint = document.getElementById("ecConnToggleHint");
+      if (!body || !hint) return;
+      const hidden = body.style.display === "none";
+      body.style.display = hidden ? "flex" : "none";
+      hint.textContent = hidden ? "Click to collapse" : "Click to expand";
+    },
     submitEditCustomer(e, id) {
       e.preventDefault();
       const c = state.customers.find(x => x.id === id);
-      c.name = document.getElementById("ecName").value; c.mobile = document.getElementById("ecMob").value;
-      c.cnic = document.getElementById("ecCnic").value; c.address = document.getElementById("ecAddr").value;
-      closeModal(); renderMain(); toast("Customer updated");
+      if (!c) return;
+      const gv = (elId) => { const el = document.getElementById(elId); return el ? el.value.trim() : null; };
+      if (gv("ecName") !== null) c.name = gv("ecName");
+      if (gv("ecCnic") !== null) c.cnic = gv("ecCnic");
+      if (gv("ecEmail") !== null) c.email = gv("ecEmail");
+      if (gv("ecMob") !== null) c.mobile = gv("ecMob");
+      if (gv("ecCity") !== null) c.city = gv("ecCity");
+      if (gv("ecArea") !== null) c.area = gv("ecArea");
+      if (gv("ecSubArea") !== null) c.subArea = gv("ecSubArea");
+      if (gv("ecAddr") !== null) c.address = gv("ecAddr");
+      const macLock = gv("ecMacLock");
+      if (macLock !== null) {
+        c.macLock = macLock;
+        const macVal = gv("ecMac");
+        c.mac = (macLock === "Enable" && macVal) ? macVal : "Not Bound";
+      }
+      const billRadio = document.querySelector('input[name="ecBillingType"]:checked');
+      if (billRadio) c.billingType = billRadio.value;
+      if (gv("ecComment") !== null) c.comment = gv("ecComment");
+      if (gv("ecConnType") !== null) c.connType = gv("ecConnType");
+      if (gv("ecNas") !== null) c.nas = gv("ecNas");
+      if (gv("ecBoxPopNo") !== null) c.boxPopNumber = gv("ecBoxPopNo");
+      if (gv("ecBoxPopAddr") !== null) c.boxPopAddress = gv("ecBoxPopAddr");
+      if (gv("ecElecSocket") !== null) c.electricitySocket = gv("ecElecSocket");
+      if (gv("ecCableType") !== null) c.cableType = gv("ecCableType");
+      if (gv("ecUplinkPort") !== null) c.uplinkPort = gv("ecUplinkPort");
+      if (gv("ecFiberCode") !== null) c.fiberCodeId = gv("ecFiberCode");
+      if (gv("ecFiberColors") !== null) c.fiberColors = gv("ecFiberColors");
+      if (gv("ecOnuBoard") !== null) c.onuBoard = gv("ecOnuBoard");
+      if (gv("ecOnuPort") !== null) c.onuPort = gv("ecOnuPort");
+      if (gv("ecBackupConn") !== null) c.backupConn = gv("ecBackupConn");
+      c.activity = c.activity || [];
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Updated customer profile & connection details" });
+      logActivity("Customer", `Updated customer ${c.username}`);
+      closeModal();
+      this.navigate("profile", c.id);
+      toast(`Customer ${c.username} updated`);
     },
     submitBulkCreate(e) {
       e.preventDefault();
