@@ -165,11 +165,24 @@ chown -R www-data:www-data /var/lib/airnova-whatsapp-sessions
 systemctl daemon-reload
 systemctl enable --now airnova-whatsapp
 
-echo "[7/8] Configuring Nginx & Zero-Downtime GitHub Live Auto-Sync (every 30s)..."
+echo "[7/8] Configuring Nginx strictly on Port 80 & Zero-Downtime GitHub Live Auto-Sync..."
+# Free Port 80 if Apache2 is preinstalled on Ubuntu
+if systemctl is-active --quiet apache2 2>/dev/null; then
+  systemctl stop apache2 || true
+  systemctl disable apache2 || true
+fi
 sed "s|unix:/run/php/php-fpm.sock|unix:${PHP_SOCK}|g" "${APP_DIR}/ubuntu/nginx-airnova.conf" > /etc/nginx/sites-available/airnova-radius
 ln -sf /etc/nginx/sites-available/airnova-radius /etc/nginx/sites-enabled/airnova-radius
 rm -f /etc/nginx/sites-enabled/default
-nginx -t && systemctl reload nginx
+nginx -t && systemctl enable --now nginx && systemctl reload nginx
+
+# Open Port 80 (HTTP) + RADIUS UDP ports (1812, 1813, 3799) if UFW firewall is active
+if command -v ufw >/dev/null 2>&1 && ufw status | grep -qi "Status: active"; then
+  ufw allow 80/tcp || true
+  ufw allow 1812/udp || true
+  ufw allow 1813/udp || true
+  ufw allow 3799/udp || true
+fi
 
 chmod +x "${APP_DIR}/ubuntu/live_sync_ubuntu.sh"
 cat > /etc/systemd/system/airnova-live-sync.service <<UNIT
@@ -208,11 +221,13 @@ chmod 644 /etc/cron.d/airnova-radius
 SERVER_IP="$(hostname -I | awk '{print $1}')"
 echo ""
 echo "================================================================"
-echo "  AirNova ISP Installed Successfully on Ubuntu!"
+echo "  AirNova ISP Installed Successfully on Ubuntu (Port 80 Only)!"
 echo "================================================================"
-echo "  Portal URL       : http://${SERVER_IP}/login.php"
+echo "  Portal URL       : http://${SERVER_IP}/"
+echo "  Login Page       : http://${SERVER_IP}/login.php"
+echo "  Web Port         : 80 (HTTP only; WhatsApp API proxied via /wa-api/)"
+echo "  RADIUS Ports     : UDP 1812 (Auth), 1813 (Acct), 3799 (CoA)"
 echo "  Super Admin      : superadmin / Admin@123  (CHANGE IMMEDIATELY!)"
-echo "  WhatsApp Gateway : http://127.0.0.1:3099   (Systemd: airnova-whatsapp)"
 echo "  Live Auto-Sync   : ACTIVE (every 30s from GitHub main, 0% downtime)"
 echo "  Daily Backup     : 03:00 AM daily -> /var/log/airnova_backup.log"
 echo "  Protected Config : ${ETC_DIR}/env.php"
