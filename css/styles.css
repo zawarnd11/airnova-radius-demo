@@ -623,22 +623,56 @@ table.data-table tbody tr:hover { background: #f8fafc; }
   display: inline-flex;
   align-items: center;
 }
-.header-panel-btn {
+.header-panel-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  border-radius: 5px;
-  padding: 5px 11px;
-  font-size: 12px;
+  gap: 4px;
+  background: rgba(15, 23, 42, 0.32);
+  padding: 3px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.hp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  color: #cbd5e1;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 9px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s ease;
+  white-space: nowrap;
+  transition: all 0.15s ease;
 }
-.header-panel-btn:hover {
-  background: rgba(255, 255, 255, 0.22);
+.hp-tab:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+.hp-tab.active {
+  background: #0284c7;
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(2, 132, 199, 0.45);
+}
+.hp-cnt {
+  background: rgba(255, 255, 255, 0.18);
+  padding: 0 5px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.hp-tab.active .hp-cnt {
+  background: rgba(255, 255, 255, 0.28);
+}
+.hp-more {
+  border-left: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 0 4px 4px 0;
+  padding-left: 10px;
+}
+@media (max-width: 1100px) {
+  .hp-tab:not(.active):not(.hp-more) { display: none; }
 }
 .header-panel-menu {
   position: absolute;

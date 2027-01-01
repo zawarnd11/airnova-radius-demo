@@ -657,11 +657,53 @@
     setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
   }
 
+  function ensureCustomerPanels(state) {
+    ensureData(state);
+    if (!state.activePanel) state.activePanel = "ALL";
+    const defaultBuckets = ["Transworld Home (TES)", "National Broadband (NBB)", "Local RADIUS", "Nayatel Partner"];
+    (state.customers || []).forEach((c, idx) => {
+      if (!c.panelName) {
+        c.panelName = defaultBuckets[idx % defaultBuckets.length];
+      }
+    });
+  }
+
+  function getPanelStats(state, panelName) {
+    ensureCustomerPanels(state);
+    const list = (!panelName || panelName === "ALL")
+      ? (state.customers || [])
+      : (state.customers || []).filter(c => String(c.panelName || "Local RADIUS").toLowerCase() === String(panelName).toLowerCase());
+    return {
+      total: list.length,
+      active: list.filter(x => x.profileStatus === "ACTIVE").length,
+      online: list.filter(x => x.networkStatus === "Online").length,
+      offline: list.filter(x => x.networkStatus === "Offline").length,
+      expired: list.filter(x => x.profileStatus === "EXPIRED").length,
+      pending: list.filter(x => x.profileStatus === "REGISTERED").length,
+      disabled: list.filter(x => x.profileStatus === "DISABLED").length
+    };
+  }
+
+  function renderPanelStatsBadges(st) {
+    return `
+      <div style="display:flex;flex-wrap:wrap;gap:4px;font-size:11px;">
+        <span class="badge badge-info" title="Total Users">Total: ${st.total}</span>
+        <span class="badge badge-active" title="Active">Act: ${st.active}</span>
+        <span style="padding:2px 6px;border-radius:4px;background:#dcfce7;color:#15803d;font-weight:700;" title="Online">On: ${st.online}</span>
+        <span style="padding:2px 6px;border-radius:4px;background:#f1f5f9;color:#475569;font-weight:700;" title="Offline">Off: ${st.offline}</span>
+        <span class="badge badge-expired" title="Expired">Exp: ${st.expired}</span>
+        <span class="badge badge-registered" title="Pending / Registered">Pend: ${st.pending}</span>
+        ${st.disabled ? `<span class="badge badge-disabled" title="Disabled">Dis: ${st.disabled}</span>` : ""}
+      </div>
+    `;
+  }
+
   // -------------------- Network -> Panel (Pakistan ISP Plugins + RADIUS Sync) -
   function renderNetPanels(state) {
-    ensureData(state);
+    ensureCustomerPanels(state);
     const list = state.ispPanels || [];
     const logs = state.panelSyncLogs || [];
+    const localStats = getPanelStats(state, "Local RADIUS");
     const cfg = state.panelSyncConfig || {
       autoCreate: true,
       autoActivate: true,
@@ -680,8 +722,9 @@
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>NETWORK — ISP PROVIDER PANELS &amp; RADIUS SYNC ENGINE (${list.length})</h1>
+          <h1>NETWORK — ISP PROVIDER PANELS &amp; PER-PANEL USER STATS (${list.length})</h1>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button onclick="AN.selectActivePanel('ALL', true)" class="btn btn-sm btn-outline">Show All on Home</button>
             <button onclick="AN.openModal('addIspPanel')" class="btn btn-sm btn-primary">+ Add Panel</button>
           </div>
         </div>
@@ -692,7 +735,7 @@
               <div>
                 <strong style="font-size:13px;color:#14532d;">Google Chrome 2-Way Auto-Sync (Without API Key — Chrome Login Lazmi)</strong>
                 <div style="font-size:11.5px;color:#166534;">
-                  Bilkul Pakistani ISP tareeqay se: Chrome mai <code>isp.tes.com.pk</code> ya <code>partner.nationalbroadband.pk</code> par login rahein — jese hi package activate / expire / new user banayein (ya AirNova RADIUS mai activate karein), dono aapas mai auto-sync ho jayenge. <strong>Agar Chrome mai login nahi hoga to sync kaam nahi karega.</strong>
+                  Chrome mai <code>isp.tes.com.pk</code> ya <code>partner.nationalbroadband.pk</code> par login rahein — jese hi package activate / expire / new user banayein (ya AirNova RADIUS mai activate karein), dono aapas mai auto-sync ho jayenge. <strong>Agar Chrome mai login nahi hoga to sync kaam nahi karega.</strong>
                 </div>
               </div>
               <button type="button" onclick="AN.refreshChromePanelStatus()" class="btn btn-xs btn-success">↻ Check Chrome Login Status</button>
@@ -720,7 +763,7 @@
             <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
               <div>
                 <strong style="font-size:13px;color:#0f172a;">Upstream ISP Panel ↔ Local FreeRADIUS Auto-Sync Bridge</strong>
-                <div style="font-size:11.5px;color:var(--an-muted);">Jab upstream panel (e.g. <code>isp.tes.com.pk</code> ya <code>partner.nationalbroadband.pk</code>) mai user Create / Activate / Renew / Expire ho, to local RADIUS (<code>radcheck</code> / <code>radusergroup</code>) automatic sync hota hai.</div>
+                <div style="font-size:11.5px;color:var(--an-muted);">Har panel ke users (Active / Online / Offline / Expired / Pending) alag-alag track hote hain aur upar Header bar se 1-click mai switch ho sakte hain.</div>
               </div>
               <span class="badge badge-active">● RADIUS Bridge Active</span>
             </div>
@@ -749,38 +792,54 @@
             <table class="data-table">
               <thead>
                 <tr>
-                  <th>#</th>
                   <th>Panel Name</th>
-                  <th>ISP Provider Plugin</th>
-                  <th>Portal URL</th>
-                  <th>Header Menu</th>
-                  <th>Status</th>
+                  <th>ISP Provider / URL</th>
+                  <th>Users Data (Active / Online / Offline / Expired / Pending)</th>
+                  <th>Header Bar</th>
                   <th>Action</th>
                 </tr>
               </thead>
               <tbody>
-                ${list.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--an-muted);padding:20px;">No ISP Panels added yet. Click <strong>+ Add Panel</strong>.</td></tr>` : list.map((p, i) => `
-                  <tr>
-                    <td>${i + 1}</td>
-                    <td><strong>${esc(p.name)}</strong>${p.notes ? `<div style="font-size:11px;color:var(--an-muted);">${esc(p.notes)}</div>` : ""}</td>
-                    <td><span class="badge badge-info">${esc(presetLabel(p.plugin))}</span></td>
-                    <td><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:underline;">${esc(p.url)}</a></td>
+                <tr style="background:#f8fafc;">
+                  <td><strong>Local RADIUS (Own Server)</strong><div style="font-size:11px;color:var(--an-muted);">Direct Local FreeRADIUS Users</div></td>
+                  <td><span class="badge badge-active">Local FreeRADIUS</span></td>
+                  <td>${renderPanelStatsBadges(localStats)}</td>
+                  <td><span class="badge badge-active">★ Always in Header</span></td>
+                  <td>
+                    <button type="button" onclick="AN.selectActivePanel('Local RADIUS', true)" class="btn btn-xs btn-dark">View Dashboard</button>
+                  </td>
+                </tr>
+                ${list.length === 0 ? `<tr><td colspan="5" style="text-align:center;color:var(--an-muted);padding:20px;">No ISP Panels added yet. Click <strong>+ Add Panel</strong>.</td></tr>` : list.map((p) => {
+                  const st = getPanelStats(state, p.name);
+                  const isSel = state.activePanel === p.name;
+                  return `
+                  <tr style="${isSel ? "background:#eff6ff;" : ""}">
+                    <td>
+                      <strong>${esc(p.name)}</strong> ${isSel ? `<span class="badge badge-active">Active View</span>` : ""}
+                      <div style="font-size:11px;color:var(--an-muted);">${esc(presetLabel(p.plugin))}</div>
+                    </td>
+                    <td>
+                      <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:underline;font-size:12px;">${esc(p.url)}</a>
+                      <div style="margin-top:3px;"><span class="badge ${(p.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${esc(p.status || "Active")}</span></div>
+                    </td>
+                    <td>${renderPanelStatsBadges(st)}</td>
                     <td>
                       <button type="button" onclick="AN.togglePinIspPanel(${p.id})" class="btn btn-xs ${p.pinnedHeader ? "btn-success" : "btn-outline"}">
                         ${p.pinnedHeader ? "★ In Header" : "☆ Pin Header"}
                       </button>
                     </td>
-                    <td><span class="badge ${(p.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${esc(p.status || "Active")}</span></td>
                     <td>
                       <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                        <button type="button" onclick="AN.openModal('syncIspPanel', ${p.id})" class="btn btn-xs btn-success" title="Sync Users (Create/Activate/Expire or Excel) to Local RADIUS">⟳ Sync RADIUS</button>
+                        <button type="button" onclick="AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', true)" class="btn btn-xs btn-dark" title="Open this Panel's Dashboard">Dashboard</button>
+                        <button type="button" onclick="AN.openModal('syncIspPanel', ${p.id})" class="btn btn-xs btn-success" title="Sync Users (Create/Activate/Expire or Excel) to Local RADIUS">⟳ Sync</button>
                         <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">Open ↗</a>
                         <button type="button" onclick="AN.openModal('editIspPanel', ${p.id})" class="btn btn-xs btn-warning">Edit</button>
                         <button type="button" onclick="AN.deleteIspPanel(${p.id})" class="btn btn-xs btn-danger">Delete</button>
                       </div>
                     </td>
                   </tr>
-                `).join("")}
+                `;
+                }).join("")}
               </tbody>
             </table>
           </div>
@@ -798,7 +857,7 @@
               <tr><th>Timestamp</th><th>ISP Panel</th><th>Event</th><th>Username</th><th>RADIUS Action (radcheck / radusergroup)</th><th>Status</th></tr>
             </thead>
             <tbody>
-              ${logs.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--an-muted);padding:18px;">Abhi koi sync event nahi chala. Kisi bhi panel par <strong>⟳ Sync RADIUS</strong> click kar ke user Create / Activate / Expire ya Excel Sync chalayein.</td></tr>` : logs.slice(0, 40).map(l => `
+              ${logs.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--an-muted);padding:18px;">Abhi koi sync event nahi chala. Kisi bhi panel par <strong>⟳ Sync</strong> click kar ke user Create / Activate / Expire ya Excel Sync chalayein.</td></tr>` : logs.slice(0, 40).map(l => `
                 <tr>
                   <td>${esc(l.time)}</td>
                   <td><strong>${esc(l.provider)}</strong></td>
@@ -935,7 +994,7 @@
           <div style="display:flex;align-items:flex-end;">
             <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;font-size:12px;cursor:pointer;width:100%;">
               <input type="checkbox" id="ispPanelPin" ${p.pinnedHeader ? "checked" : ""} />
-              <span><strong>Show in Homepage Header Menu</strong></span>
+              <span><strong>Show in Homepage Header Bar</strong></span>
             </label>
           </div>
         </div>
@@ -952,29 +1011,65 @@
   }
 
   function renderHeaderPanelNav(state) {
-    ensureData(state);
+    ensureCustomerPanels(state);
+    const active = state.activePanel || "ALL";
     const activePanels = (state.ispPanels || []).filter(p => (p.status || "Active") === "Active");
     const pinned = activePanels.filter(p => p.pinnedHeader);
-    const shown = pinned.length ? pinned : activePanels;
+    const quickTabs = pinned.slice(0, 3);
+    const shortName = (n) => String(n || "").replace(/\s*\([^)]*\)/g, "").trim().slice(0, 18);
+
+    const allStats = getPanelStats(state, "ALL");
+    const localStats = getPanelStats(state, "Local RADIUS");
+
     return `
-      <button type="button" class="header-panel-btn" onclick="AN.toggleHeaderPanels(event)" title="ISP Provider Panels Navigation">
-        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
-        <span>Panels (${shown.length})</span>
-        <span style="font-size:10px;opacity:0.8;">▾</span>
-      </button>
+      <div class="header-panel-tabs">
+        <button type="button" class="hp-tab ${active === "ALL" ? "active" : ""}" onclick="AN.selectActivePanel('ALL', true)" title="Show All Panels on Homepage">
+          All <span class="hp-cnt">${allStats.total}</span>
+        </button>
+        <button type="button" class="hp-tab ${active === "Local RADIUS" ? "active" : ""}" onclick="AN.selectActivePanel('Local RADIUS', true)" title="Switch to Local RADIUS Users">
+          Local <span class="hp-cnt">${localStats.total}</span>
+        </button>
+        ${quickTabs.map(p => {
+          const st = getPanelStats(state, p.name);
+          const isAct = active === p.name;
+          return `
+            <button type="button" class="hp-tab ${isAct ? "active" : ""}" onclick="AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', true)" title="Switch Homepage to ${esc(p.name)}">
+              ${esc(shortName(p.name))} <span class="hp-cnt">${st.total}</span>
+            </button>
+          `;
+        }).join("")}
+        <button type="button" class="hp-tab hp-more" onclick="AN.toggleHeaderPanels(event)" title="All Panels & Manage">
+          Panels ▾
+        </button>
+      </div>
       <div id="headerPanelMenu" class="header-panel-menu">
         <div style="padding:5px 10px;font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;border-bottom:1px solid #e2e8f0;margin-bottom:4px;">
-          ISP Provider Panels
+          Switch Active Homepage Panel
         </div>
-        ${shown.map(p => `
-          <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="header-panel-item" onclick="AN.toggleHeaderPanels(false)">
-            <span>
-              <strong style="display:block;color:#0f172a;">${esc(p.name)}</strong>
-              <span style="font-size:10.5px;color:#64748b;">${esc(p.url.replace(/^https?:\/\//, "").slice(0, 34))}</span>
-            </span>
-            <span style="font-size:11px;color:#0284c7;font-weight:700;">Open ↗</span>
-          </a>
-        `).join("")}
+        <button type="button" class="header-panel-item" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('ALL', true)">
+          <span><strong>All Panels (Combined)</strong><span style="display:block;font-size:10.5px;color:#64748b;">Active: ${allStats.active} · Exp: ${allStats.expired} · Pend: ${allStats.pending}</span></span>
+          ${active === "ALL" ? `<span class="badge badge-active">Active</span>` : ""}
+        </button>
+        <button type="button" class="header-panel-item" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('Local RADIUS', true)">
+          <span><strong>Local RADIUS</strong><span style="display:block;font-size:10.5px;color:#64748b;">Active: ${localStats.active} · Exp: ${localStats.expired} · Pend: ${localStats.pending}</span></span>
+          ${active === "Local RADIUS" ? `<span class="badge badge-active">Active</span>` : ""}
+        </button>
+        ${activePanels.map(p => {
+          const st = getPanelStats(state, p.name);
+          const isAct = active === p.name;
+          return `
+            <div style="display:flex;align-items:center;gap:4px;">
+              <button type="button" class="header-panel-item" style="flex:1;" onclick="AN.toggleHeaderPanels(false);AN.selectActivePanel('${esc(p.name).replace(/'/g, "\\'")}', true)">
+                <span>
+                  <strong style="display:block;color:#0f172a;">${esc(p.name)}</strong>
+                  <span style="font-size:10.5px;color:#64748b;">Total: ${st.total} · Act: ${st.active} · Off: ${st.offline} · Exp: ${st.expired}</span>
+                </span>
+                ${isAct ? `<span class="badge badge-active">Active</span>` : ""}
+              </button>
+              <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" title="Open External Portal" style="padding:4px 7px;font-size:11px;color:#0284c7;text-decoration:none;font-weight:700;">↗</a>
+            </div>
+          `;
+        }).join("")}
         <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:4px;display:flex;gap:4px;">
           <button type="button" class="header-panel-item" style="font-weight:700;color:#0284c7;" onclick="AN.toggleHeaderPanels(false);AN.navigate('netPanels')">
             <span>⚙ Manage Panels</span>
@@ -991,6 +1086,8 @@
     PERMISSION_DEFS,
     ISP_PLUGIN_PRESETS,
     ensureData,
+    ensureCustomerPanels,
+    getPanelStats,
     parseExcelOrCsvFile,
     downloadCsvFile,
     getIspPanels,

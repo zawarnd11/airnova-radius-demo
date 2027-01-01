@@ -206,11 +206,19 @@
   }
 
   function getScopedCustomers() {
+    if (window.AIRNOVA_AREA_PERMS && window.AIRNOVA_AREA_PERMS.ensureCustomerPanels) {
+      window.AIRNOVA_AREA_PERMS.ensureCustomerPanels(state);
+    }
+    let list = state.customers || [];
     if (state.role === "subdealer") {
       const sd = getActiveSubDealerObj();
-      if (sd) return state.customers.filter(c => c.subDealer === sd.name);
+      if (sd) list = list.filter(c => c.subDealer === sd.name);
     }
-    return state.customers;
+    if (state.activePanel && state.activePanel !== "ALL") {
+      const target = String(state.activePanel).toLowerCase();
+      list = list.filter(c => String(c.panelName || "Local RADIUS").toLowerCase() === target);
+    }
+    return list;
   }
 
   function getStats() {
@@ -465,10 +473,27 @@
       { cls: "kpi-disabled", label: "DISABLED", val: s.disabled, f: "Disabled" }
     ];
 
+    const ap = state.activePanel && state.activePanel !== "ALL" ? state.activePanel : null;
+    const panelObj = ap ? (state.ispPanels || []).find(p => p.name === ap) : null;
+
     return `
+      ${ap ? `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="badge badge-active" style="font-size:12px;">● Active Panel</span>
+            <strong style="font-size:14px;color:#0f172a;">${ap}</strong>
+            <span style="font-size:12px;color:#475569;">(Saray Active, Online, Offline, Expired, Pending users sirf is panel ke show ho rahe hain)</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${panelObj ? `<button type="button" onclick="AN.openModal('syncIspPanel', ${panelObj.id})" class="btn btn-xs btn-success">⟳ Sync RADIUS</button>` : ""}
+            ${panelObj ? `<a href="${panelObj.url}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">Open Portal ↗</a>` : ""}
+            <button type="button" onclick="AN.selectActivePanel('ALL', true)" class="btn btn-xs btn-outline">Show All Panels</button>
+          </div>
+        </div>
+      ` : ""}
       <section class="panel">
         <div class="panel-header">
-          <h1>CUSTOMER STATISTICS</h1>
+          <h1>CUSTOMER STATISTICS ${ap ? `— ${ap.toUpperCase()}` : "(ALL PANELS)"}</h1>
           <span style="font-size:11.5px;color:#cbd5e1;">Click any box to filter customers</span>
         </div>
         <div class="panel-body">
@@ -4838,6 +4863,14 @@
         });
       } catch (_) {}
     },
+    selectActivePanel(panelName, goHome) {
+      state.activePanel = panelName || "ALL";
+      if (goHome) state.view = "dashboard";
+      renderHeader();
+      renderSidebar();
+      renderMain();
+      toast(state.activePanel === "ALL" ? "All Panels view active" : `Switched Homepage to: ${state.activePanel}`);
+    },
     _applyPanelSyncLocal(providerName, item) {
       const u = String(item.username || "").trim();
       if (!u) return;
@@ -4848,6 +4881,7 @@
         const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
         c = {
           id: newId, username: u, name: item.full_name || u, balance: 0,
+          panelName: providerName,
           networkStatus: nextStatus === "ACTIVE" ? "Online" : "Offline",
           profileStatus: nextStatus, pkg: item.package_code || "", expiry: item.expires_at || futureExpiry30(),
           expirySoon: false, address: providerName, city: "Rawalpindi",
@@ -4863,6 +4897,7 @@
         };
         state.customers.unshift(c);
       } else {
+        c.panelName = providerName;
         c.profileStatus = nextStatus;
         if (nextStatus === "EXPIRED" || nextStatus === "DISABLED") c.networkStatus = "Offline";
         if (item.password) c.password = item.password;
