@@ -70,6 +70,24 @@
     { id: 5, name: "IPTV Movies & Series VOD Only", bouquetId: "BQ-VOD", screens: 2, price: 400 }
   ];
 
+  const ISP_PLUGIN_PRESETS = [
+    { key: "transworld_tes", label: "Transworld Home (TES / Softech UK)", url: "https://isp.tes.com.pk/", category: "FTTH / RADIUS Reseller" },
+    { key: "nbb_partner", label: "National Broadband (NBB Partner)", url: "https://partner.nationalbroadband.pk/site/login", category: "Broadband Partner" },
+    { key: "nayatel_crm", label: "Nayatel Partner / CRM", url: "https://crm.nayatel.com/", category: "FTTH / Fiber ISP" },
+    { key: "stormfiber_partner", label: "StormFiber Partner Portal", url: "https://partner.stormfiber.com/", category: "FTTH / Fiber ISP" },
+    { key: "ptcl_flash", label: "PTCL Flash Fiber / Dealer", url: "https://ptcl.com.pk/", category: "Telco / FTTH" },
+    { key: "optix_isp", label: "Optix / FiberLink Portal", url: "https://portal.optix.pk/", category: "Fiber ISP" },
+    { key: "custom_isp", label: "Custom ISP / RADIUS Panel", url: "", category: "Custom Plugin" }
+  ];
+
+  const DEFAULT_ISP_PANELS = [
+    { id: 1, name: "Transworld Home (TES)", plugin: "transworld_tes", url: "https://isp.tes.com.pk/", username: "", status: "Active", pinnedHeader: true, notes: "Softech Technologies UK — Transworld Reseller Portal" },
+    { id: 2, name: "National Broadband (NBB)", plugin: "nbb_partner", url: "https://partner.nationalbroadband.pk/site/login", username: "", status: "Active", pinnedHeader: true, notes: "National Broadband Partner Login Panel" },
+    { id: 3, name: "Nayatel Partner", plugin: "nayatel_crm", url: "https://crm.nayatel.com/", username: "", status: "Active", pinnedHeader: true, notes: "Nayatel CRM / Reseller Plugin" },
+    { id: 4, name: "StormFiber Partner", plugin: "stormfiber_partner", url: "https://partner.stormfiber.com/", username: "", status: "Active", pinnedHeader: false, notes: "StormFiber FTTH Partner Portal" },
+    { id: 5, name: "PTCL Flash Fiber", plugin: "ptcl_flash", url: "https://ptcl.com.pk/", username: "", status: "Active", pinnedHeader: false, notes: "PTCL Dealer / Flash Fiber Portal" }
+  ];
+
   function ensureData(state) {
     if (!state.areaManagement || !Array.isArray(state.areaManagement.cities)) {
       state.areaManagement = JSON.parse(JSON.stringify(DEFAULT_AREAS));
@@ -80,8 +98,16 @@
     if (!Array.isArray(state.iptvPackages) || !state.iptvPackages.length) {
       state.iptvPackages = JSON.parse(JSON.stringify(DEFAULT_IPTV_PACKAGES));
     }
+    if (!Array.isArray(state.ispPanels) || !state.ispPanels.length) {
+      state.ispPanels = JSON.parse(JSON.stringify(DEFAULT_ISP_PANELS));
+    }
     if (!state.areaTab) state.areaTab = "cities";
     return state;
+  }
+
+  function getIspPanels(state) {
+    ensureData(state);
+    return state.ispPanels;
   }
 
   function getIptvPackages(state) {
@@ -567,9 +593,168 @@
     `;
   }
 
+  // -------------------- Network -> Panel (Pakistan ISP Plugins) --------------
+  function renderNetPanels(state) {
+    ensureData(state);
+    const list = state.ispPanels || [];
+    const presetLabel = (key) => {
+      const p = ISP_PLUGIN_PRESETS.find(x => x.key === key);
+      return p ? p.label : "Custom ISP Plugin";
+    };
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>NETWORK — ISP PROVIDER PANELS &amp; PLUGINS (${list.length})</h1>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button onclick="AN.openModal('addIspPanel')" class="btn btn-sm btn-primary">+ Add Panel</button>
+          </div>
+        </div>
+        <div class="panel-body" style="padding-bottom:8px;">
+          <div style="font-size:12.5px;color:var(--an-muted);margin-bottom:12px;">
+            Pakistan ISP Provider Panels (Transworld Home, National Broadband, Nayatel, StormFiber, PTCL &amp; Custom). Pin any panel to show it in the Homepage Header <strong>Panels ▾</strong> navigation menu.
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Panel Name</th>
+                  <th>ISP Provider Plugin</th>
+                  <th>Portal URL</th>
+                  <th>Header Menu</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.length === 0 ? `<tr><td colspan="7" style="text-align:center;color:var(--an-muted);padding:20px;">No ISP Panels added yet. Click <strong>+ Add Panel</strong>.</td></tr>` : list.map((p, i) => `
+                  <tr>
+                    <td>${i + 1}</td>
+                    <td><strong>${esc(p.name)}</strong>${p.notes ? `<div style="font-size:11px;color:var(--an-muted);">${esc(p.notes)}</div>` : ""}</td>
+                    <td><span class="badge badge-info">${esc(presetLabel(p.plugin))}</span></td>
+                    <td><a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" style="color:#0284c7;font-weight:600;text-decoration:underline;">${esc(p.url)}</a></td>
+                    <td>
+                      <button type="button" onclick="AN.togglePinIspPanel(${p.id})" class="btn btn-xs ${p.pinnedHeader ? "btn-success" : "btn-outline"}">
+                        ${p.pinnedHeader ? "★ In Header" : "☆ Pin Header"}
+                      </button>
+                    </td>
+                    <td><span class="badge ${(p.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${esc(p.status || "Active")}</span></td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">Open ↗</a>
+                        <button type="button" onclick="AN.openModal('editIspPanel', ${p.id})" class="btn btn-xs btn-warning">Edit</button>
+                        <button type="button" onclick="AN.deleteIspPanel(${p.id})" class="btn btn-xs btn-danger">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderIspPanelModal(state, id) {
+    ensureData(state);
+    const existing = id ? (state.ispPanels || []).find(x => x.id === Number(id)) : null;
+    const isEdit = !!existing;
+    const p = existing || { name: "", plugin: "transworld_tes", url: "https://isp.tes.com.pk/", username: "", status: "Active", pinnedHeader: true, notes: "" };
+    return `
+      <div class="panel-header">
+        <h2>${isEdit ? "EDIT ISP PROVIDER PANEL" : "ADD ISP PROVIDER PANEL (PAKISTAN PLUGINS)"}</h2>
+        <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
+      </div>
+      <form onsubmit="AN.${isEdit ? `submitEditIspPanel(event, ${p.id})` : "submitAddIspPanel(event)"}" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div>
+          <label class="form-label">Pakistan ISP Provider Plugin *</label>
+          <select id="ispPluginPreset" class="form-ctrl" onchange="AN.onIspPluginPresetChange(this)">
+            ${ISP_PLUGIN_PRESETS.map(pr => `<option value="${esc(pr.key)}" data-url="${esc(pr.url)}" data-label="${esc(pr.label)}" ${p.plugin === pr.key ? "selected" : ""}>${esc(pr.label)} — ${esc(pr.category)}</option>`).join("")}
+          </select>
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="form-label">Panel Display Name *</label>
+            <input id="ispPanelName" class="form-ctrl" value="${esc(p.name)}" placeholder="e.g. Transworld Home (TES)" required />
+          </div>
+          <div>
+            <label class="form-label">Status</label>
+            <select id="ispPanelStatus" class="form-ctrl">
+              <option value="Active" ${(p.status || "Active") === "Active" ? "selected" : ""}>Active</option>
+              <option value="Disabled" ${p.status === "Disabled" ? "selected" : ""}>Disabled</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="form-label">Portal / Login URL *</label>
+          <input id="ispPanelUrl" type="url" class="form-ctrl" value="${esc(p.url)}" placeholder="https://isp.tes.com.pk/" required />
+        </div>
+        <div class="two-col">
+          <div>
+            <label class="form-label">Dealer Login ID (Optional)</label>
+            <input id="ispPanelUser" class="form-ctrl" value="${esc(p.username || "")}" placeholder="Optional reference username" />
+          </div>
+          <div style="display:flex;align-items:flex-end;">
+            <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;font-size:12px;cursor:pointer;width:100%;">
+              <input type="checkbox" id="ispPanelPin" ${p.pinnedHeader ? "checked" : ""} />
+              <span><strong>Show in Homepage Header Menu</strong></span>
+            </label>
+          </div>
+        </div>
+        <div>
+          <label class="form-label">Notes / Plugin Details</label>
+          <input id="ispPanelNotes" class="form-ctrl" value="${esc(p.notes || "")}" placeholder="e.g. Main upstream fiber reseller portal" />
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+          <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-primary">${isEdit ? "Save Changes" : "+ Add Panel"}</button>
+        </div>
+      </form>
+    `;
+  }
+
+  function renderHeaderPanelNav(state) {
+    ensureData(state);
+    const activePanels = (state.ispPanels || []).filter(p => (p.status || "Active") === "Active");
+    const pinned = activePanels.filter(p => p.pinnedHeader);
+    const shown = pinned.length ? pinned : activePanels;
+    return `
+      <button type="button" class="header-panel-btn" onclick="AN.toggleHeaderPanels(event)" title="ISP Provider Panels Navigation">
+        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+        <span>Panels (${shown.length})</span>
+        <span style="font-size:10px;opacity:0.8;">▾</span>
+      </button>
+      <div id="headerPanelMenu" class="header-panel-menu">
+        <div style="padding:5px 10px;font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:0.4px;border-bottom:1px solid #e2e8f0;margin-bottom:4px;">
+          ISP Provider Panels
+        </div>
+        ${shown.map(p => `
+          <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="header-panel-item" onclick="AN.toggleHeaderPanels(false)">
+            <span>
+              <strong style="display:block;color:#0f172a;">${esc(p.name)}</strong>
+              <span style="font-size:10.5px;color:#64748b;">${esc(p.url.replace(/^https?:\/\//, "").slice(0, 34))}</span>
+            </span>
+            <span style="font-size:11px;color:#0284c7;font-weight:700;">Open ↗</span>
+          </a>
+        `).join("")}
+        <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:4px;display:flex;gap:4px;">
+          <button type="button" class="header-panel-item" style="font-weight:700;color:#0284c7;" onclick="AN.toggleHeaderPanels(false);AN.navigate('netPanels')">
+            <span>⚙ Manage Panels</span>
+          </button>
+          <button type="button" class="header-panel-item" style="font-weight:700;color:#16a34a;" onclick="AN.toggleHeaderPanels(false);AN.openModal('addIspPanel')">
+            <span>+ Add Panel</span>
+          </button>
+        </div>
+      </div>
+    `;
+  }
+
   window.AIRNOVA_AREA_PERMS = {
     PERMISSION_DEFS,
+    ISP_PLUGIN_PRESETS,
     ensureData,
+    getIspPanels,
     getIptvPackages,
     getWhatsApp,
     getPerms,
@@ -586,6 +771,9 @@
     renderAreaManagement,
     renderPermissionsModal,
     renderPackageRatesModal,
-    renderWhatsAppScanModal
+    renderWhatsAppScanModal,
+    renderNetPanels,
+    renderIspPanelModal,
+    renderHeaderPanelNav
   };
 })();

@@ -618,6 +618,63 @@ table.data-table tbody tr:hover { background: #f8fafc; }
   padding-top: 14px;
   border-top: 1px solid var(--an-border);
 }
+.header-panel-nav {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.header-panel-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 5px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.header-panel-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+.header-panel-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 270px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22);
+  z-index: 999;
+  padding: 6px;
+  display: none;
+}
+.header-panel-menu.open {
+  display: block;
+}
+.header-panel-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 5px;
+  text-decoration: none;
+  color: #1e293b;
+  font-size: 12.5px;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  width: 100%;
+  text-align: left;
+}
+.header-panel-item:hover {
+  background: #f1f5f9;
+}
 .accordion-bar {
   width: 100%;
   border: none;

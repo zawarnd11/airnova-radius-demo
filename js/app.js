@@ -264,6 +264,10 @@
     if (bDealer) bDealer.className = state.role === "dealer" ? "active" : "";
     if (bSub) bSub.className = state.role === "subdealer" ? "active" : "";
     document.getElementById("appVerEl").textContent = state.brand.appVersion;
+    const hpn = document.getElementById("headerPanelNav");
+    if (hpn && window.AIRNOVA_AREA_PERMS) {
+      hpn.innerHTML = window.AIRNOVA_AREA_PERMS.renderHeaderPanelNav(state);
+    }
   }
 
   function renderSidebar() {
@@ -308,7 +312,7 @@
           </div>` : ""}
 
         <!-- NETWORK -->
-        <button onclick="AN.toggleMenu('network')" class="nav-btn ${["nas","netIpPools","netPopVlans","netStaticIps"].includes(state.view) ? "active" : ""}">
+        <button onclick="AN.toggleMenu('network')" class="nav-btn ${["nas","netIpPools","netPopVlans","netStaticIps","netPanels"].includes(state.view) ? "active" : ""}">
           <span class="nav-btn-left">
             <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M5 12a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v4a2 2 0 01-2 2M5 12a2 2 0 00-2 2v4a2 2 0 002 2h14a2 2 0 002-2v-4a2 2 0 00-2-2"/></svg>
             Network
@@ -321,6 +325,7 @@
             <button onclick="AN.navigate('netIpPools')" class="${state.view === "netIpPools" ? "active" : ""}">IP Pools & Subnets</button>
             <button onclick="AN.navigate('netPopVlans')" class="${state.view === "netPopVlans" ? "active" : ""}">VLANs & POP Areas</button>
             <button onclick="AN.navigate('netStaticIps')" class="${state.view === "netStaticIps" ? "active" : ""}">Static IP Assignments</button>
+            <button onclick="AN.navigate('netPanels')" class="${state.view === "netPanels" ? "active" : ""}">Panel</button>
           </div>` : ""}
 
         <!-- OLT & ONU -->
@@ -1356,12 +1361,12 @@
               <input id="ecUser" class="form-ctrl" value="${esc(c.username)}" ${state.role === "admin" ? "required" : "readonly"} />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password: <span class="form-req">*</span></label>
-              <input id="ecPass" type="password" class="form-ctrl" value="${esc(c.password || '1234')}" readonly />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password: <span class="form-req">*</span> ${state.role === "admin" ? `<span style="color:#16a34a;font-size:10.5px;">(Editable)</span>` : ""}</label>
+              <input id="ecPass" type="${state.role === "admin" ? "text" : "password"}" class="form-ctrl" value="${esc(c.password || '1234')}" ${state.role === "admin" ? "required minlength=\"4\"" : "readonly"} />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Confirm Password: <span class="form-req">*</span></label>
-              <input id="ecPassConf" type="password" class="form-ctrl" value="${esc(c.password || '1234')}" readonly />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Confirm Password: <span class="form-req">*</span> ${state.role === "admin" ? `<span style="color:#16a34a;font-size:10.5px;">(Editable)</span>` : ""}</label>
+              <input id="ecPassConf" type="${state.role === "admin" ? "text" : "password"}" class="form-ctrl" value="${esc(c.password || '1234')}" ${state.role === "admin" ? "required minlength=\"4\"" : "readonly"} />
             </div>
           </div>
 
@@ -2250,21 +2255,45 @@
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>RADIUS PACKAGES & IPTV BUNDLES</h1>
+          <h1>RADIUS PACKAGES &amp; IPTV BUNDLES (${(state.packages || []).length})</h1>
           <button onclick="AN.openModal('addPackage')" class="btn btn-sm btn-primary">+ New Package</button>
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Profile Code</th><th>Package Name</th><th>Down / Up</th><th>Dealer Rate</th><th>Customer Rate</th><th>Linked IPTV Bouquet</th><th>Screens</th></tr></thead>
+            <thead>
+              <tr>
+                <th>Profile Code</th>
+                <th>Package Name</th>
+                <th>Down / Up</th>
+                <th>Usage Limit</th>
+                <th>Static IP / Pool</th>
+                <th>Dealer / Cust Rate</th>
+                <th>Linked IPTV Bundle</th>
+                <th>Action</th>
+              </tr>
+            </thead>
             <tbody>
-              ${state.packages.map(p => `
-                <tr>
-                  <td><strong>${p.code}</strong></td><td>${p.name}</td><td>${p.downMbps}M / ${p.upMbps}M</td>
-                  <td>${cur(p.dealerRate)}</td><td><strong>${cur(p.customerRate)}</strong></td>
-                  <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span>` : "None"}</td>
-                  <td><strong>${p.iptvScreens}</strong></td>
-                </tr>
-              `).join("")}
+              ${(state.packages || []).length === 0 ? `<tr><td colspan="8" style="text-align:center;color:var(--an-muted);padding:18px;">No packages added yet. Click <strong>+ New Package</strong>.</td></tr>` : (state.packages || []).map(p => {
+                const limitLabel = p.unlimited || !p.volumeGb ? "Unlimited" : `${p.volumeGb} GB${p.fupSpeed ? ` (FUP ${p.fupSpeed})` : ""}`;
+                const ipLabel = p.staticIp ? `<span class="badge badge-warning">Static IP</span>` : `<span class="badge badge-info">Dynamic</span>`;
+                return `
+                  <tr>
+                    <td><strong><code>${p.code}</code></strong><div style="font-size:11px;color:var(--an-muted);">${p.validityDays || 30} Days</div></td>
+                    <td><strong>${p.name}</strong></td>
+                    <td><strong>↓ ${p.downMbps}M</strong> / ↑ ${p.upMbps}M</td>
+                    <td style="font-size:12px;"><strong>${limitLabel}</strong></td>
+                    <td style="font-size:12px;">${ipLabel}<div style="font-size:11px;color:var(--an-muted);">${p.ipPool || "pppoe_pool_default"}</div></td>
+                    <td style="font-size:12px;">Dealer: ${cur(p.dealerRate)}<div>Cust: <strong>${cur(p.customerRate)}</strong></div></td>
+                    <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span><div style="font-size:11px;color:var(--an-muted);">${p.iptvScreens || 1} Screen(s)</div>` : "Internet Only"}</td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button onclick="AN.openModal('editPackage', '${p.code.replace(/'/g, "\\'")}')" class="btn btn-xs btn-warning">Edit</button>
+                        <button onclick="AN.deletePackage('${p.code.replace(/'/g, "\\'")}')" class="btn btn-xs btn-danger">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
             </tbody>
           </table>
         </div>
@@ -2405,6 +2434,7 @@
       netIpPools: () => window.AIRNOVA_NET_VIEWS.renderIpPools(state),
       netPopVlans: () => window.AIRNOVA_NET_VIEWS.renderPopVlans(state),
       netStaticIps: () => window.AIRNOVA_NET_VIEWS.renderStaticIps(state),
+      netPanels: () => window.AIRNOVA_AREA_PERMS.renderNetPanels(state),
       oltDevices: () => window.AIRNOVA_NET_VIEWS.renderOlts(state),
       oltOnus: () => window.AIRNOVA_NET_VIEWS.renderOnus(state),
       oltUnconfigured: () => window.AIRNOVA_NET_VIEWS.renderUnconfiguredOnus(state),
@@ -2988,22 +3018,95 @@
           <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
         </form>
       `;
-    } else if (type === "addPackage") {
+    } else if (type === "addPackage" || type === "editPackage") {
+      const isEdit = type === "editPackage";
+      const existing = isEdit ? (state.packages || []).find(x => x.code === param) : null;
+      if (isEdit && !existing) return;
+      const p = existing || {
+        code: "", name: "", downMbps: 35, upMbps: 20, volumeGb: 1250, unlimited: false,
+        fupSpeed: "2M/2M", staticIp: false, ipPool: (state.ipPools && state.ipPools[0] ? state.ipPools[0].name : "pppoe_pool_default"),
+        validityDays: 30, dealerRate: 2800, subDealerRate: 3100, customerRate: 3600,
+        iptvBundled: true, iptvPlan: "", iptvScreens: 2
+      };
+      const AP = window.AIRNOVA_AREA_PERMS;
+      const iptvPkgs = AP ? AP.getIptvPackages(state) : [];
+      const pools = Array.from(new Set([p.ipPool, ...(state.ipPools || []).map(x => x.name), "pppoe_pool_default", "static_ip_pool"].filter(Boolean)));
       html = `
-        <div class="panel-header"><h3>CREATE PACKAGE + IPTV BUNDLE</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
-        <form onsubmit="AN.submitAddPackage(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
-          <div class="two-col">
-            <div><label class="form-label">Profile Code</label><input id="pkCode" class="form-ctrl" required placeholder="DIS-35Mb-True" /></div>
-            <div><label class="form-label">Speed (Mbps)</label><input id="pkMbps" type="number" class="form-ctrl" value="35" required /></div>
+        <div class="panel-header"><h3>${isEdit ? `EDIT PACKAGE — ${p.code}` : "CREATE PACKAGE + IPTV BUNDLE"}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.${isEdit ? `submitEditPackage(event, '${p.code.replace(/'/g, "\\'")}')` : "submitAddPackage(event)"}" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="three-col">
+            <div><label class="form-label">Profile Code *</label><input id="pkCode" class="form-ctrl" value="${p.code}" required placeholder="DIS-35Mb-True" /></div>
+            <div><label class="form-label">Package Name *</label><input id="pkName" class="form-ctrl" value="${p.name}" required placeholder="35 Mbps Fiber + IPTV" /></div>
+            <div><label class="form-label">Validity (Days) *</label><input id="pkDays" type="number" min="1" class="form-ctrl" value="${p.validityDays || 30}" required /></div>
           </div>
-          <div class="two-col">
-            <div><label class="form-label">Dealer Rate</label><input id="pkDR" type="number" class="form-ctrl" value="2800" required /></div>
-            <div><label class="form-label">Customer Rate</label><input id="pkCR" type="number" class="form-ctrl" value="3600" required /></div>
+
+          <div class="three-col">
+            <div><label class="form-label">Download Speed (Mbps) *</label><input id="pkDown" type="number" min="1" class="form-ctrl" value="${p.downMbps || 35}" required /></div>
+            <div><label class="form-label">Upload Speed (Mbps) *</label><input id="pkUp" type="number" min="1" class="form-ctrl" value="${p.upMbps || 20}" required /></div>
+            <div><label class="form-label">FUP Speed After Limit</label><input id="pkFup" class="form-ctrl" value="${p.fupSpeed || "2M/2M"}" placeholder="e.g. 2M/2M or None" /></div>
           </div>
-          <div><label class="form-label">Linked IPTV Bouquet</label><input id="pkIptv" class="form-ctrl" value="AirNova Gold HD (400 CH)" /></div>
-          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Create</button></div>
+
+          <div class="three-col" style="align-items:end;">
+            <div>
+              <label class="form-label">Usage / Data Limit (GB)</label>
+              <input id="pkVolGb" type="number" min="0" class="form-ctrl" value="${p.unlimited ? 0 : (p.volumeGb || 1250)}" ${p.unlimited ? "disabled" : ""} />
+            </div>
+            <div>
+              <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;font-size:12px;cursor:pointer;">
+                <input type="checkbox" id="pkUnlimited" ${p.unlimited ? "checked" : ""} onchange="document.getElementById('pkVolGb').disabled=this.checked" />
+                <span><strong>Unlimited Data</strong></span>
+              </label>
+            </div>
+            <div>
+              <label class="form-label">IP Type (Static / Dynamic) *</label>
+              <select id="pkStaticIp" class="form-ctrl">
+                <option value="0" ${!p.staticIp ? "selected" : ""}>Dynamic Pool IP</option>
+                <option value="1" ${p.staticIp ? "selected" : ""}>Static IP Enabled</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <label class="form-label">IP Pool (Framed-Pool)</label>
+              <select id="pkPool" class="form-ctrl">
+                ${pools.map(pl => `<option value="${pl}" ${p.ipPool === pl ? "selected" : ""}>${pl}</option>`).join("")}
+              </select>
+            </div>
+            <div class="three-col" style="gap:6px;">
+              <div><label class="form-label">Dealer Rate *</label><input id="pkDR" type="number" min="0" class="form-ctrl" value="${p.dealerRate || 0}" required /></div>
+              <div><label class="form-label">Sub-Dealer</label><input id="pkSR" type="number" min="0" class="form-ctrl" value="${p.subDealerRate || Math.round((p.dealerRate || 0) * 1.05)}" /></div>
+              <div><label class="form-label">Customer *</label><input id="pkCR" type="number" min="0" class="form-ctrl" value="${p.customerRate || 0}" required /></div>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <label class="form-label">Linked IPTV Package</label>
+              <select id="pkIptv" class="form-ctrl">
+                <option value="">None (Internet Only)</option>
+                ${iptvPkgs.map(ip => `<option value="${ip.name}" ${p.iptvPlan === ip.name ? "selected" : ""}>${ip.name} (${ip.screens} Scr)</option>`).join("")}
+                ${p.iptvPlan && !iptvPkgs.some(ip => ip.name === p.iptvPlan) ? `<option value="${p.iptvPlan}" selected>${p.iptvPlan}</option>` : ""}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">IPTV Max Screens</label>
+              <select id="pkIptvScreens" class="form-ctrl">
+                ${[0,1,2,3,4].map(n => `<option value="${n}" ${(p.iptvScreens || 0) === n ? "selected" : ""}>${n === 0 ? "0 (None)" : n + " Screen(s)"}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+            <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-primary">${isEdit ? "Save Package Changes" : "Create Package"}</button>
+          </div>
         </form>
       `;
+    } else if (type === "addIspPanel" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderIspPanelModal(state, null);
+    } else if (type === "editIspPanel" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderIspPanelModal(state, param);
     } else if (type === "addIpPool") {
       html = `
         <div class="panel-header"><h3>ADD IP POOL</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
@@ -3915,6 +4018,15 @@
         }
         c.username = newUser;
       }
+      if (state.role === "admin") {
+        const pEl = document.getElementById("ecPass");
+        const cEl = document.getElementById("ecPassConf");
+        if (pEl && cEl && pEl.value !== "") {
+          if (pEl.value.length < 4) { toast("Password kam az kam 4 characters ka hona chahiye", "error"); return; }
+          if (pEl.value !== cEl.value) { toast("Password aur Confirm Password match nahi kar rahe", "error"); return; }
+          c.password = pEl.value;
+        }
+      }
       const cnic = gv("ecCnic");
       const mob = gv("ecMob");
       if (AP && cnic !== null && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
@@ -4437,10 +4549,146 @@
     },
     submitAddPackage(e) {
       e.preventDefault();
-      const mb = Number(document.getElementById("pkMbps").value);
-      const tv = document.getElementById("pkIptv").value.trim();
-      state.packages.push({ id: "PKG-" + (state.packages.length + 1), code: document.getElementById("pkCode").value, name: `${mb} Mbps Fiber`, downMbps: mb, upMbps: Math.round(mb/2), validityDays: 30, dealerRate: Number(document.getElementById("pkDR").value), customerRate: Number(document.getElementById("pkCR").value), iptvPlan: tv || "None", iptvScreens: tv ? 2 : 0, iptvBundled: !!tv });
-      closeModal(); renderMain(); toast("Package created");
+      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+      const code = gv("pkCode");
+      if (!code) return;
+      if ((state.packages || []).some(x => x.code.toLowerCase() === code.toLowerCase())) {
+        toast("Yeh package profile code pehle se maujood hai", "error"); return;
+      }
+      const down = Math.max(1, Number(gv("pkDown")) || 20);
+      const up = Math.max(1, Number(gv("pkUp")) || Math.round(down / 2));
+      const unlimited = !!(document.getElementById("pkUnlimited") && document.getElementById("pkUnlimited").checked);
+      const volGb = unlimited ? 0 : (Number(gv("pkVolGb")) || 1250);
+      const tv = gv("pkIptv");
+      const tvScr = tv ? Math.max(1, Number(gv("pkIptvScreens")) || 1) : 0;
+      state.packages.push({
+        id: "PKG-" + Date.now(),
+        code,
+        name: gv("pkName") || `${down} Mbps Fiber`,
+        downMbps: down,
+        upMbps: up,
+        validityDays: Math.max(1, Number(gv("pkDays")) || 30),
+        volumeGb: volGb,
+        unlimited,
+        fupSpeed: gv("pkFup") || "",
+        staticIp: gv("pkStaticIp") === "1",
+        ipPool: gv("pkPool") || "pppoe_pool_default",
+        dealerRate: Number(gv("pkDR")) || 0,
+        subDealerRate: Number(gv("pkSR")) || Math.round((Number(gv("pkDR")) || 0) * 1.05),
+        customerRate: Number(gv("pkCR")) || 0,
+        iptvPlan: tv || "None",
+        iptvScreens: tvScr,
+        iptvBundled: !!tv
+      });
+      logActivity("Packages", `Created package ${code} (${down}M/${up}M)`);
+      closeModal(); renderMain(); toast(`Package ${code} create ho gaya`);
+    },
+    submitEditPackage(e, oldCode) {
+      e.preventDefault();
+      const p = (state.packages || []).find(x => x.code === oldCode);
+      if (!p) return;
+      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+      const code = gv("pkCode") || oldCode;
+      if (code.toLowerCase() !== oldCode.toLowerCase() && (state.packages || []).some(x => x.code.toLowerCase() === code.toLowerCase())) {
+        toast("Yeh package profile code pehle se maujood hai", "error"); return;
+      }
+      const down = Math.max(1, Number(gv("pkDown")) || 20);
+      const up = Math.max(1, Number(gv("pkUp")) || Math.round(down / 2));
+      const unlimited = !!(document.getElementById("pkUnlimited") && document.getElementById("pkUnlimited").checked);
+      const tv = gv("pkIptv");
+      p.code = code;
+      p.name = gv("pkName") || `${down} Mbps Fiber`;
+      p.downMbps = down;
+      p.upMbps = up;
+      p.validityDays = Math.max(1, Number(gv("pkDays")) || 30);
+      p.unlimited = unlimited;
+      p.volumeGb = unlimited ? 0 : (Number(gv("pkVolGb")) || 1250);
+      p.fupSpeed = gv("pkFup") || "";
+      p.staticIp = gv("pkStaticIp") === "1";
+      p.ipPool = gv("pkPool") || "pppoe_pool_default";
+      p.dealerRate = Number(gv("pkDR")) || 0;
+      p.subDealerRate = Number(gv("pkSR")) || Math.round(p.dealerRate * 1.05);
+      p.customerRate = Number(gv("pkCR")) || 0;
+      p.iptvPlan = tv || "None";
+      p.iptvScreens = tv ? Math.max(1, Number(gv("pkIptvScreens")) || 1) : 0;
+      p.iptvBundled = !!tv;
+      logActivity("Packages", `Updated package ${p.code}`);
+      closeModal(); renderMain(); toast(`Package ${p.code} update ho gaya`);
+    },
+    deletePackage(code) {
+      const p = (state.packages || []).find(x => x.code === code);
+      if (!p) return;
+      if (!confirm(`Kya aap package "${p.code}" (${p.name}) ko delete karna chahte hain?`)) return;
+      state.packages = state.packages.filter(x => x.code !== code);
+      logActivity("Packages", `Deleted package ${code}`);
+      renderMain(); toast(`Package ${code} delete ho gaya`, "warning");
+    },
+    // ------------------ Network -> Panel (Pakistan ISP Plugins) & Header Nav ------------------
+    toggleHeaderPanels(evOrForce) {
+      if (evOrForce && evOrForce.stopPropagation) evOrForce.stopPropagation();
+      const menu = document.getElementById("headerPanelMenu");
+      if (!menu) return;
+      if (typeof evOrForce === "boolean") menu.classList.toggle("open", evOrForce);
+      else menu.classList.toggle("open");
+    },
+    onIspPluginPresetChange(sel) {
+      const opt = sel && sel.options[sel.selectedIndex];
+      if (!opt) return;
+      const url = opt.getAttribute("data-url") || "";
+      const lbl = opt.getAttribute("data-label") || "";
+      const urlInp = document.getElementById("ispPanelUrl");
+      const nameInp = document.getElementById("ispPanelName");
+      if (urlInp && url) urlInp.value = url;
+      if (nameInp && lbl && !nameInp.value.trim()) nameInp.value = lbl.split("(")[0].trim();
+    },
+    submitAddIspPanel(e) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (AP) AP.ensureData(state);
+      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+      const id = Math.max(0, ...(state.ispPanels || []).map(x => x.id)) + 1;
+      state.ispPanels.push({
+        id,
+        name: gv("ispPanelName"),
+        plugin: gv("ispPluginPreset") || "custom_isp",
+        url: gv("ispPanelUrl"),
+        username: gv("ispPanelUser"),
+        status: gv("ispPanelStatus") || "Active",
+        pinnedHeader: !!(document.getElementById("ispPanelPin") && document.getElementById("ispPanelPin").checked),
+        notes: gv("ispPanelNotes")
+      });
+      logActivity("Network Panel", `Added ISP Provider Panel ${gv("ispPanelName")}`);
+      closeModal(); renderHeader(); renderMain(); toast(`Panel "${gv("ispPanelName")}" add ho gaya`);
+    },
+    submitEditIspPanel(e, id) {
+      e.preventDefault();
+      const p = (state.ispPanels || []).find(x => x.id === Number(id));
+      if (!p) return;
+      const gv = (elId) => { const el = document.getElementById(elId); return el ? el.value.trim() : ""; };
+      p.name = gv("ispPanelName");
+      p.plugin = gv("ispPluginPreset") || p.plugin;
+      p.url = gv("ispPanelUrl");
+      p.username = gv("ispPanelUser");
+      p.status = gv("ispPanelStatus") || "Active";
+      p.pinnedHeader = !!(document.getElementById("ispPanelPin") && document.getElementById("ispPanelPin").checked);
+      p.notes = gv("ispPanelNotes");
+      logActivity("Network Panel", `Updated ISP Provider Panel ${p.name}`);
+      closeModal(); renderHeader(); renderMain(); toast(`Panel "${p.name}" update ho gaya`);
+    },
+    deleteIspPanel(id) {
+      const p = (state.ispPanels || []).find(x => x.id === Number(id));
+      if (!p) return;
+      if (!confirm(`Kya aap panel "${p.name}" ko delete karna chahte hain?`)) return;
+      state.ispPanels = state.ispPanels.filter(x => x.id !== Number(id));
+      logActivity("Network Panel", `Deleted ISP Provider Panel ${p.name}`);
+      renderHeader(); renderMain(); toast(`Panel "${p.name}" delete ho gaya`);
+    },
+    togglePinIspPanel(id) {
+      const p = (state.ispPanels || []).find(x => x.id === Number(id));
+      if (!p) return;
+      p.pinnedHeader = !p.pinnedHeader;
+      renderHeader(); renderMain();
+      toast(p.pinnedHeader ? `"${p.name}" header menu mai pin ho gaya` : `"${p.name}" header menu se unpin ho gaya`);
     },
     onChangePkgSelect() {
       const code = document.getElementById("chgPkgCode").value;
@@ -4930,6 +5178,10 @@
   document.addEventListener("DOMContentLoaded", () => {
     const ov = document.getElementById("modalOverlay");
     if (ov) ov.addEventListener("click", (e) => { if (e.target === ov) closeModal(); });
+    document.addEventListener("click", () => {
+      const m = document.getElementById("headerPanelMenu");
+      if (m) m.classList.remove("open");
+    });
     renderHeader();
     renderSidebar();
     renderMain();

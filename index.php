@@ -19,7 +19,7 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AirNova ISP — RADIUS + IPTV Portal (PHP)</title>
-  <link rel="stylesheet" href="css/styles.css?v=14" />
+  <link rel="stylesheet" href="css/styles.css?v=18" />
 </head>
 <body>
   <div class="app-shell">
@@ -45,6 +45,7 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
             <button onclick="AN.openModal('deposit')" class="btn btn-xs btn-ghost-light">+ Add</button>
           <?php endif; ?>
         </div>
+        <div id="headerPanelNav" class="header-panel-nav"></div>
       </div>
 
       <div class="topbar-right">
@@ -110,12 +111,12 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
       'uiRole' => $uiRole,
     ], JSON_UNESCAPED_UNICODE) ?>;
   </script>
-  <script src="js/config.js?v=17"></script>
-  <script src="js/data.js?v=17"></script>
-  <script src="js/settings.js?v=17"></script>
-  <script src="js/network_olt.js?v=17"></script>
-  <script src="js/area_perms.js?v=17"></script>
-  <script src="js/app.js?v=17"></script>
-  <script src="js/accounts_db.js?v=17"></script>
+  <script src="js/config.js?v=18"></script>
+  <script src="js/data.js?v=18"></script>
+  <script src="js/settings.js?v=18"></script>
+  <script src="js/network_olt.js?v=18"></script>
+  <script src="js/area_perms.js?v=18"></script>
+  <script src="js/app.js?v=18"></script>
+  <script src="js/accounts_db.js?v=18"></script>
 </body>
 </html>
