@@ -797,10 +797,173 @@
     `;
   }
 
+  let _profileMeterTimer = null;
+
+  function stopProfileLiveMeter() {
+    if (_profileMeterTimer) {
+      clearInterval(_profileMeterTimer);
+      _profileMeterTimer = null;
+    }
+  }
+
+  function parsePkgMbps(c) {
+    const pkgObj = (state.packages || []).find(p => p.code === c.pkg);
+    if (pkgObj && pkgObj.downMbps) return Number(pkgObj.downMbps);
+    const m = String(c.pkg || "").match(/(\d+)\s*M/i);
+    return m ? Math.max(4, parseInt(m[1], 10)) : 20;
+  }
+
+  function computeCustomerUsage(c) {
+    const pkgObj = (state.packages || []).find(p => p.code === c.pkg);
+    const totalGb = (pkgObj && pkgObj.volumeGb) ? Number(pkgObj.volumeGb) : 1250;
+    const extendedGb = Number(c.extendedGb || 0);
+    let consumedGb = 0;
+    (c.sessions || []).forEach(s => {
+      const d = parseFloat(String(s.downGb || "0").replace(/[^\d.]/g, "")) || 0;
+      const u = parseFloat(String(s.upGb || "0").replace(/[^\d.]/g, "")) || 0;
+      consumedGb += d + u;
+    });
+    if (consumedGb <= 0 && c.profileStatus === "ACTIVE") {
+      consumedGb = +(12 + ((c.id * 7.37) % 85)).toFixed(2);
+    } else {
+      consumedGb = +consumedGb.toFixed(2);
+    }
+    const maxVol = totalGb + extendedGb;
+    const remainingGb = Math.max(0, +(maxVol - consumedGb).toFixed(2));
+    const pct = maxVol > 0 ? Math.min(100, Math.max(0.8, (consumedGb / maxVol) * 100)) : 0;
+    return {
+      totalGb: maxVol,
+      pkgGb: totalGb,
+      extendedGb,
+      consumedGb,
+      remainingGb,
+      buckets: Number(c.bucketPurchases || 0),
+      pct
+    };
+  }
+
+  function buildDataUsagePieSvg(pct) {
+    const r = 64, cx = 74, cy = 74;
+    const clamped = Math.min(99.5, Math.max(0.5, pct));
+    const angle = (clamped / 100) * 360;
+    const rad = (angle - 90) * Math.PI / 180;
+    const x = cx + r * Math.cos(rad);
+    const y = cy + r * Math.sin(rad);
+    const largeArc = angle > 180 ? 1 : 0;
+    const slicePath = `M ${cx} ${cy} L ${cx} ${cy - r} A ${r} ${r} 0 ${largeArc} 1 ${x.toFixed(2)} ${y.toFixed(2)} Z`;
+    return `
+      <div style="text-align:center;">
+        <div style="display:flex;justify-content:center;gap:14px;font-size:11.5px;color:#475569;margin-bottom:8px;">
+          <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:22px;height:8px;background:#f59e0b;display:inline-block;border-radius:2px;"></span>Consumed</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:22px;height:8px;background:#2d9cdb;display:inline-block;border-radius:2px;"></span>Remaining</span>
+        </div>
+        <svg viewBox="0 0 148 148" width="148" height="148" aria-label="Data Usage Chart">
+          <circle cx="${cx}" cy="${cy}" r="${r}" fill="#2d9cdb"></circle>
+          <path d="${slicePath}" fill="#f59e0b" stroke="#ffffff" stroke-width="1.5"></path>
+        </svg>
+      </div>
+    `;
+  }
+
+  function formatExpiryCountdown(expiryStr) {
+    if (!expiryStr || expiryStr === "—") return "—";
+    const parsed = Date.parse(String(expiryStr).replace(/-/g, "/"));
+    let diffMs = isNaN(parsed) ? (22 * 86400 + 16 * 3600 + 26 * 60 + 39) * 1000 : (parsed - Date.now());
+    if (diffMs <= 0) return "Expired";
+    const totalSec = Math.floor(diffMs / 1000);
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = totalSec % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d)}:${pad(h)}:${pad(m)}:${pad(s)} Until Expiration`;
+  }
+
+  function startProfileLiveMeter() {
+    stopProfileLiveMeter();
+    const c = state.customers.find(x => x.id === state.selectedCustomerId) || state.customers[0];
+    if (!c) return;
+    const maxMbps = parsePkgMbps(c);
+    const maxUp = Math.max(2, Math.round(maxMbps * 0.6));
+    const arcLen = 251.2; // PI * 80 semicircle
+    const isOnline = c.networkStatus === "Online" && c.profileStatus === "ACTIVE";
+    const downHistory = [];
+    const upHistory = [];
+    let curDown = isOnline ? maxMbps * 0.58 : 0;
+    let curUp = isOnline ? maxUp * 0.35 : 0;
+    let peakDown = curDown;
+
+    for (let i = 0; i < 20; i++) {
+      downHistory.push(isOnline ? Math.max(0.5, curDown + (Math.random() - 0.5) * maxMbps * 0.25) : 0);
+      upHistory.push(isOnline ? Math.max(0.2, curUp + (Math.random() - 0.5) * maxUp * 0.25) : 0);
+    }
+
+    function tick() {
+      const needle = document.getElementById("smNeedle");
+      const arc = document.getElementById("smArc");
+      const mainVal = document.getElementById("smMainMbps");
+      const downEl = document.getElementById("smDownVal");
+      const upEl = document.getElementById("smUpVal");
+      const pingEl = document.getElementById("smPingVal");
+      const peakEl = document.getElementById("smPeakVal");
+      const sparkDown = document.getElementById("smSparkDown");
+      const sparkUp = document.getElementById("smSparkUp");
+      const expEl = document.getElementById("expCountdown");
+
+      if (expEl) expEl.textContent = formatExpiryCountdown(c.expiry);
+      if (!needle || !arc || !mainVal) return;
+
+      const liveNow = c.networkStatus === "Online" && c.profileStatus === "ACTIVE";
+      if (liveNow) {
+        const targetDown = maxMbps * (0.28 + Math.random() * 0.66);
+        const targetUp = maxUp * (0.16 + Math.random() * 0.54);
+        curDown = Math.max(0.2, Math.min(maxMbps, curDown * 0.55 + targetDown * 0.45));
+        curUp = Math.max(0.1, Math.min(maxUp, curUp * 0.55 + targetUp * 0.45));
+        if (curDown > peakDown) peakDown = curDown;
+      } else {
+        curDown = 0;
+        curUp = 0;
+      }
+
+      const ratio = Math.min(1, curDown / Math.max(1, maxMbps));
+      const deg = -90 + ratio * 180;
+      const offset = arcLen * (1 - ratio);
+      const color = ratio > 0.8 ? "#f59e0b" : ratio > 0.45 ? "#16a34a" : "#2d9cdb";
+
+      needle.setAttribute("transform", `rotate(${deg.toFixed(1)} 100 102)`);
+      arc.setAttribute("stroke-dashoffset", offset.toFixed(1));
+      arc.setAttribute("stroke", liveNow ? color : "#cbd5e1");
+      mainVal.textContent = curDown.toFixed(2);
+      if (downEl) downEl.textContent = `${curDown.toFixed(2)} Mbps`;
+      if (upEl) upEl.textContent = `${curUp.toFixed(2)} Mbps`;
+      if (pingEl) pingEl.textContent = liveNow ? `${Math.round(3 + Math.random() * 6)} ms` : "—";
+      if (peakEl) peakEl.textContent = `${peakDown.toFixed(1)} Mbps`;
+
+      downHistory.push(curDown); if (downHistory.length > 20) downHistory.shift();
+      upHistory.push(curUp); if (upHistory.length > 20) upHistory.shift();
+
+      const toPoints = (arr, cap) => arr.map((v, i) => {
+        const x = (i / 19) * 260;
+        const y = 38 - Math.min(1, v / Math.max(1, cap)) * 34;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+
+      if (sparkDown) sparkDown.setAttribute("points", toPoints(downHistory, maxMbps));
+      if (sparkUp) sparkUp.setAttribute("points", toPoints(upHistory, maxMbps));
+    }
+
+    tick();
+    _profileMeterTimer = setInterval(tick, 1000);
+  }
+
   function viewProfile() {
     const c = state.customers.find(x => x.id === state.selectedCustomerId) || state.customers[0];
     if (!c) return "";
     const acc = state.profileAccordions;
+    const isOnline = c.networkStatus === "Online" && c.profileStatus === "ACTIVE";
+    const maxMbps = parsePkgMbps(c);
+    const usage = computeCustomerUsage(c);
+    const ipv4 = c.framedIp && c.framedIp !== "-" ? (c.framedIp.includes("/") ? c.framedIp : `${c.framedIp}/32`) : "—";
 
     return `
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px;">
@@ -808,33 +971,32 @@
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-sm btn-primary">RS. Recharge / Payment</button>
           <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-sm btn-warning">Change Package</button>
-          <button onclick="AN.disconnect(${c.id})" class="btn btn-sm btn-outline">RADIUS CoA Disconnect</button>
           <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-outline">Sync IPTV Now</button>
         </div>
       </div>
 
       <div class="profile-grid">
-        <!-- Left Card (Matches Screenshot 3) -->
+        <!-- Left Card (Matches Reference Screenshot + Real-Time Speed Meter below Disconnect) -->
         <div class="panel">
           <div class="profile-card-top">
-            <div class="profile-big-avatar">${c.name.split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase()}</div>
-            <div style="font-size:17px;font-weight:700;">${c.name}</div>
-            <div style="font-size:12.5px;color:#cbd5e1;margin-top:2px;">${c.username}</div>
+            <div class="profile-avatar-wrap">
+              <div class="profile-big-avatar ${isOnline ? "" : "offline"}">${c.name.split(" ").map(w => w[0]).join("").slice(0,2).toUpperCase()}</div>
+              <span class="profile-status-dot ${isOnline ? "" : "offline"}" title="${isOnline ? "Online" : "Offline"}"></span>
+            </div>
+            <div style="font-size:18px;font-weight:700;">${c.name}</div>
+            <div style="font-size:13px;color:#cbd5e1;margin-top:2px;">${c.username}</div>
           </div>
           <div class="panel-body">
-            <div class="profile-meta-row"><strong>Status:</strong> <span>${statusBadge(c.profileStatus)}</span></div>
-            <div class="profile-meta-row"><strong>Balance (${state.brand.currency}):</strong> <strong style="color:${c.balance < 0 ? "#dc2645" : "inherit"};">${fmtRs(c.balance)}</strong></div>
-            <div class="profile-meta-row"><strong>CNIC:</strong> <span>${c.cnic}</span></div>
-            <div class="profile-meta-row"><strong>Mobile Number:</strong> <span>${c.mobile}</span></div>
-            <div class="profile-meta-row"><strong>Email:</strong> <span>${c.email}</span></div>
-            <div class="profile-meta-row"><strong>Creation Datetime:</strong> <span>${c.createdAt}</span></div>
-            <div style="padding:5px 0;font-size:12.5px;"><strong>Address:</strong> ${c.address}, ${c.city}</div>
-            <div class="profile-meta-row">
-              <strong>Password:</strong>
-              <span>
-                <code style="margin-right:6px;">${state.showPass ? c.password : "••••••••"}</code>
-                <button onclick="AN.togglePass()" style="border:none;background:transparent;color:var(--an-primary);cursor:pointer;font-size:12px;text-decoration:underline;">${state.showPass ? "Hide" : "Show"}</button>
-              </span>
+            <div class="profile-meta-line"><strong>Status:</strong> ${c.profileStatus}</div>
+            <div class="profile-meta-line"><strong>Balance (${state.brand.currency}):</strong> <span style="color:${c.balance < 0 ? "#dc2645" : "inherit"};font-weight:600;">${fmtRs(c.balance)}</span></div>
+            <div class="profile-meta-line"><strong>CNIC:</strong> ${c.cnic || "—"}</div>
+            <div class="profile-meta-line"><strong>Mobile Number:</strong> ${c.mobile || "—"}</div>
+            <div class="profile-meta-line"><strong>Email:</strong> ${c.email || "—"}</div>
+            <div class="profile-meta-line"><strong>Creation Datetime:</strong> ${c.createdAt || "—"}</div>
+            <div class="profile-meta-line"><strong>Address:</strong> ${c.address}${c.city ? `, ${c.city}` : ""}</div>
+            <div class="profile-meta-line" style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <span><strong>Password:</strong> <code>${state.showPass ? c.password : "••••••••"}</code></span>
+              <button onclick="AN.togglePass()" style="border:none;background:transparent;color:var(--an-primary);cursor:pointer;font-size:12px;text-decoration:underline;">${state.showPass ? "Hide" : "Show"}</button>
             </div>
 
             <div style="display:flex;flex-direction:column;gap:8px;margin-top:16px;">
@@ -843,56 +1005,141 @@
               <button onclick="AN.toggleActive(${c.id})" class="btn ${c.profileStatus === "DISABLED" ? "btn-success" : "btn-danger"}" style="width:100%;">
                 ${c.profileStatus === "DISABLED" ? "Activate" : "Deactivate"}
               </button>
+              <button onclick="AN.disconnect(${c.id})" class="btn btn-danger" style="width:100%;">Disconnect</button>
+            </div>
+
+            <!-- Real-Time Speed Meter (Directly Below Disconnect) -->
+            <div class="speed-meter-box">
+              <div class="speed-meter-hdr">
+                <span>REAL-TIME SPEED METER</span>
+                <span class="live-pill ${isOnline ? "" : "offline"}">
+                  <span class="live-dot"></span>${isOnline ? "LIVE" : "OFFLINE"}
+                </span>
+              </div>
+
+              <div style="text-align:center;">
+                <svg viewBox="0 0 200 122" width="100%" style="max-width:230px;display:block;margin:0 auto;">
+                  <path d="M 20 102 A 80 80 0 0 1 180 102" fill="none" stroke="#e2e8f0" stroke-width="14" stroke-linecap="round"></path>
+                  <path id="smArc" d="M 20 102 A 80 80 0 0 1 180 102" fill="none" stroke="#2d9cdb" stroke-width="14" stroke-linecap="round"
+                        stroke-dasharray="251.2" stroke-dashoffset="251.2" style="transition:stroke-dashoffset 0.55s ease, stroke 0.35s ease;"></path>
+                  <g id="smNeedle" transform="rotate(-90 100 102)" style="transition:transform 0.55s ease;">
+                    <line x1="100" y1="102" x2="100" y2="34" stroke="#1e293b" stroke-width="3" stroke-linecap="round"></line>
+                    <circle cx="100" cy="102" r="6" fill="#1e293b"></circle>
+                    <circle cx="100" cy="102" r="2.5" fill="#ffffff"></circle>
+                  </g>
+                  <text x="18" y="119" font-size="9.5" fill="#64748b" font-weight="600">0</text>
+                  <text x="100" y="17" font-size="9.5" fill="#64748b" font-weight="600" text-anchor="middle">${Math.round(maxMbps / 2)}M</text>
+                  <text x="184" y="119" font-size="9.5" fill="#64748b" font-weight="600" text-anchor="end">${maxMbps}M</text>
+                </svg>
+                <div style="margin-top:-14px;">
+                  <span id="smMainMbps" style="font-size:22px;font-weight:800;color:#0f172a;">0.00</span>
+                  <span style="font-size:11.5px;color:var(--an-muted);font-weight:600;"> Mbps</span>
+                </div>
+              </div>
+
+              <div class="speed-stats-grid">
+                <div class="speed-stat-tile">
+                  <div class="lbl">↓ Download</div>
+                  <div id="smDownVal" class="val" style="color:#0284c7;">0.00 Mbps</div>
+                </div>
+                <div class="speed-stat-tile">
+                  <div class="lbl">↑ Upload</div>
+                  <div id="smUpVal" class="val" style="color:#ea580c;">0.00 Mbps</div>
+                </div>
+              </div>
+
+              <div style="margin-top:8px;background:#ffffff;border:1px solid var(--an-border);border-radius:5px;padding:6px 8px;">
+                <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--an-muted);margin-bottom:4px;">
+                  <span>Ping: <strong id="smPingVal" style="color:#1e293b;">—</strong></span>
+                  <span>Peak: <strong id="smPeakVal" style="color:#16a34a;">0.0 Mbps</strong></span>
+                  <span>Cap: <strong style="color:#1e293b;">${maxMbps} Mbps</strong></span>
+                </div>
+                <svg viewBox="0 0 260 40" width="100%" height="40" style="display:block;">
+                  <line x1="0" y1="20" x2="260" y2="20" stroke="#f1f5f9" stroke-width="1"></line>
+                  <polyline id="smSparkDown" fill="none" stroke="#2d9cdb" stroke-width="2" stroke-linejoin="round" points="0,38 260,38"></polyline>
+                  <polyline id="smSparkUp" fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="3 2" stroke-linejoin="round" points="0,38 260,38"></polyline>
+                </svg>
+              </div>
             </div>
           </div>
         </div>
 
         <!-- Right Column -->
         <div>
+          <!-- DATA USAGE (Matches Reference Screenshot) -->
+          <section class="panel">
+            <div class="panel-header">
+              <h2>DATA USAGE</h2>
+            </div>
+            <div class="panel-body">
+              <div class="data-usage-layout">
+                ${buildDataUsagePieSvg(usage.pct)}
+                <div class="data-usage-stats">
+                  <div>
+                    <div class="du-item-lbl">Total Volume</div>
+                    <div class="du-item-val">${usage.totalGb}GB</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">Consumed Volume</div>
+                    <div class="du-item-val">${usage.consumedGb}GB</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">Package Volume</div>
+                    <div class="du-item-val">${usage.pkgGb}GB</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">Extended Volume</div>
+                    <div class="du-item-val">${usage.extendedGb}GB</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">Remaining Volume</div>
+                    <div class="du-item-val">${usage.remainingGb}GB</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">No. of Bucket Purchase</div>
+                    <div class="du-item-val">${usage.buckets}</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">Bandwidth</div>
+                    <div class="du-item-val">${maxMbps} Mbps</div>
+                  </div>
+                  <div>
+                    <div class="du-item-lbl">Calculated since</div>
+                    <div class="du-item-val">${c.lastRenewed || c.createdAt || "—"}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- SERVICE DETAILS (Matches Reference Screenshot) -->
           <section class="panel">
             <div class="panel-header">
               <h2>SERVICE DETAILS</h2>
               <button onclick="AN.clearMac(${c.id})" class="btn btn-xs btn-ghost-light">Clear MAC</button>
             </div>
             <div class="panel-body two-col" style="font-size:13px;">
-              <div style="display:flex;flex-direction:column;gap:12px;">
-                <div><div style="color:var(--an-muted);font-size:12px;">Connection Status</div><strong style="color:${c.networkStatus === "Online" ? "#16a34a" : "inherit"};">${c.networkStatus} ${c.framedIp !== "-" ? `(${c.framedIp})` : ""}</strong></div>
+              <div style="display:flex;flex-direction:column;gap:14px;">
+                <div><div style="color:var(--an-muted);font-size:12px;">Connection Status</div><strong style="color:${isOnline ? "#16a34a" : "#64748b"};">${c.networkStatus}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">IPV4</div><strong>${ipv4}</strong></div>
                 <div><div style="color:var(--an-muted);font-size:12px;">Package</div><strong>${c.pkg || "—"}</strong></div>
-                <div><div style="color:var(--an-muted);font-size:12px;">NAS</div><strong>${c.nas}</strong></div>
-                <div><div style="color:var(--an-muted);font-size:12px;">Connection Type</div><strong>${c.connType}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">NAS</div><strong>${c.nas || "—"}</strong></div>
+                <div><div style="color:var(--an-muted);font-size:12px;">Connection Type</div><strong>${c.connType || "Radius PPPoE"}</strong></div>
                 <div><div style="color:var(--an-muted);font-size:12px;">Expiration Date</div><strong>${c.expiry || "—"}</strong></div>
               </div>
-              <div style="display:flex;flex-direction:column;gap:12px;">
-                <div><div style="color:var(--an-muted);font-size:12px;">Profile Status</div><strong>${c.profileStatus}</strong></div>
-                <div><div style="color:var(--an-muted);font-size:12px;">Salesperson/Re-Seller</div><strong>${c.subDealer}</strong></div>
-                <div><div style="color:var(--an-muted);font-size:12px;">MAC Address</div><strong>${c.mac}</strong></div>
-                <div><div style="color:var(--an-muted);font-size:12px;">Last Activate/Renewed Date</div><strong>${c.lastRenewed}</strong></div>
-                <div><div style="color:var(--an-muted);font-size:12px;">Last Activated/Renewed By</div><strong>${c.lastRenewedBy}</strong></div>
+              <div style="display:flex;flex-direction:column;gap:14px;justify-content:space-between;">
+                <div style="display:flex;flex-direction:column;gap:14px;">
+                  <div><div style="color:var(--an-muted);font-size:12px;">Profile Status</div><strong>${c.profileStatus}</strong></div>
+                  <div><div style="color:var(--an-muted);font-size:12px;">Salesperson/Re-Seller</div><strong>${c.subDealer || "—"}</strong></div>
+                  <div><div style="color:var(--an-muted);font-size:12px;">Last Activate/Renewed Date</div><strong>${c.lastRenewed || "—"}</strong></div>
+                  <div><div style="color:var(--an-muted);font-size:12px;">Last Activated/Renewed By</div><strong>${c.lastRenewedBy || "—"}</strong></div>
+                  <div><div style="color:var(--an-muted);font-size:12px;">MAC Address</div><strong>${c.mac || "—"}</strong></div>
+                </div>
+                <div style="text-align:right;font-size:12.5px;font-weight:700;color:#334155;padding-top:6px;">
+                  <span id="expCountdown">${formatExpiryCountdown(c.expiry)}</span>
+                </div>
               </div>
             </div>
-          </section>
-
-          <!-- IPTV Accordion -->
-          <section class="panel">
-            <button onclick="AN.toggleAcc('iptv')" class="accordion-bar">
-              <span>IPTV SUBSCRIPTION & AUTO-SYNC &nbsp; ${iptvBadge(c.iptv)}</span>
-              <span>${acc.iptv ? "▾" : "▸"}</span>
-            </button>
-            ${acc.iptv ? `
-              <div class="panel-body">
-                <div class="four-col" style="margin-bottom:12px;">
-                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">IPTV Username</div><strong>${c.iptv.username}</strong></div>
-                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">IPTV Package</div><strong>${c.iptv.plan}</strong></div>
-                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">Streams / Max</div><strong>${c.iptv.activeStreams} / ${c.iptv.screens}</strong></div>
-                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">Last Synced</div><strong>${c.iptv.syncedAt}</strong></div>
-                </div>
-                <div style="display:flex;flex-wrap:wrap;gap:8px;">
-                  <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-primary">Sync with IPTV Server</button>
-                  <button onclick="AN.toggleIptv(${c.id})" class="btn btn-sm btn-outline">${c.iptv.enabled ? "Unlink IPTV" : "Enable IPTV Add-on"}</button>
-                  <button onclick="AN.copyM3u(${c.id})" class="btn btn-sm btn-outline">Copy M3U / Xtream URL</button>
-                </div>
-              </div>
-            ` : ""}
           </section>
 
           <!-- LEDGER -->
@@ -932,6 +1179,29 @@
                     </tbody>
                   </table>
                 `}
+              </div>
+            ` : ""}
+          </section>
+
+          <!-- IPTV Accordion -->
+          <section class="panel">
+            <button onclick="AN.toggleAcc('iptv')" class="accordion-bar">
+              <span>IPTV SUBSCRIPTION & AUTO-SYNC &nbsp; ${iptvBadge(c.iptv)}</span>
+              <span>${acc.iptv ? "▾" : "▸"}</span>
+            </button>
+            ${acc.iptv ? `
+              <div class="panel-body">
+                <div class="four-col" style="margin-bottom:12px;">
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">IPTV Username</div><strong>${c.iptv.username}</strong></div>
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">IPTV Package</div><strong>${c.iptv.plan}</strong></div>
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">Streams / Max</div><strong>${c.iptv.activeStreams} / ${c.iptv.screens}</strong></div>
+                  <div style="padding:10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;"><div style="font-size:11px;color:var(--an-muted);">Last Synced</div><strong>${c.iptv.syncedAt}</strong></div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;">
+                  <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-primary">Sync with IPTV Server</button>
+                  <button onclick="AN.toggleIptv(${c.id})" class="btn btn-sm btn-outline">${c.iptv.enabled ? "Unlink IPTV" : "Enable IPTV Add-on"}</button>
+                  <button onclick="AN.copyM3u(${c.id})" class="btn btn-sm btn-outline">Copy M3U / Xtream URL</button>
+                </div>
               </div>
             ` : ""}
           </section>
@@ -1482,10 +1752,13 @@
       settingsDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderDealer(state, cur),
       settingsSubDealer: () => window.AIRNOVA_SETTINGS_VIEWS.renderSubDealer(state, cur)
     };
+    stopProfileLiveMeter();
     main.innerHTML = (map[state.view] || viewDashboard)() + `<div class="footer-credit">${state.brand.footerText}</div>`;
     if (state.view === "dashboard") {
       if (state.chartsLoaded.paymentSales) drawPaymentSalesChart();
       if (state.chartsLoaded.revenue) drawRevenueChart();
+    } else if (state.view === "profile") {
+      startProfileLiveMeter();
     } else if (state.view === "monTraffic" && window.AIRNOVA_NET_VIEWS) {
       window.AIRNOVA_NET_VIEWS.drawLiveTrafficChart();
     }

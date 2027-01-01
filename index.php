@@ -19,7 +19,7 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AirNova ISP — RADIUS + IPTV Portal (PHP)</title>
-  <link rel="stylesheet" href="css/styles.css?v=5" />
+  <link rel="stylesheet" href="css/styles.css?v=13" />
 </head>
 <body>
   <div class="app-shell">
@@ -110,11 +110,11 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
       'uiRole' => $uiRole,
     ], JSON_UNESCAPED_UNICODE) ?>;
   </script>
-  <script src="js/config.js?v=12"></script>
-  <script src="js/data.js?v=12"></script>
-  <script src="js/settings.js?v=12"></script>
-  <script src="js/network_olt.js?v=12"></script>
-  <script src="js/app.js?v=12"></script>
-  <script src="js/accounts_db.js?v=12"></script>
+  <script src="js/config.js?v=13"></script>
+  <script src="js/data.js?v=13"></script>
+  <script src="js/settings.js?v=13"></script>
+  <script src="js/network_olt.js?v=13"></script>
+  <script src="js/app.js?v=13"></script>
+  <script src="js/accounts_db.js?v=13"></script>
 </body>
 </html>
