@@ -593,26 +593,129 @@
     `;
   }
 
-  // -------------------- Network -> Panel (Pakistan ISP Plugins) --------------
+  // -------------------- Excel / CSV Import & Export Utilities ----------------
+  function parseCsvLine(line) {
+    const out = [];
+    let cur = "", inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = !inQ;
+      } else if (ch === "," && !inQ) {
+        out.push(cur.trim()); cur = "";
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function parseExcelOrCsvFile(file, onDone, onError) {
+    if (!file) return;
+    const name = String(file.name || "").toLowerCase();
+    const isExcel = name.endsWith(".xlsx") || name.endsWith(".xls");
+    if (isExcel && window.XLSX) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const wb = window.XLSX.read(new Uint8Array(ev.target.result), { type: "array" });
+          const firstSheet = wb.Sheets[wb.SheetNames[0]];
+          const rows = window.XLSX.utils.sheet_to_json(firstSheet, { header: 1, defval: "" });
+          onDone(rows.filter(r => Array.isArray(r) && r.some(c => String(c || "").trim() !== "")));
+        } catch (err) {
+          if (onError) onError("Excel read error: " + err.message);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } else if (isExcel && !window.XLSX) {
+      if (onError) onError("Excel library load nahi hui (offline mode). File ko Excel se 'CSV (Comma delimited)' mai Save As kar ke import karein.");
+    } else {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const text = String(ev.target.result || "").replace(/^\uFEFF/, "");
+        const lines = text.split(/\r?\n/).filter(l => l.trim() !== "");
+        onDone(lines.map(parseCsvLine));
+      };
+      reader.readAsText(file);
+    }
+  }
+
+  function downloadCsvFile(filename, rows) {
+    const csv = rows.map(r => r.map(cell => {
+      const s = String(cell == null ? "" : cell);
+      return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }).join(",")).join("\r\n");
+    const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 200);
+  }
+
+  // -------------------- Network -> Panel (Pakistan ISP Plugins + RADIUS Sync) -
   function renderNetPanels(state) {
     ensureData(state);
     const list = state.ispPanels || [];
+    const logs = state.panelSyncLogs || [];
+    const cfg = state.panelSyncConfig || {
+      autoCreate: true,
+      autoActivate: true,
+      autoExpire: true,
+      autoPassSync: true,
+      secret: "airnova-panel-sync-2026"
+    };
+    const webhookUrl = (window.location && window.location.origin && window.location.origin !== "null")
+      ? `${window.location.origin}/api/panel_sync.php`
+      : "http://127.0.0.1:8080/api/panel_sync.php";
     const presetLabel = (key) => {
       const p = ISP_PLUGIN_PRESETS.find(x => x.key === key);
       return p ? p.label : "Custom ISP Plugin";
     };
+
     return `
       <section class="panel">
         <div class="panel-header">
-          <h1>NETWORK — ISP PROVIDER PANELS &amp; PLUGINS (${list.length})</h1>
+          <h1>NETWORK — ISP PROVIDER PANELS &amp; RADIUS SYNC ENGINE (${list.length})</h1>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button onclick="AN.openModal('addIspPanel')" class="btn btn-sm btn-primary">+ Add Panel</button>
           </div>
         </div>
-        <div class="panel-body" style="padding-bottom:8px;">
-          <div style="font-size:12.5px;color:var(--an-muted);margin-bottom:12px;">
-            Pakistan ISP Provider Panels (Transworld Home, National Broadband, Nayatel, StormFiber, PTCL &amp; Custom). Pin any panel to show it in the Homepage Header <strong>Panels ▾</strong> navigation menu.
+        <div class="panel-body">
+          <!-- Upstream Panel -> Local RADIUS Auto-Sync Bridge Config -->
+          <div style="background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;padding:12px;margin-bottom:14px;">
+            <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <div>
+                <strong style="font-size:13px;color:#0f172a;">Upstream ISP Panel ↔ Local FreeRADIUS Auto-Sync Bridge</strong>
+                <div style="font-size:11.5px;color:var(--an-muted);">Jab upstream panel (e.g. <code>isp.tes.com.pk</code> ya <code>partner.nationalbroadband.pk</code>) mai user Create / Activate / Renew / Expire ho, to local RADIUS (<code>radcheck</code> / <code>radusergroup</code>) automatic sync hota hai.</div>
+              </div>
+              <span class="badge badge-active">● RADIUS Bridge Active</span>
+            </div>
+            <div class="two-col" style="gap:10px;margin-bottom:10px;">
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px;">Inbound Sync Webhook API URL</label>
+                <div style="display:flex;gap:6px;">
+                  <input id="panelWebhookUrl" class="form-ctrl" value="${esc(webhookUrl)}" readonly style="font-family:monospace;font-size:11.5px;" />
+                  <button type="button" onclick="AN.copyPanelWebhook()" class="btn btn-xs btn-outline">Copy</button>
+                </div>
+              </div>
+              <div>
+                <label style="font-size:11px;font-weight:700;color:#475569;display:block;margin-bottom:3px;">Webhook Secret Header (<code>X-Panel-Secret</code>)</label>
+                <input class="form-ctrl" value="${esc(cfg.secret)}" readonly style="font-family:monospace;font-size:11.5px;" />
+              </div>
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${cfg.autoCreate ? "checked" : ""} onchange="AN.updatePanelSyncRule('autoCreate', this.checked)" /> Auto-Create New User in RADIUS</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${cfg.autoActivate ? "checked" : ""} onchange="AN.updatePanelSyncRule('autoActivate', this.checked)" /> Auto-Activate / Renew in RADIUS</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${cfg.autoExpire ? "checked" : ""} onchange="AN.updatePanelSyncRule('autoExpire', this.checked)" /> Auto-Expire (Auth-Type := Reject)</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" ${cfg.autoPassSync ? "checked" : ""} onchange="AN.updatePanelSyncRule('autoPassSync', this.checked)" /> Sync Password &amp; Package Profile</label>
+            </div>
           </div>
+
           <div class="table-wrap">
             <table class="data-table">
               <thead>
@@ -641,6 +744,7 @@
                     <td><span class="badge ${(p.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${esc(p.status || "Active")}</span></td>
                     <td>
                       <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button type="button" onclick="AN.openModal('syncIspPanel', ${p.id})" class="btn btn-xs btn-success" title="Sync Users (Create/Activate/Expire or Excel) to Local RADIUS">⟳ Sync RADIUS</button>
                         <a href="${esc(p.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-primary">Open ↗</a>
                         <button type="button" onclick="AN.openModal('editIspPanel', ${p.id})" class="btn btn-xs btn-warning">Edit</button>
                         <button type="button" onclick="AN.deleteIspPanel(${p.id})" class="btn btn-xs btn-danger">Delete</button>
@@ -653,6 +757,110 @@
           </div>
         </div>
       </section>
+
+      <!-- Live Panel -> RADIUS Sync Logs -->
+      <section class="panel">
+        <div class="panel-header">
+          <h2>LIVE UPSTREAM PANEL → LOCAL RADIUS SYNC LOGS (${logs.length})</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr><th>Timestamp</th><th>ISP Panel</th><th>Event</th><th>Username</th><th>RADIUS Action (radcheck / radusergroup)</th><th>Status</th></tr>
+            </thead>
+            <tbody>
+              ${logs.length === 0 ? `<tr><td colspan="6" style="text-align:center;color:var(--an-muted);padding:18px;">Abhi koi sync event nahi chala. Kisi bhi panel par <strong>⟳ Sync RADIUS</strong> click kar ke user Create / Activate / Expire ya Excel Sync chalayein.</td></tr>` : logs.slice(0, 40).map(l => `
+                <tr>
+                  <td>${esc(l.time)}</td>
+                  <td><strong>${esc(l.provider)}</strong></td>
+                  <td><span class="badge ${l.event === "EXPIRE" || l.event === "DISABLE" ? "badge-danger" : "badge-active"}">${esc(l.event)}</span></td>
+                  <td><code>${esc(l.username)}</code></td>
+                  <td style="font-size:12px;">${esc(l.radiusAction || l.detail)}</td>
+                  <td><span class="badge badge-active">${esc(l.status || "SYNCED")}</span></td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function renderPanelSyncModal(state, id) {
+    ensureData(state);
+    const p = (state.ispPanels || []).find(x => x.id === Number(id)) || (state.ispPanels || [])[0];
+    if (!p) return "";
+    const pkgs = state.packages || [];
+    const defExp = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10) + " 12:00:00";
+
+    return `
+      <div class="panel-header">
+        <h2>SYNC PANEL → LOCAL RADIUS — ${esc(p.name)}</h2>
+        <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
+      </div>
+      <div class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+        <!-- 1. Single User Event Sync -->
+        <form onsubmit="AN.submitPanelSyncEvent(event, ${p.id})" style="border:1px solid var(--an-border);border-radius:6px;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:12.5px;font-weight:700;color:#0f172a;">1. Single User Sync (Create / Activate / Renew / Expire → Local RADIUS)</div>
+          <div class="three-col">
+            <div>
+              <label class="form-label">Panel Event *</label>
+              <select id="psEvent" class="form-ctrl">
+                <option value="CREATE">CREATE (Naya User Add)</option>
+                <option value="ACTIVATE" selected>ACTIVATE / RENEW (Active in RADIUS)</option>
+                <option value="EXPIRE">EXPIRE (Reject in RADIUS)</option>
+                <option value="DISABLE">DISABLE (Suspend in RADIUS)</option>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Username *</label>
+              <input id="psUser" class="form-ctrl" placeholder="e.g. ahmadali36302" required />
+            </div>
+            <div>
+              <label class="form-label">PPPoE Password</label>
+              <input id="psPass" class="form-ctrl" placeholder="e.g. 1234" />
+            </div>
+          </div>
+          <div class="three-col">
+            <div>
+              <label class="form-label">Full Name</label>
+              <input id="psName" class="form-ctrl" placeholder="Customer Full Name" />
+            </div>
+            <div>
+              <label class="form-label">RADIUS Package</label>
+              <select id="psPkg" class="form-ctrl">
+                ${pkgs.map(pk => `<option value="${esc(pk.code)}">${esc(pk.code)} (${pk.downMbps}M)</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Expiry Datetime</label>
+              <input id="psExpiry" class="form-ctrl" value="${esc(defExp)}" />
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;">
+            <button type="submit" class="btn btn-sm btn-success">⟳ Sync Event to Local RADIUS Now</button>
+          </div>
+        </form>
+
+        <!-- 2. Bulk Panel Export (Excel / CSV) -> Local RADIUS Sync -->
+        <div style="border:1px solid var(--an-border);border-radius:6px;padding:12px;background:#ffffff;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+            <div>
+              <div style="font-size:12.5px;font-weight:700;color:#0f172a;">2. Bulk Panel Export Sync (Excel / CSV → Local RADIUS)</div>
+              <div style="font-size:11.5px;color:var(--an-muted);">Apne <strong>${esc(p.name)}</strong> portal se exported Excel (<code>.xlsx</code>) ya <code>.csv</code> file select karein — naye users create, active users activate, aur expired users RADIUS mai expire ho jayenge.</div>
+            </div>
+            <button type="button" onclick="AN.exportPanelSyncSample()" class="btn btn-xs btn-outline">⬇ Download Sample Excel/CSV</button>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px;">
+            <input type="file" id="psBatchFile" accept=".xlsx,.xls,.csv" class="form-ctrl" style="flex:1;min-width:220px;" onchange="AN.handlePanelSyncFile(this, ${p.id})" />
+          </div>
+          <div id="psBatchStatus" style="font-size:12px;color:#0284c7;"></div>
+        </div>
+
+        <div style="text-align:right;">
+          <button type="button" onclick="AN.closeModal()" class="btn btn-dark">Close</button>
+        </div>
+      </div>
     `;
   }
 
@@ -754,6 +962,8 @@
     PERMISSION_DEFS,
     ISP_PLUGIN_PRESETS,
     ensureData,
+    parseExcelOrCsvFile,
+    downloadCsvFile,
     getIspPanels,
     getIptvPackages,
     getWhatsApp,
@@ -773,6 +983,7 @@
     renderPackageRatesModal,
     renderWhatsAppScanModal,
     renderNetPanels,
+    renderPanelSyncModal,
     renderIspPanelModal,
     renderHeaderPanelNav
   };

@@ -2061,9 +2061,15 @@
         </div></div>
         <div class="panel" style="margin:0;"><div class="panel-body">
           <div class="kpi-label">Bulk Customer Creation</div>
-          <div class="kpi-value" style="font-size:22px;">CSV Batch</div>
-          <p style="font-size:12px;color:var(--an-muted);margin:6px 0 12px;">Import multiple PPPoE accounts at once.</p>
-          <button onclick="AN.openModal('bulkCreate')" class="btn btn-warning" style="width:100%;">Open CSV Creator</button>
+          <div class="kpi-value" style="font-size:22px;">Excel / CSV</div>
+          <p style="font-size:12px;color:var(--an-muted);margin:6px 0 10px;">Import <code>.xlsx</code> / <code>.csv</code> or export sample template.</p>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <button onclick="AN.openModal('bulkCreate')" class="btn btn-warning" style="width:100%;">📤 Import Excel / CSV</button>
+            <div style="display:flex;gap:6px;">
+              <button onclick="AN.exportBulkSample()" class="btn btn-xs btn-outline" style="flex:1;">⬇ Export Sample</button>
+              <button onclick="AN.exportAllCustomersExcel()" class="btn btn-xs btn-success" style="flex:1;">⬇ Export All</button>
+            </div>
+          </div>
         </div></div>
         <div class="panel" style="margin:0;"><div class="panel-body">
           <div class="kpi-label">Bulk IPTV Sync</div>
@@ -2662,11 +2668,31 @@
       `;
     } else if (type === "bulkCreate") {
       html = `
-        <div class="panel-header"><h3>BULK CUSTOMER CREATION</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
-        <form onsubmit="AN.submitBulkCreate(event)" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
-          <div style="font-size:12px;color:var(--an-muted);">Format: <code>username,name,mobile,city</code></div>
-          <textarea id="bcCsv" rows="4" class="form-ctrl" style="font-family:monospace;">imran_4401,Imran Shah,0300-0004401,Islamabad\nasad_4402,Asad Mahmood,0311-0004402,Rawalpindi</textarea>
-          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-warning">Import Customers</button></div>
+        <div class="panel-header"><h3>BULK CUSTOMER CREATION (EXCEL / CSV IMPORT)</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
+        <form onsubmit="AN.submitBulkCreate(event)" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:10px;background:#f8fafc;border:1px solid var(--an-border);border-radius:6px;">
+            <div>
+              <strong style="font-size:12.5px;">1. Download Sample Excel / CSV Template</strong>
+              <div style="font-size:11.5px;color:var(--an-muted);">Columns: <code>username,full_name,mobile,city,cnic,address,password,package</code></div>
+            </div>
+            <button type="button" onclick="AN.exportBulkSample()" class="btn btn-sm btn-success">⬇ Export Sample (Excel/CSV)</button>
+          </div>
+
+          <div style="padding:10px;background:#ffffff;border:1px dashed #94a3b8;border-radius:6px;">
+            <label class="form-label" style="margin-bottom:6px;display:block;">2. Import Excel (<code>.xlsx</code>, <code>.xls</code>) or <code>.csv</code> File</label>
+            <input type="file" id="bcExcelFile" accept=".xlsx,.xls,.csv" class="form-ctrl" onchange="AN.handleBulkExcelFile(this)" />
+            <div id="bcFileStatus" style="font-size:11.5px;color:#0284c7;margin-top:6px;">Select an Excel/CSV file or paste rows below.</div>
+          </div>
+
+          <div>
+            <label class="form-label">3. Preview / Manual CSV Rows</label>
+            <textarea id="bcCsv" rows="5" class="form-ctrl" style="font-family:monospace;font-size:12px;">imran_4401,Imran Shah,0300-0004401,Islamabad,61101-1234567-1,G-11 Markaz,Pass@1234,DIS-20Mb-True\nasad_4402,Asad Mahmood,0311-0004402,Rawalpindi,37405-7654321-3,Satellite Town,Pass@1234,DIS-50Mb-True</textarea>
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-warning">📤 Import Customers</button>
+          </div>
         </form>
       `;
     } else if (type === "deposit") {
@@ -3107,6 +3133,8 @@
       html = window.AIRNOVA_AREA_PERMS.renderIspPanelModal(state, null);
     } else if (type === "editIspPanel" && window.AIRNOVA_AREA_PERMS) {
       html = window.AIRNOVA_AREA_PERMS.renderIspPanelModal(state, param);
+    } else if (type === "syncIspPanel" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderPanelSyncModal(state, param);
     } else if (type === "addIpPool") {
       html = `
         <div class="panel-header"><h3>ADD IP POOL</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
@@ -4236,26 +4264,83 @@
       logActivity("Packages", `Assigned packages & custom rates for ${type} #${id}`);
       closeModal(); renderMain(); toast("Packages aur custom rates save ho gaye");
     },
+    exportBulkSample() {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const rows = [
+        ["username", "full_name", "mobile", "city", "cnic", "address", "password", "package"],
+        ["bilal_5501", "Bilal Ahmed", "0300-1112233", "Rawalpindi", "37405-1234567-1", "Ammar Pura Street 4", "Pass@1234", "DIS-20Mb-True"],
+        ["kamran_5502", "Kamran Khan", "0312-4445566", "Islamabad", "61101-7654321-3", "F-10 Markaz Flat 8", "Pass@1234", "DIS-50Mb-True"]
+      ];
+      AP.downloadCsvFile("airnova_bulk_customers_sample.csv", rows);
+      toast("Sample Excel/CSV template download ho gaya");
+    },
+    exportAllCustomersExcel() {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const rows = [
+        ["username", "full_name", "mobile", "city", "cnic", "address", "password", "package", "status", "expiry", "balance"]
+      ];
+      (state.customers || []).forEach(c => {
+        rows.push([c.username, c.name, c.mobile, c.city, c.cnic, c.address, c.password, c.pkg || "", c.profileStatus, c.expiry || "", c.balance || 0]);
+      });
+      AP.downloadCsvFile("airnova_customers_export.csv", rows);
+      toast(`Exported ${(state.customers || []).length} customers to Excel/CSV`);
+    },
+    handleBulkExcelFile(inputEl) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      const statusEl = document.getElementById("bcFileStatus");
+      if (!AP || !file) return;
+      AP.parseExcelOrCsvFile(file, (rows) => {
+        if (!rows.length) {
+          if (statusEl) statusEl.textContent = "File mai koi rows nahi mili.";
+          return;
+        }
+        const firstCell = String(rows[0][0] || "").toLowerCase();
+        const dataRows = (firstCell === "username" || firstCell === "user") ? rows.slice(1) : rows;
+        const lines = dataRows.map(r => r.map(c => String(c == null ? "" : c).replace(/,/g, " ").trim()).join(",")).filter(Boolean);
+        const ta = document.getElementById("bcCsv");
+        if (ta) ta.value = lines.join("\n");
+        if (statusEl) statusEl.innerHTML = `<strong style="color:#16a34a;">✓ Loaded ${lines.length} customers from "${file.name}" — ab "Import Customers" par click karein.</strong>`;
+      }, (err) => {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:#dc2645;">${err}</strong>`;
+        toast(err, "error");
+      });
+    },
     submitBulkCreate(e) {
       e.preventDefault();
       const lines = document.getElementById("bcCsv").value.trim().split("\n").filter(Boolean);
-      let n = 0;
+      let n = 0, skipped = 0;
       lines.forEach(line => {
-        const [u, nm, mb, ct] = line.split(",").map(s => (s || "").trim());
-        if (!u || !nm) return;
-        state.customers.unshift({
-          id: Math.max(...state.customers.map(x => x.id)) + 1, username: u, name: nm, balance: 0,
-          networkStatus: "Offline", profileStatus: "REGISTERED", pkg: "", expiry: "", expirySoon: false,
-          address: "Bulk Imported", city: ct || "Rawalpindi", mobile: mb || "0300-0000000", cnic: "37405-0000000-0",
-          email: `${u}@airnova.pk`, createdAt: nowStr(), password: "user1234", nas: "45.249.11.243 (HW-ISB-09)",
-          connType: "Radius PPPoE", subDealer: "Direct (Main Dealer)", lastRenewed: "-", lastRenewedBy: "-", mac: "Not Bound", framedIp: "-", cnicVerified: false,
-          iptv: { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
-          ledger: [], sessions: [], activity: [{ date: nowStr(), by: "Bulk Import", action: "Registered via CSV" }]
-        });
+        const cols = line.split(",").map(s => (s || "").trim());
+        const [u, nm, mb, ct, cnic, addr, pass, pkgCode] = cols;
+        if (!u || !nm || u.toLowerCase() === "username") return;
+        if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase())) { skipped++; return; }
+        const p = pkgCode ? (state.packages || []).find(x => x.code.toLowerCase() === pkgCode.toLowerCase()) : null;
+        const act = !!p;
+        const exp = act ? futureExpiry30() : "";
+        const newCust = {
+          id: Math.max(0, ...(state.customers || []).map(x => x.id)) + 1,
+          username: u, name: nm, balance: 0,
+          networkStatus: "Offline", profileStatus: act ? "ACTIVE" : "REGISTERED",
+          pkg: act ? p.code : (pkgCode || ""), expiry: exp, expirySoon: false,
+          address: addr || "Bulk Imported", city: ct || "Rawalpindi",
+          mobile: mb || "0300-0000000", cnic: cnic || "37405-0000000-0",
+          email: `${u}@airnova.pk`, createdAt: nowStr(), password: pass || "user1234",
+          nas: state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "45.249.11.243 (HW-ISB-09)",
+          connType: "Radius PPPoE", subDealer: actorName(),
+          lastRenewed: act ? nowStr() : "-", lastRenewedBy: act ? actorName() : "-",
+          mac: "Not Bound", framedIp: "-", cnicVerified: false, docs: [],
+          iptv: { enabled: false, username: u, password: pass || "user1234", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+          ledger: [], sessions: [], activity: [{ date: nowStr(), by: actorName(), action: "Imported via Bulk Excel/CSV" }]
+        };
+        state.customers.unshift(newCust);
         n++;
       });
-      logActivity("Bulk Operations", `Bulk created ${n} customers`);
-      closeModal(); this.navigate("customers"); toast(`Imported ${n} customers`);
+      logActivity("Bulk Operations", `Bulk imported ${n} customers via Excel/CSV` + (skipped ? ` (${skipped} duplicates skipped)` : ""));
+      closeModal(); this.navigate("customers");
+      toast(`Imported ${n} customers` + (skipped ? ` (${skipped} duplicate skip)` : ""));
     },
     submitDeposit(e) {
       e.preventDefault();
@@ -4689,6 +4774,161 @@
       p.pinnedHeader = !p.pinnedHeader;
       renderHeader(); renderMain();
       toast(p.pinnedHeader ? `"${p.name}" header menu mai pin ho gaya` : `"${p.name}" header menu se unpin ho gaya`);
+    },
+    copyPanelWebhook() {
+      const el = document.getElementById("panelWebhookUrl");
+      if (!el) return;
+      if (navigator.clipboard) navigator.clipboard.writeText(el.value).catch(() => {});
+      else { el.select(); document.execCommand("copy"); }
+      toast("Webhook URL copy ho gaya");
+    },
+    updatePanelSyncRule(key, val) {
+      if (!state.panelSyncConfig) {
+        state.panelSyncConfig = { autoCreate: true, autoActivate: true, autoExpire: true, autoPassSync: true, secret: "airnova-panel-sync-2026" };
+      }
+      state.panelSyncConfig[key] = !!val;
+      saveState();
+      toast("Panel RADIUS sync rule updated");
+    },
+    _applyPanelSyncLocal(providerName, item) {
+      const u = String(item.username || "").trim();
+      if (!u) return;
+      const ev = String(item.event || "ACTIVATE").toUpperCase();
+      const nextStatus = ev === "EXPIRE" ? "EXPIRED" : ev === "DISABLE" ? "DISABLED" : (ev === "CREATE" && !item.package_code ? "REGISTERED" : "ACTIVE");
+      let c = (state.customers || []).find(x => x.username.toLowerCase() === u.toLowerCase());
+      if (!c) {
+        const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
+        c = {
+          id: newId, username: u, name: item.full_name || u, balance: 0,
+          networkStatus: nextStatus === "ACTIVE" ? "Online" : "Offline",
+          profileStatus: nextStatus, pkg: item.package_code || "", expiry: item.expires_at || futureExpiry30(),
+          expirySoon: false, address: providerName, city: "Rawalpindi",
+          mobile: item.mobile || "0300-0000000", cnic: "37405-0000000-0",
+          email: `${u}@airnova.pk`, createdAt: nowStr(), password: item.password || "user1234",
+          nas: state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "Unassigned",
+          connType: "Radius PPPoE", subDealer: providerName,
+          lastRenewed: nowStr(), lastRenewedBy: providerName, mac: "Not Bound", framedIp: item.framed_ip || "-",
+          cnicVerified: false, docs: [],
+          iptv: { enabled: false, username: u, password: item.password || "user1234", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+          ledger: [], sessions: [],
+          activity: [{ date: nowStr(), by: providerName, action: `Panel Sync (${ev}) -> Local RADIUS` }]
+        };
+        state.customers.unshift(c);
+      } else {
+        c.profileStatus = nextStatus;
+        if (nextStatus === "EXPIRED" || nextStatus === "DISABLED") c.networkStatus = "Offline";
+        if (item.password) c.password = item.password;
+        if (item.package_code) c.pkg = item.package_code;
+        if (item.expires_at) c.expiry = item.expires_at;
+        if (item.full_name) c.name = item.full_name;
+        c.lastRenewed = nowStr();
+        c.lastRenewedBy = providerName;
+        c.activity = c.activity || [];
+        c.activity.unshift({ date: nowStr(), by: providerName, action: `Panel Sync (${ev}) -> Local RADIUS (${nextStatus})` });
+      }
+      state.panelSyncLogs = state.panelSyncLogs || [];
+      const radAct = nextStatus === "EXPIRED" || nextStatus === "DISABLED"
+        ? "radcheck:Auth-Type:=Reject"
+        : `radcheck:Allow | radusergroup:${c.pkg || "default"}`;
+      state.panelSyncLogs.unshift({
+        time: nowStr(), provider: providerName, event: ev, username: u,
+        radiusAction: item.radius_action || radAct, status: "SYNCED"
+      });
+    },
+    async submitPanelSyncEvent(e, panelId) {
+      e.preventDefault();
+      const p = (state.ispPanels || []).find(x => x.id === Number(panelId));
+      const providerName = p ? p.name : "ISP Panel";
+      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+      const payload = {
+        action: "sync_event",
+        provider: providerName,
+        event: gv("psEvent") || "ACTIVATE",
+        username: gv("psUser"),
+        password: gv("psPass"),
+        full_name: gv("psName") || gv("psUser"),
+        package_code: gv("psPkg"),
+        expires_at: gv("psExpiry")
+      };
+      if (!payload.username) return;
+      if (window.AIRNOVA_PHP_SESSION) {
+        try {
+          const res = await fetch("api/panel_sync.php", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(payload)
+          });
+          const d = await res.json();
+          if (d && d.radius_action) payload.radius_action = d.radius_action;
+        } catch (_) { /* continue local sync */ }
+      }
+      this._applyPanelSyncLocal(providerName, payload);
+      logActivity("Panel Sync", `${providerName}: ${payload.event} ${payload.username} synced to Local RADIUS`);
+      closeModal(); renderMain();
+      toast(`${payload.username} (${payload.event}) Local RADIUS ke sath sync ho gaya!`);
+    },
+    exportPanelSyncSample() {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const rows = [
+        ["username", "full_name", "mobile", "password", "package", "status", "expiry"],
+        ["ahmadali36302", "Ahmad Ali", "0308-6643088", "1234", "DIS-12Mb-True", "ACTIVE", "2027-02-01 12:00:00"],
+        ["zain_8821", "Zain Abbas", "0312-9988776", "Pass@99", "DIS-20Mb-True", "EXPIRED", "2026-12-25 12:00:00"],
+        ["usman_new01", "Usman Tariq", "0301-5544332", "Pass@123", "DIS-50Mb-True", "CREATE", "2027-02-01 12:00:00"]
+      ];
+      AP.downloadCsvFile("airnova_panel_radius_sync_sample.csv", rows);
+      toast("Panel Sync Sample Excel/CSV download ho gaya");
+    },
+    handlePanelSyncFile(inputEl, panelId) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      const statusEl = document.getElementById("psBatchStatus");
+      if (!AP || !file) return;
+      const p = (state.ispPanels || []).find(x => x.id === Number(panelId));
+      const providerName = p ? p.name : "ISP Panel";
+      AP.parseExcelOrCsvFile(file, async (rows) => {
+        if (!rows.length) return;
+        const first = String(rows[0][0] || "").toLowerCase();
+        const dataRows = (first === "username" || first === "user") ? rows.slice(1) : rows;
+        const items = dataRows.map(r => {
+          const st = String(r[5] || "ACTIVE").toUpperCase();
+          const ev = st.includes("EXP") ? "EXPIRE" : st.includes("DIS") ? "DISABLE" : st.includes("CREA") ? "CREATE" : "ACTIVATE";
+          return {
+            provider: providerName,
+            username: String(r[0] || "").trim(),
+            full_name: String(r[1] || r[0] || "").trim(),
+            mobile: String(r[2] || "").trim(),
+            password: String(r[3] || "").trim(),
+            package_code: String(r[4] || "").trim(),
+            event: ev,
+            expires_at: String(r[6] || "").trim()
+          };
+        }).filter(x => x.username);
+
+        if (!items.length) {
+          if (statusEl) statusEl.innerHTML = `<strong style="color:#dc2645;">Koi valid user row nahi mili.</strong>`;
+          return;
+        }
+        if (window.AIRNOVA_PHP_SESSION) {
+          try {
+            await fetch("api/panel_sync.php", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify({ action: "sync_batch", provider: providerName, rows: items })
+            });
+          } catch (_) {}
+        }
+        items.forEach(it => this._applyPanelSyncLocal(providerName, it));
+        logActivity("Panel Sync", `Batch synced ${items.length} users from ${providerName} to Local RADIUS`);
+        if (statusEl) statusEl.innerHTML = `<strong style="color:#16a34a;">✓ Synced ${items.length} users from "${file.name}" into Local RADIUS!</strong>`;
+        renderMain();
+        toast(`${items.length} users ${providerName} se Local RADIUS mai sync ho gaye!`);
+      }, (err) => {
+        if (statusEl) statusEl.innerHTML = `<strong style="color:#dc2645;">${err}</strong>`;
+        toast(err, "error");
+      });
     },
     onChangePkgSelect() {
       const code = document.getElementById("chgPkgCode").value;
