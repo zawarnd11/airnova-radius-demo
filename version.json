@@ -1,0 +1,13 @@
+{
+  "version": "2.6.0",
+  "build": "2027-01-01.33",
+  "title": "What's New in AirNova ISP Portal",
+  "released_at": "01 Jan 2027",
+  "changes": [
+    "What's New Live Update Notification: Har nayi update par Super Admin, Dealer aur Sub-Dealer ko auto notification aayegi — sirf 'Update Now' par click karein!",
+    "OLT Devices: OLTs cards landing page + Full-page OLT Detail (Health, SFP optics, Hardware faceplate, Traffic & User-by-PON trace + VLAN column)",
+    "ONU / ONT Manager: Full-page ONU Detail with Live OLT telemetry, Pakistan (PTA) WiFi 2.4GHz (Ch 1-13) & 5GHz (UNII-1/2/3) channels, WAN profiles & Clients",
+    "Ubuntu Port 80 Production: Zero-downtime Live Sync (0% customer disconnect) + Real Multi-Session WhatsApp QR Gateway",
+    "Fixed Create Customer auto-reset, per-panel duplicate check, aur 0 Online users jab MikroTik NAS connected na ho"
+  ]
+}

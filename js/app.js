@@ -6652,6 +6652,75 @@
       logActivity("Monitoring", `Pinged ${state.nasList.length} NAS + ${state.olts.length} OLT devices (100% Reachable)`);
       toast(`All ${state.nasList.length} NAS & ${state.olts.length} OLTs reachable (avg 3.4ms)`);
     },
+    // What's New Live Update Notification (Super Admin + Dealer + Sub-Dealer)
+    _latestVersionInfo: null,
+    _dismissedBuild: null,
+    async checkForPortalUpdates(manual) {
+      const CURRENT_BUILD = "2027-01-01.33";
+      try {
+        const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!res.ok) {
+          if (manual) toast("Update info load nahi ho saki", "warning");
+          return;
+        }
+        const info = await res.json();
+        if (!info || !info.build) return;
+        this._latestVersionInfo = info;
+        const seenBuild = localStorage.getItem("airnova_seen_build") || "";
+        const hasNewerServerBuild = info.build !== CURRENT_BUILD;
+        const unseenBuild = info.build !== seenBuild;
+        if (manual || hasNewerServerBuild || (unseenBuild && this._dismissedBuild !== info.build)) {
+          this.showWhatsNewCard(info, hasNewerServerBuild);
+        }
+      } catch (_) {
+        if (manual) toast("Offline mode: version.json check unavailable", "warning");
+      }
+    },
+    showWhatsNewCard(info, needsReload) {
+      const existing = document.getElementById("anUpdateCard");
+      if (existing) existing.remove();
+      const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const items = Array.isArray(info.changes) ? info.changes : [];
+      const card = document.createElement("div");
+      card.id = "anUpdateCard";
+      card.className = "an-update-card";
+      card.innerHTML = `
+        <div class="an-update-head">
+          <div>
+            <div style="font-size:14px;font-weight:800;">✨ ${esc(info.title || "What's New Update")}</div>
+            <div style="font-size:11px;opacity:0.9;margin-top:2px;">Version ${esc(info.version || "1.0")} • ${esc(info.released_at || "")} • ${needsReload ? "New Update Ready!" : "Latest Release"}</div>
+          </div>
+          <button type="button" onclick="AN.dismissPortalUpdate()" style="border:none;background:rgba(255,255,255,0.2);color:#fff;width:26px;height:26px;border-radius:6px;cursor:pointer;font-weight:700;">✕</button>
+        </div>
+        <div class="an-update-body">
+          <div style="font-weight:600;color:#0f172a;">Nayi update aa gayi hai — <strong>Update Now</strong> par click karein:</div>
+          <ul class="an-update-list">
+            ${items.map(ch => `<li>${esc(ch)}</li>`).join("")}
+          </ul>
+          <div class="an-update-actions">
+            <button type="button" onclick="AN.dismissPortalUpdate()" class="btn btn-xs btn-outline">Later</button>
+            <button type="button" onclick="AN.applyPortalUpdate()" class="btn btn-sm btn-primary">↻ Update Now</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(card);
+    },
+    dismissPortalUpdate() {
+      const el = document.getElementById("anUpdateCard");
+      if (el) el.remove();
+      if (this._latestVersionInfo && this._latestVersionInfo.build) {
+        this._dismissedBuild = this._latestVersionInfo.build;
+      }
+    },
+    applyPortalUpdate() {
+      if (this._latestVersionInfo && this._latestVersionInfo.build) {
+        localStorage.setItem("airnova_seen_build", this._latestVersionInfo.build);
+      }
+      const el = document.getElementById("anUpdateCard");
+      if (el) el.remove();
+      const base = window.location.pathname || "index.php";
+      window.location.href = `${base}?u=${Date.now()}`;
+    },
     // Internal hooks used by js/accounts_db.js (PHP mode DB persistence)
     _getState() { return state; },
     _rerender() { renderHeader(); renderSidebar(); renderMain(); },
@@ -6672,6 +6741,10 @@
     if (window.AIRNOVA_PHP_SESSION && window.AN && window.AN.refreshChromePanelStatus) {
       window.AN.refreshChromePanelStatus(true);
       setInterval(() => window.AN.refreshChromePanelStatus(true), 10000);
+    }
+    if (window.AN && window.AN.checkForPortalUpdates) {
+      setTimeout(() => window.AN.checkForPortalUpdates(false), 1800);
+      setInterval(() => window.AN.checkForPortalUpdates(false), 30000);
     }
   });
 })();
