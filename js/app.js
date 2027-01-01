@@ -364,7 +364,7 @@
       </button>
       ${state.expandedMenus.customer ? `
         <div class="sub-nav">
-          ${(!isSub || ds.subCanCreateCustomers) ? `<button onclick="AN.openModal('addCustomer')">Create Customer</button>` : ""}
+          ${(!isSub || ds.subCanCreateCustomers) ? `<button onclick="AN.navigate('createCustomer')">Create Customer</button>` : ""}
           <button onclick="AN.quickFilter('All Customers')" class="${state.view === "customers" && state.filters.reportType === "All Customers" ? "active" : ""}">All Customers</button>
           <button onclick="AN.quickFilter('Online')" class="${state.view === "customers" && state.filters.reportType === "Online" ? "active" : ""}">Online Customers (Radius)</button>
           <button onclick="AN.quickFilter('Expired')" class="${state.view === "customers" && state.filters.reportType === "Expired" ? "active" : ""}">Expired Customers</button>
@@ -689,7 +689,7 @@
           <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
             <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;">
               <button onclick="AN.openModal('bulkCreate')" class="btn btn-sm btn-warning">Bulk Customer Creation</button>
-              <button onclick="AN.openModal('addCustomer')" class="btn btn-sm btn-primary">+ Add Customer</button>
+              <button onclick="AN.navigate('createCustomer')" class="btn btn-sm btn-primary">+ Add Customer</button>
               <label style="display:inline-flex;align-items:center;gap:5px;font-size:12.5px;cursor:pointer;margin-left:4px;">
                 <input type="checkbox" ${allSel ? "checked" : ""} onchange="AN.toggleSelectAll(this.checked)" /> Select All
               </label>
@@ -1444,6 +1444,259 @@
     `;
   }
 
+  let _createCustDocs = [];
+
+  function renderCreateDocsTableHtml() {
+    const rows = _createCustDocs.length === 0
+      ? `<tr><td colspan="3" style="text-align:center;color:var(--an-muted);padding:26px 12px;background:#fafbfc;">No rows found</td></tr>`
+      : _createCustDocs.map((d, i) => `
+          <tr>
+            <td style="width:90px;">${i + 1}</td>
+            <td>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <select class="form-ctrl" style="max-width:210px;" onchange="AN.updateCreateDocType(${i}, this.value)">
+                  ${["CNIC Front", "CNIC Back", "Customer Photo", "Utility Bill", "Agreement Form"].map(t => `<option value="${t}" ${d.type === t ? "selected" : ""}>${t}</option>`).join("")}
+                </select>
+                <input type="file" accept="image/*,.pdf" style="font-size:12px;" onchange="AN.updateCreateDocFile(${i}, this)" />
+                ${d.fileName ? `<span class="badge badge-active">${d.fileName}</span>` : ""}
+              </div>
+            </td>
+            <td style="width:120px;">
+              <button type="button" onclick="AN.removeCreateDocRow(${i})" class="btn btn-xs btn-danger">Delete</button>
+            </td>
+          </tr>
+        `).join("");
+    return `
+      <div style="border:1px solid var(--an-border);border-radius:4px;overflow:hidden;margin-top:10px;">
+        <table class="data-table" style="margin:0;">
+          <thead>
+            <tr>
+              <th style="width:90px;">Sr. #</th>
+              <th>File Type</th>
+              <th style="width:120px;">Action</th>
+            </tr>
+          </thead>
+          <tbody id="ccDocsTbody">${rows}</tbody>
+        </table>
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:#f8fafc;border-top:1px solid var(--an-border);font-size:12px;color:#64748b;">
+          <button type="button" class="btn btn-xs btn-outline" disabled style="min-width:140px;opacity:0.65;">Previous</button>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span>Page</span>
+            <input type="text" value="1" readonly style="width:38px;text-align:center;border:1px solid var(--an-border);border-radius:3px;padding:2px 4px;background:#fff;font-size:12px;" />
+            <span>of 1</span>
+            <select class="form-ctrl" style="width:auto;padding:3px 8px;font-size:12px;margin-left:10px;">
+              <option>10 rows</option><option>25 rows</option><option>50 rows</option>
+            </select>
+          </div>
+          <button type="button" class="btn btn-xs btn-outline" disabled style="min-width:140px;opacity:0.65;">Next</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function viewCreateCustomer() {
+    const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+    const cities = ["Rawalpindi", "Islamabad", "Karachi", "Lahore", "Peshawar", "Faisalabad", "Multan", "Quetta", "Abbottabad", "Hyderabad"];
+    const areas = ["AMMAR PURA", "Tarnol", "Garden", "F-10", "G-11", "Bahria Town", "Satellite Town", "DHA", "Gulberg", "Saddar"];
+    const subAreas = ["Sector 1", "Sector 2", "Main Bazar", "Phase 1", "Phase 2", "Garden Sub-Area", "Commercial Market"];
+    const nasOptions = Array.from(new Set([...(state.nasList || []).map(n => `${n.ip} (${n.name})`), "45.249.11.243 (HW-ISB-09)"]));
+    const connTypes = ["Radius PPPoE", "IPoE / DHCP", "Static IP", "Hotspot"];
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h2>CREATE CUSTOMER</h2>
+        </div>
+        <form id="createCustomerPageForm" onsubmit="AN.submitCreateCustomerPage(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
+          <!-- Row 1: Username / Password / Confirm Password -->
+          <div class="three-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Username: <span class="form-req">*</span></label>
+              <input id="ccUser" class="form-ctrl" placeholder="e.g. ahmad_ali36" required autocomplete="off" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Password: <span class="form-req">*</span></label>
+              <input id="ccPass" type="password" class="form-ctrl" placeholder="Enter password" required autocomplete="new-password" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Confirm Password: <span class="form-req">*</span></label>
+              <input id="ccPassConf" type="password" class="form-ctrl" placeholder="Confirm password" required autocomplete="new-password" />
+            </div>
+          </div>
+
+          <!-- Row 2: Full Name / CNIC -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Full Name: <span class="form-req">*</span></label>
+              <input id="ccName" class="form-ctrl" required />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">CNIC: <span class="form-req">*</span></label>
+              <input id="ccCnic" class="form-ctrl" placeholder="37405-1234567-1" required />
+            </div>
+          </div>
+
+          <!-- Row 3: Email / Mobile -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Email:</label>
+              <input id="ccEmail" type="email" class="form-ctrl" />
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile: <span class="form-req">*</span></label>
+              <input id="ccMob" class="form-ctrl" placeholder="03XX-XXXXXXX" required />
+            </div>
+          </div>
+
+          <!-- Row 4: City / Area / Sub-Area -->
+          <div class="three-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">City: <span class="form-req">*</span></label>
+              <select id="ccCity" class="form-ctrl" required>
+                ${cities.map(ct => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Area: <span class="form-req">*</span></label>
+              <select id="ccArea" class="form-ctrl" required>
+                ${areas.map(ar => `<option value="${esc(ar)}">${esc(ar)}</option>`).join("")}
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Sub-Area: <span class="form-req">*</span></label>
+              <select id="ccSubArea" class="form-ctrl" required>
+                <option value="">-- Please Select --</option>
+                ${subAreas.map(sa => `<option value="${esc(sa)}">${esc(sa)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <!-- Row 5: Address -->
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Address: <span class="form-req">*</span></label>
+            <input id="ccAddr" class="form-ctrl" required />
+          </div>
+
+          <!-- Row 6: MAC Lock / MAC Address -->
+          <div class="two-col">
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MAC Lock: <span class="form-req">*</span></label>
+              <select id="ccMacLock" class="form-ctrl" onchange="AN.toggleCreateMacLock()">
+                <option value="Disable" selected>Disable</option>
+                <option value="Enable">Enable</option>
+              </select>
+            </div>
+            <div>
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MAC Address:</label>
+              <input id="ccMac" class="form-ctrl" placeholder="AA:BB:CC:DD:EE:FF" disabled />
+            </div>
+          </div>
+
+          <!-- Row 7: Billing Type -->
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:6px;">Billing Type: <span class="form-req">*</span></label>
+            <div style="display:flex;align-items:center;gap:18px;font-size:13px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="radio" name="ccBillingType" value="Variable" checked /> Variable
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="radio" name="ccBillingType" value="Fixed" /> Fixed
+              </label>
+            </div>
+          </div>
+
+          <!-- Row 8: Description/Comment -->
+          <div>
+            <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Description/Comment:</label>
+            <input id="ccComment" class="form-ctrl" />
+          </div>
+
+          <!-- CONNECTION INFORMATION (Collapsed by default, matching screenshot) -->
+          <div class="edit-section-toggle" onclick="AN.toggleCreateConnInfo()">
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;">CONNECTION INFORMATION</div>
+            <div id="ccConnToggleHint" style="font-size:11.5px;color:var(--an-muted);margin-top:2px;">Click to expand</div>
+          </div>
+
+          <div id="ccConnInfoBody" style="display:none;flex-direction:column;gap:14px;">
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Connection Type: <span class="form-req">*</span></label>
+                <select id="ccConnType" class="form-ctrl">
+                  ${connTypes.map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">NAS: <span class="form-req">*</span></label>
+                <select id="ccNas" class="form-ctrl">
+                  ${nasOptions.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}
+                </select>
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Box/POP Number:</label>
+                <input id="ccBoxPopNo" class="form-ctrl" />
+              </div>
+            </div>
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Box/POP Address:</label>
+                <input id="ccBoxPopAddr" class="form-ctrl" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Electricity Type/Socket:</label>
+                <input id="ccElecSocket" class="form-ctrl" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Cable Type:</label>
+                <input id="ccCableType" class="form-ctrl" />
+              </div>
+            </div>
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Uplink Port:</label>
+                <input id="ccUplinkPort" class="form-ctrl" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Fiber Code/ID:</label>
+                <input id="ccFiberCode" class="form-ctrl" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Fiber Colors:</label>
+                <input id="ccFiberColors" class="form-ctrl" />
+              </div>
+            </div>
+            <div class="three-col">
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MC/Switch/ONU Board:</label>
+                <input id="ccOnuBoard" class="form-ctrl" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Switch/ONU Port:</label>
+                <input id="ccOnuPort" class="form-ctrl" />
+              </div>
+              <div>
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Backup Connection:</label>
+                <input id="ccBackupConn" class="form-ctrl" />
+              </div>
+            </div>
+          </div>
+
+          <!-- USER DOCUMENTS (CNIC) -->
+          <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--an-border);">
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;margin-bottom:8px;">USER DOCUMENTS (CNIC)</div>
+            <button type="button" onclick="AN.addCreateDocRow()" class="btn btn-sm btn-success">Add Doc</button>
+            <div id="ccDocsWrap">${renderCreateDocsTableHtml()}</div>
+          </div>
+
+          <!-- Footer Buttons -->
+          <div class="edit-footer-bar">
+            <button type="reset" onclick="AN.resetCreateDocs()" class="btn btn-outline" style="background:#94a3b8;border-color:#94a3b8;color:#ffffff;">Reset</button>
+            <button type="submit" class="btn btn-dark">Create Customer</button>
+          </div>
+        </form>
+      </section>
+    `;
+  }
+
   function renderPassCell(key, passVal) {
     const shown = !!(state.revealedPasswords && state.revealedPasswords[key]);
     return `
@@ -1935,6 +2188,7 @@
       customers: viewCustomers,
       profile: viewProfile,
       editCustomer: viewEditCustomer,
+      createCustomer: viewCreateCustomer,
       invalidLogins: viewInvalidLogins,
       connectionDetails: viewConnectionDetails,
       distributionReport: viewDistributionReport,
@@ -3010,6 +3264,120 @@
       if (document.getElementById("cpIptv").checked && c.iptv.enabled) logIptvSync("PASS_SYNC", c.username, "Password synced to IPTV");
       logActivity("Customer", `Changed password for ${c.username}`);
       closeModal(); renderMain(); toast("Password updated");
+    },
+    toggleCreateMacLock() {
+      const sel = document.getElementById("ccMacLock");
+      const inp = document.getElementById("ccMac");
+      if (!sel || !inp) return;
+      const enabled = sel.value === "Enable";
+      inp.disabled = !enabled;
+      if (enabled) inp.focus();
+    },
+    toggleCreateConnInfo() {
+      const body = document.getElementById("ccConnInfoBody");
+      const hint = document.getElementById("ccConnToggleHint");
+      if (!body || !hint) return;
+      const hidden = body.style.display === "none";
+      body.style.display = hidden ? "flex" : "none";
+      hint.textContent = hidden ? "Click to collapse" : "Click to expand";
+    },
+    addCreateDocRow() {
+      _createCustDocs.push({ type: "CNIC Front", fileName: "" });
+      const w = document.getElementById("ccDocsWrap");
+      if (w) w.innerHTML = renderCreateDocsTableHtml();
+    },
+    removeCreateDocRow(idx) {
+      _createCustDocs.splice(idx, 1);
+      const w = document.getElementById("ccDocsWrap");
+      if (w) w.innerHTML = renderCreateDocsTableHtml();
+    },
+    updateCreateDocType(idx, val) {
+      if (_createCustDocs[idx]) _createCustDocs[idx].type = val;
+    },
+    updateCreateDocFile(idx, inputEl) {
+      const f = inputEl && inputEl.files && inputEl.files[0];
+      if (_createCustDocs[idx] && f) {
+        _createCustDocs[idx].fileName = f.name;
+        const w = document.getElementById("ccDocsWrap");
+        if (w) w.innerHTML = renderCreateDocsTableHtml();
+      }
+    },
+    resetCreateDocs() {
+      _createCustDocs = [];
+      setTimeout(() => {
+        const w = document.getElementById("ccDocsWrap");
+        if (w) w.innerHTML = renderCreateDocsTableHtml();
+        const mac = document.getElementById("ccMac");
+        if (mac) mac.disabled = true;
+      }, 0);
+    },
+    submitCreateCustomerPage(e) {
+      e.preventDefault();
+      const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
+      const u = gv("ccUser");
+      const pass = document.getElementById("ccPass") ? document.getElementById("ccPass").value : "";
+      const conf = document.getElementById("ccPassConf") ? document.getElementById("ccPassConf").value : "";
+      if (!u) { toast("Username required", "error"); return; }
+      if (pass.length < 4) { toast("Password kam az kam 4 characters ka hona chahiye", "error"); return; }
+      if (pass !== conf) { toast("Password aur Confirm Password match nahi kar rahe", "error"); return; }
+      if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase())) {
+        toast("Yeh username pehle se maujood hai", "error"); return;
+      }
+      const macLock = gv("ccMacLock") || "Disable";
+      const macVal = gv("ccMac");
+      const billRadio = document.querySelector('input[name="ccBillingType"]:checked');
+      const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
+      state.customers.unshift({
+        id: newId,
+        username: u,
+        name: gv("ccName"),
+        balance: 0,
+        networkStatus: "Offline",
+        profileStatus: "REGISTERED",
+        pkg: "",
+        expiry: "",
+        expirySoon: false,
+        address: gv("ccAddr"),
+        city: gv("ccCity") || "Rawalpindi",
+        area: gv("ccArea") || "AMMAR PURA",
+        subArea: gv("ccSubArea") || "",
+        mobile: gv("ccMob"),
+        cnic: gv("ccCnic"),
+        email: gv("ccEmail") || `${u}@airnova.pk`,
+        createdAt: nowStr(),
+        password: pass,
+        macLock,
+        mac: (macLock === "Enable" && macVal) ? macVal : "Not Bound",
+        billingType: billRadio ? billRadio.value : "Variable",
+        comment: gv("ccComment"),
+        connType: gv("ccConnType") || "Radius PPPoE",
+        nas: gv("ccNas") || (state.nasList[0] ? `${state.nasList[0].ip} (${state.nasList[0].name})` : "Unassigned"),
+        boxPopNumber: gv("ccBoxPopNo"),
+        boxPopAddress: gv("ccBoxPopAddr"),
+        electricitySocket: gv("ccElecSocket"),
+        cableType: gv("ccCableType"),
+        uplinkPort: gv("ccUplinkPort"),
+        fiberCodeId: gv("ccFiberCode"),
+        fiberColors: gv("ccFiberColors"),
+        onuBoard: gv("ccOnuBoard"),
+        onuPort: gv("ccOnuPort"),
+        backupConn: gv("ccBackupConn"),
+        subDealer: actorName(),
+        lastRenewed: "-",
+        lastRenewedBy: "-",
+        framedIp: "-",
+        cnicVerified: _createCustDocs.length > 0,
+        docs: _createCustDocs.slice(),
+        iptv: { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
+        ledger: [],
+        sessions: [],
+        activity: [{ date: nowStr(), by: actorName(), action: "Account created via Create Customer form" }]
+      });
+      _createCustDocs = [];
+      logActivity("Customer", `Created customer ${u}`);
+      renderHeader();
+      this.navigate("profile", newId);
+      toast(`Customer ${u} create ho gaya`);
     },
     toggleMacLockInput() {
       const sel = document.getElementById("ecMacLock");
