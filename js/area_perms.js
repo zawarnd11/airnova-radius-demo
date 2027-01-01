@@ -1,0 +1,454 @@
+/* AirNova ISP — Area Management (City/Area/Sub-Area), Dealer/Sub-Dealer Permissions & Package Rate Assignment, Pakistan CNIC/Mobile Masking */
+(function () {
+  "use strict";
+
+  const DEFAULT_AREAS = {
+    cities: [
+      { id: 1, name: "Rawalpindi", code: "RWP" },
+      { id: 2, name: "Islamabad", code: "ISB" },
+      { id: 3, name: "Karachi", code: "KHI" },
+      { id: 4, name: "Lahore", code: "LHR" },
+      { id: 5, name: "Peshawar", code: "PEW" }
+    ],
+    areas: [
+      { id: 1, cityId: 1, name: "AMMAR PURA" },
+      { id: 2, cityId: 1, name: "Satellite Town" },
+      { id: 3, cityId: 1, name: "Bahria Town" },
+      { id: 4, cityId: 1, name: "Saddar" },
+      { id: 5, cityId: 2, name: "Tarnol" },
+      { id: 6, cityId: 2, name: "F-10" },
+      { id: 7, cityId: 2, name: "G-11" },
+      { id: 8, cityId: 3, name: "Garden" },
+      { id: 9, cityId: 3, name: "Clifton" },
+      { id: 10, cityId: 4, name: "Gulberg" },
+      { id: 11, cityId: 5, name: "Hayatabad" }
+    ],
+    subAreas: [
+      { id: 1, areaId: 1, name: "Sector 1" },
+      { id: 2, areaId: 1, name: "Sector 2" },
+      { id: 3, areaId: 1, name: "Main Bazar" },
+      { id: 4, areaId: 2, name: "Block A" },
+      { id: 5, areaId: 2, name: "Block B" },
+      { id: 6, areaId: 3, name: "Phase 1" },
+      { id: 7, areaId: 3, name: "Phase 4" },
+      { id: 8, areaId: 4, name: "Bank Road" },
+      { id: 9, areaId: 5, name: "Main GT Road" },
+      { id: 10, areaId: 6, name: "F-10 Markaz" },
+      { id: 11, areaId: 7, name: "G-11/3" },
+      { id: 12, areaId: 8, name: "Garden Sub-Area" },
+      { id: 13, areaId: 8, name: "Garden East" },
+      { id: 14, areaId: 9, name: "Block 5" },
+      { id: 15, areaId: 10, name: "Liberty" },
+      { id: 16, areaId: 11, name: "Phase 2" }
+    ]
+  };
+
+  const PERMISSION_DEFS = [
+    { key: "canCreateCustomer", label: "Create New Customer", group: "Customers" },
+    { key: "canEditCustomer", label: "Edit Customer Profile", group: "Customers" },
+    { key: "canDeleteCustomer", label: "Delete Customer (User Delete)", group: "Customers" },
+    { key: "canChangeCustomerPass", label: "Change Customer Password", group: "Customers" },
+    { key: "canActivateDeactivate", label: "Activate / Deactivate Customer", group: "Customers" },
+    { key: "canDisconnectCoa", label: "RADIUS CoA Disconnect", group: "Network" },
+    { key: "canRecharge", label: "Recharge / Renew Package", group: "Billing" },
+    { key: "canChangePackage", label: "Change Customer Package", group: "Billing" },
+    { key: "canViewPassword", label: "Show Customer Passwords", group: "Security" },
+    { key: "canCreateSubDealer", label: "Create / Manage Sub-Dealers", group: "Resellers" },
+    { key: "canTransferBalance", label: "Transfer Wallet Balance", group: "Billing" },
+    { key: "canManageAreas", label: "Manage Cities / Areas / Sub-Areas", group: "Areas" }
+  ];
+
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  }
+
+  function ensureData(state) {
+    if (!state.areaManagement || !Array.isArray(state.areaManagement.cities)) {
+      state.areaManagement = JSON.parse(JSON.stringify(DEFAULT_AREAS));
+    }
+    if (!state.accountPermissions) state.accountPermissions = {};
+    if (!state.accountPackages) state.accountPackages = {};
+    if (!state.areaTab) state.areaTab = "cities";
+    return state;
+  }
+
+  function getDefaultPerms(type) {
+    const isDealer = type === "dealer";
+    return {
+      roleName: isDealer ? "Standard Dealer" : "Standard Sub-Dealer",
+      canCreateCustomer: true,
+      canEditCustomer: true,
+      canDeleteCustomer: isDealer,
+      canChangeCustomerPass: true,
+      canActivateDeactivate: true,
+      canDisconnectCoa: true,
+      canRecharge: true,
+      canChangePackage: true,
+      canViewPassword: isDealer,
+      canCreateSubDealer: isDealer,
+      canTransferBalance: isDealer,
+      canManageAreas: isDealer
+    };
+  }
+
+  function getPerms(state, type, id) {
+    ensureData(state);
+    const key = type + "_" + id;
+    if (!state.accountPermissions[key]) {
+      state.accountPermissions[key] = getDefaultPerms(type);
+    }
+    return state.accountPermissions[key];
+  }
+
+  function countEnabledPerms(state, type, id) {
+    const p = getPerms(state, type, id);
+    return PERMISSION_DEFS.filter(d => !!p[d.key]).length;
+  }
+
+  function getPkgAssignments(state, type, id) {
+    ensureData(state);
+    const key = type + "_" + id;
+    if (!state.accountPackages[key]) {
+      const map = {};
+      (state.packages || []).forEach(pkg => {
+        const base = type === "dealer" ? (pkg.dealerRate || Math.round((pkg.customerRate || 2000) * 0.85)) : (pkg.subDealerRate || Math.round((pkg.customerRate || 2000) * 0.90));
+        map[pkg.code] = { assigned: true, rate: base };
+      });
+      state.accountPackages[key] = map;
+    }
+    return state.accountPackages[key];
+  }
+
+  function countAssignedPkgs(state, type, id) {
+    const map = getPkgAssignments(state, type, id);
+    return (state.packages || []).filter(pkg => map[pkg.code] && map[pkg.code].assigned).length;
+  }
+
+  // -------------------- Pakistan CNIC & Mobile Formatters --------------------
+  function formatPkCnic(inputEl) {
+    if (!inputEl) return;
+    let d = inputEl.value.replace(/\D/g, "").slice(0, 13);
+    let out = d;
+    if (d.length > 5 && d.length <= 12) out = d.slice(0, 5) + "-" + d.slice(5);
+    else if (d.length > 12) out = d.slice(0, 5) + "-" + d.slice(5, 12) + "-" + d.slice(12);
+    inputEl.value = out;
+  }
+
+  function formatPkMobile(inputEl) {
+    if (!inputEl) return;
+    let d = inputEl.value.replace(/\D/g, "").slice(0, 11);
+    let out = d;
+    if (d.length > 4) out = d.slice(0, 4) + "-" + d.slice(4);
+    inputEl.value = out;
+  }
+
+  function isValidPkCnic(val) {
+    return /^\d{5}-\d{7}-\d$/.test(String(val || "").trim());
+  }
+
+  function isValidPkMobile(val) {
+    return /^03\d{2}-\d{7}$/.test(String(val || "").trim());
+  }
+
+  // -------------------- Area Helpers for Cascading Dropdowns -----------------
+  function getCities(state) {
+    ensureData(state);
+    return state.areaManagement.cities;
+  }
+
+  function getAreasForCityName(state, cityName) {
+    ensureData(state);
+    const city = state.areaManagement.cities.find(c => c.name.toLowerCase() === String(cityName || "").toLowerCase());
+    if (!city) return state.areaManagement.areas;
+    return state.areaManagement.areas.filter(a => a.cityId === city.id);
+  }
+
+  function getSubAreasForAreaName(state, areaName) {
+    ensureData(state);
+    const area = state.areaManagement.areas.find(a => a.name.toLowerCase() === String(areaName || "").toLowerCase());
+    if (!area) return state.areaManagement.subAreas;
+    return state.areaManagement.subAreas.filter(s => s.areaId === area.id);
+  }
+
+  // -------------------- Area Management Full Page View -----------------------
+  function renderAreaManagement(state) {
+    ensureData(state);
+    const am = state.areaManagement;
+    const tab = state.areaTab || "cities";
+    const cityName = (cid) => { const c = am.cities.find(x => x.id === cid); return c ? c.name : "—"; };
+    const areaName = (aid) => { const a = am.areas.find(x => x.id === aid); return a ? a.name : "—"; };
+    const areaCityName = (aid) => { const a = am.areas.find(x => x.id === aid); return a ? cityName(a.cityId) : "—"; };
+
+    return `
+      <section class="panel">
+        <div class="panel-header">
+          <h1>AREA MANAGEMENT (CITIES / AREAS / SUB-AREAS)</h1>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button onclick="AN.setAreaTab('cities')" class="btn btn-sm ${tab === "cities" ? "btn-primary" : "btn-ghost-light"}">Cities (${am.cities.length})</button>
+            <button onclick="AN.setAreaTab('areas')" class="btn btn-sm ${tab === "areas" ? "btn-primary" : "btn-ghost-light"}">Areas (${am.areas.length})</button>
+            <button onclick="AN.setAreaTab('subareas')" class="btn btn-sm ${tab === "subareas" ? "btn-primary" : "btn-ghost-light"}">Sub-Areas (${am.subAreas.length})</button>
+          </div>
+        </div>
+
+        <div class="panel-body">
+          ${tab === "cities" ? `
+            <form onsubmit="AN.addCity(event)" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:flex-end;">
+              <div style="flex:1;min-width:180px;">
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">City Name *</label>
+                <input id="amCityName" class="form-ctrl" placeholder="e.g. Multan" required />
+              </div>
+              <div style="width:130px;">
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">City Code</label>
+                <input id="amCityCode" class="form-ctrl" placeholder="e.g. MUX" maxlength="6" />
+              </div>
+              <button type="submit" class="btn btn-primary">+ Add City</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>#</th><th>City Name</th><th>Code</th><th>Areas</th><th>Sub-Areas</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${am.cities.map((c, idx) => {
+                    const aList = am.areas.filter(a => a.cityId === c.id);
+                    const aIds = aList.map(a => a.id);
+                    const saCount = am.subAreas.filter(s => aIds.includes(s.areaId)).length;
+                    return `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td><strong>${esc(c.name)}</strong></td>
+                        <td><code>${esc(c.code || "-")}</code></td>
+                        <td><span class="badge badge-info">${aList.length} Areas</span></td>
+                        <td>${saCount} Sub-Areas</td>
+                        <td>
+                          <div style="display:flex;gap:5px;">
+                            <button onclick="AN.editCity(${c.id})" class="btn btn-xs btn-warning">Edit</button>
+                            <button onclick="AN.deleteCity(${c.id})" class="btn btn-xs btn-danger">Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
+
+          ${tab === "areas" ? `
+            <form onsubmit="AN.addArea(event)" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:flex-end;">
+              <div style="min-width:180px;">
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">City *</label>
+                <select id="amAreaCityId" class="form-ctrl" required>
+                  ${am.cities.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div style="flex:1;min-width:200px;">
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">Area Name *</label>
+                <input id="amAreaName" class="form-ctrl" placeholder="e.g. Chaklala Scheme 3" required />
+              </div>
+              <button type="submit" class="btn btn-primary">+ Add Area</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>#</th><th>City</th><th>Area Name</th><th>Sub-Areas</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${am.areas.map((a, idx) => {
+                    const saCount = am.subAreas.filter(s => s.areaId === a.id).length;
+                    return `
+                      <tr>
+                        <td>${idx + 1}</td>
+                        <td><span class="badge badge-info">${esc(cityName(a.cityId))}</span></td>
+                        <td><strong>${esc(a.name)}</strong></td>
+                        <td>${saCount} Sub-Areas</td>
+                        <td>
+                          <div style="display:flex;gap:5px;">
+                            <button onclick="AN.editArea(${a.id})" class="btn btn-xs btn-warning">Edit</button>
+                            <button onclick="AN.deleteArea(${a.id})" class="btn btn-xs btn-danger">Delete</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `;
+                  }).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
+
+          ${tab === "subareas" ? `
+            <form onsubmit="AN.addSubArea(event)" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:flex-end;">
+              <div style="min-width:220px;">
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">City / Area *</label>
+                <select id="amSubAreaAreaId" class="form-ctrl" required>
+                  ${am.areas.map(a => `<option value="${a.id}">${esc(cityName(a.cityId))} — ${esc(a.name)}</option>`).join("")}
+                </select>
+              </div>
+              <div style="flex:1;min-width:200px;">
+                <label style="font-size:12px;font-weight:600;display:block;margin-bottom:3px;">Sub-Area Name *</label>
+                <input id="amSubAreaName" class="form-ctrl" placeholder="e.g. Street 5 / Main Bazar" required />
+              </div>
+              <button type="submit" class="btn btn-primary">+ Add Sub-Area</button>
+            </form>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead><tr><th>#</th><th>City</th><th>Area</th><th>Sub-Area Name</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${am.subAreas.map((s, idx) => `
+                    <tr>
+                      <td>${idx + 1}</td>
+                      <td><span class="badge badge-info">${esc(areaCityName(s.areaId))}</span></td>
+                      <td>${esc(areaName(s.areaId))}</td>
+                      <td><strong>${esc(s.name)}</strong></td>
+                      <td>
+                        <div style="display:flex;gap:5px;">
+                          <button onclick="AN.editSubArea(${s.id})" class="btn btn-xs btn-warning">Edit</button>
+                          <button onclick="AN.deleteSubArea(${s.id})" class="btn btn-xs btn-danger">Delete</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          ` : ""}
+        </div>
+      </section>
+    `;
+  }
+
+  // -------------------- Permissions Role Modal -------------------------------
+  function renderPermissionsModal(state, type, id) {
+    const list = type === "dealer" ? (state.dealers || []) : (state.subDealers || []);
+    const acc = list.find(x => String(x.id) === String(id));
+    if (!acc) return "";
+    const perms = getPerms(state, type, id);
+    const labelType = type === "dealer" ? "Dealer" : "Sub-Dealer";
+
+    return `
+      <div class="panel-header">
+        <h2>PERMISSION ROLE — ${esc(acc.name)} (${labelType})</h2>
+        <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
+      </div>
+      <form onsubmit="AN.saveAccountPermissions(event, '${type}', '${esc(id)}')" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;background:#f8fafc;border:1px solid var(--an-border);border-radius:5px;padding:10px;">
+          <div>
+            <div style="font-size:11.5px;color:var(--an-muted);">Account Username: <code>${esc(acc.username)}</code></div>
+            <div style="margin-top:4px;display:flex;align-items:center;gap:8px;">
+              <label style="font-size:12px;font-weight:600;">Role Name:</label>
+              <input id="permRoleName" class="form-ctrl" style="width:200px;padding:4px 8px;" value="${esc(perms.roleName || (labelType + ' Role'))}" />
+            </div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <button type="button" onclick="AN.applyPermPreset('full')" class="btn btn-xs btn-success">Full Access</button>
+            <button type="button" onclick="AN.applyPermPreset('nodelete')" class="btn btn-xs btn-warning">No Delete</button>
+            <button type="button" onclick="AN.applyPermPreset('readonly')" class="btn btn-xs btn-outline">View Only</button>
+          </div>
+        </div>
+
+        <div class="two-col" style="gap:8px;">
+          ${PERMISSION_DEFS.map(d => {
+            if (type === "subdealer" && d.key === "canCreateSubDealer") return "";
+            return `
+              <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:5px;cursor:pointer;font-size:12.5px;background:#fff;">
+                <input type="checkbox" class="perm-chk" data-key="${d.key}" ${perms[d.key] ? "checked" : ""} />
+                <span>
+                  <strong>${esc(d.label)}</strong>
+                  <span style="display:block;font-size:10.5px;color:var(--an-muted);">${d.group}</span>
+                </span>
+              </label>
+            `;
+          }).join("")}
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Permissions</button>
+        </div>
+      </form>
+    `;
+  }
+
+  // -------------------- Package Assign & Custom Rate Modal -------------------
+  function renderPackageRatesModal(state, type, id, curFn) {
+    const list = type === "dealer" ? (state.dealers || []) : (state.subDealers || []);
+    const acc = list.find(x => String(x.id) === String(id));
+    if (!acc) return "";
+    const assignedMap = getPkgAssignments(state, type, id);
+    const labelType = type === "dealer" ? "Dealer" : "Sub-Dealer";
+
+    return `
+      <div class="panel-header">
+        <h2>PACKAGE ASSIGN & RATES — ${esc(acc.name)} (${labelType})</h2>
+        <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
+      </div>
+      <form onsubmit="AN.saveAccountPackages(event, '${type}', '${esc(id)}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">
+          <div style="font-size:12px;color:var(--an-muted);">
+            Select packages allowed for <strong>${esc(acc.name)}</strong> (<code>${esc(acc.username)}</code>) and set custom ${labelType} rate:
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" onclick="document.querySelectorAll('.pkg-assign-chk').forEach(c=>c.checked=true)" class="btn btn-xs btn-outline">Assign All</button>
+            <button type="button" onclick="document.querySelectorAll('.pkg-assign-chk').forEach(c=>c.checked=false)" class="btn btn-xs btn-outline">Unassign All</button>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="max-height:360px;overflow:auto;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th style="width:70px;">Assign</th>
+                <th>Package</th>
+                <th>Speed</th>
+                <th>Customer Rate</th>
+                <th>${labelType} Assigned Rate (${state.brand.currency})</th>
+                <th>Profit Margin</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${(state.packages || []).map(pkg => {
+                const entry = assignedMap[pkg.code] || { assigned: true, rate: pkg.dealerRate || pkg.customerRate };
+                const rate = Number(entry.rate || 0);
+                const profit = (pkg.customerRate || 0) - rate;
+                return `
+                  <tr>
+                    <td><input type="checkbox" class="pkg-assign-chk" data-code="${esc(pkg.code)}" ${entry.assigned ? "checked" : ""} /></td>
+                    <td><strong>${esc(pkg.code)}</strong></td>
+                    <td>${pkg.downMbps || 0}M / ${pkg.upMbps || 0}M</td>
+                    <td>${curFn(pkg.customerRate || 0)}</td>
+                    <td>
+                      <input type="number" min="0" step="10" class="form-ctrl pkg-rate-inp" data-code="${esc(pkg.code)}" data-cust="${pkg.customerRate || 0}"
+                             value="${rate}" style="width:120px;padding:4px 8px;"
+                             oninput="AN.updatePkgMarginPreview(this)" />
+                    </td>
+                    <td class="pkg-margin-cell" style="font-weight:700;color:${profit >= 0 ? '#16a34a' : '#dc2645'};">${curFn(profit)}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:6px;">
+          <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Packages & Rates</button>
+        </div>
+      </form>
+    `;
+  }
+
+  window.AIRNOVA_AREA_PERMS = {
+    PERMISSION_DEFS,
+    ensureData,
+    getPerms,
+    countEnabledPerms,
+    getPkgAssignments,
+    countAssignedPkgs,
+    formatPkCnic,
+    formatPkMobile,
+    isValidPkCnic,
+    isValidPkMobile,
+    getCities,
+    getAreasForCityName,
+    getSubAreasForAreaName,
+    renderAreaManagement,
+    renderPermissionsModal,
+    renderPackageRatesModal
+  };
+})();

@@ -304,9 +304,7 @@
         ${state.expandedMenus.dealer ? `
           <div class="sub-nav">
             <button onclick="AN.navigate('dealers')" class="${state.view === "dealers" ? "active" : ""}">${state.role === "admin" ? "All Dealers" : "My Dealer Account"}</button>
-            ${state.role === "admin" ? `<button onclick="AN.openModal('addDealer')">+ Add Dealer</button>` : ""}
             <button onclick="AN.navigate('subdealers')" class="${state.view === "subdealers" ? "active" : ""}">Sub-Dealers</button>
-            <button onclick="AN.openModal('addSubDealer')">+ Add Sub-Dealer</button>
           </div>` : ""}
 
         <!-- NETWORK -->
@@ -396,6 +394,13 @@
           <button onclick="AN.navigate('accounting')" class="${state.view === "accounting" ? "active" : ""}">Wallet Ledger & Sales</button>
           ${!isSub ? `<button onclick="AN.openModal('deposit')">+ Add Wallet Deposit</button>` : ""}
         </div>` : ""}
+
+      <button onclick="AN.navigate('areaManagement')" class="nav-btn ${state.view === "areaManagement" ? "active" : ""}">
+        <span class="nav-btn-left">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a2 2 0 01-2.828 0l-4.243-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          Area Management
+        </span>
+      </button>
 
       <button onclick="AN.navigate('logs')" class="nav-btn ${state.view === "logs" ? "active" : ""}">
         <span class="nav-btn-left">${menuIcon} Activity Logs</span>
@@ -1234,13 +1239,81 @@
     `;
   }
 
+  function renderDocPreviewThumb(doc, idx, mode) {
+    const title = (doc.type || "Document") + (doc.fileName ? ` (${doc.fileName})` : "");
+    if (doc.dataUrl) {
+      return `
+        <img src="${doc.dataUrl}" alt="${title}" title="Click to preview full photo"
+             onclick="AN.openDocPreview('${mode}', ${idx})"
+             style="width:58px;height:40px;object-fit:cover;border-radius:4px;border:1px solid #cbd5e1;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,0.08);" />
+      `;
+    }
+    return `<span style="display:inline-flex;align-items:center;justify-content:center;width:58px;height:40px;border-radius:4px;border:1px dashed #cbd5e1;background:#f8fafc;color:#94a3b8;font-size:10px;">No Photo</span>`;
+  }
+
+  let _editCustDocs = [];
+  let _editCustDocsId = null;
+
+  function renderEditDocsTableHtml() {
+    const rows = _editCustDocs.length === 0
+      ? `<tr><td colspan="4" style="text-align:center;color:var(--an-muted);padding:20px 12px;background:#fafbfc;">No documents uploaded yet. Click <strong>Add Doc</strong> to upload CNIC / Photo.</td></tr>`
+      : _editCustDocs.map((d, i) => `
+          <tr>
+            <td style="width:70px;">${i + 1}</td>
+            <td style="width:90px;">${renderDocPreviewThumb(d, i, "edit")}</td>
+            <td>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+                <select class="form-ctrl" style="max-width:200px;" onchange="AN.updateEditDocType(${i}, this.value)">
+                  ${["CNIC Front", "CNIC Back", "Customer Photo", "Utility Bill", "Agreement Form"].map(t => `<option value="${t}" ${d.type === t ? "selected" : ""}>${t}</option>`).join("")}
+                </select>
+                <input type="file" accept="image/*,.pdf" style="font-size:12px;" onchange="AN.updateEditDocFile(${i}, this)" />
+                ${d.fileName ? `<span class="badge badge-active">${d.fileName}</span>` : ""}
+              </div>
+            </td>
+            <td style="width:140px;">
+              <div style="display:flex;gap:5px;">
+                ${d.dataUrl ? `<button type="button" onclick="AN.openDocPreview('edit', ${i})" class="btn btn-xs btn-primary">Preview</button>` : ""}
+                <button type="button" onclick="AN.removeEditDocRow(${i})" class="btn btn-xs btn-danger">Delete</button>
+              </div>
+            </td>
+          </tr>
+        `).join("");
+    return `
+      <div style="border:1px solid var(--an-border);border-radius:4px;overflow:hidden;margin-top:10px;">
+        <table class="data-table" style="margin:0;">
+          <thead>
+            <tr>
+              <th style="width:70px;">Sr. #</th>
+              <th style="width:90px;">Photo Preview</th>
+              <th>File Type</th>
+              <th style="width:140px;">Action</th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    `;
+  }
+
   function viewEditCustomer() {
     const c = state.customers.find(x => x.id === state.selectedCustomerId) || state.customers[0];
     if (!c) return "";
+    if (_editCustDocsId !== c.id) {
+      _editCustDocsId = c.id;
+      _editCustDocs = Array.isArray(c.docs) && c.docs.length
+        ? c.docs.map(d => Object.assign({}, d))
+        : [{ type: "CNIC Front", fileName: "", dataUrl: "" }, { type: "CNIC Back", fileName: "", dataUrl: "" }];
+    }
     const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-    const cities = Array.from(new Set([c.city || "Karachi", "Karachi", "Islamabad", "Rawalpindi", "Lahore", "Peshawar", "Faisalabad", "Multan", "Quetta", "Abbottabad", "Hyderabad"].filter(Boolean)));
-    const areas = Array.from(new Set([c.area || "Garden", "Garden", "F-10", "G-11", "Tarnol", "Bahria Town", "Satellite Town", "DHA", "Gulberg", "Clifton", "Saddar"].filter(Boolean)));
-    const subAreas = Array.from(new Set([c.subArea || ((c.area || "Garden") + " Sub-Area"), "Garden Sub-Area", "Sector 1", "Sector 2", "Main Bazar", "Phase 1", "Phase 2"].filter(Boolean)));
+    const AP = window.AIRNOVA_AREA_PERMS;
+    const cityObjs = AP ? AP.getCities(state) : [];
+    const cities = Array.from(new Set([c.city, ...cityObjs.map(x => x.name)].filter(Boolean)));
+    const selCity = c.city || cities[0] || "Rawalpindi";
+    const areaObjs = AP ? AP.getAreasForCityName(state, selCity) : [];
+    const areas = Array.from(new Set([c.area, ...areaObjs.map(x => x.name)].filter(Boolean)));
+    const selArea = c.area || areas[0] || "AMMAR PURA";
+    const subAreaObjs = AP ? AP.getSubAreasForAreaName(state, selArea) : [];
+    const subAreas = Array.from(new Set([c.subArea, ...subAreaObjs.map(x => x.name)].filter(Boolean)));
     const nasOptions = Array.from(new Set([c.nas, ...(state.nasList || []).map(n => `${n.ip} (${n.name})`)].filter(Boolean)));
     const connTypes = Array.from(new Set([c.connType || "Radius PPPoE", "Radius PPPoE", "IPoE / DHCP", "Static IP", "Hotspot"]));
     const macLocked = c.macLock === "Enable" || (c.mac && c.mac !== "Not Bound" && c.mac !== "-" && c.macLock !== "Disable");
@@ -1279,8 +1352,8 @@
               <input id="ecName" class="form-ctrl" value="${esc(c.name)}" required />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">CNIC: <span class="form-req">*</span></label>
-              <input id="ecCnic" class="form-ctrl" value="${esc(c.cnic)}" required />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">CNIC (Pakistan 13 Digits): <span class="form-req">*</span></label>
+              <input id="ecCnic" class="form-ctrl" value="${esc(c.cnic)}" maxlength="15" pattern="^\\d{5}-\\d{7}-\\d$" title="Pakistan CNIC format: XXXXX-XXXXXXX-X (13 digits)" placeholder="37405-1234567-1" oninput="AN.formatPkCnic(this)" required />
             </div>
           </div>
 
@@ -1291,8 +1364,8 @@
               <input id="ecEmail" type="email" class="form-ctrl" value="${esc(c.email)}" />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile: <span class="form-req">*</span></label>
-              <input id="ecMob" class="form-ctrl" value="${esc(c.mobile)}" required />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile (Pakistan 11 Digits): <span class="form-req">*</span></label>
+              <input id="ecMob" class="form-ctrl" value="${esc(c.mobile)}" maxlength="12" pattern="^03\\d{2}-\\d{7}$" title="Pakistan Mobile format: 03XX-XXXXXXX (11 digits)" placeholder="0300-1234567" oninput="AN.formatPkMobile(this)" required />
             </div>
           </div>
 
@@ -1300,20 +1373,20 @@
           <div class="three-col">
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">City: <span class="form-req">*</span></label>
-              <select id="ecCity" class="form-ctrl" required>
-                ${cities.map(ct => `<option value="${esc(ct)}" ${(c.city || "Karachi") === ct ? "selected" : ""}>${esc(ct)}</option>`).join("")}
+              <select id="ecCity" class="form-ctrl" onchange="AN.onCityChange('ec')" required>
+                ${cities.map(ct => `<option value="${esc(ct)}" ${selCity === ct ? "selected" : ""}>${esc(ct)}</option>`).join("")}
               </select>
             </div>
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Area: <span class="form-req">*</span></label>
-              <select id="ecArea" class="form-ctrl" required>
-                ${areas.map(ar => `<option value="${esc(ar)}" ${(c.area || "Garden") === ar ? "selected" : ""}>${esc(ar)}</option>`).join("")}
+              <select id="ecArea" class="form-ctrl" onchange="AN.onAreaChange('ec')" required>
+                ${areas.map(ar => `<option value="${esc(ar)}" ${selArea === ar ? "selected" : ""}>${esc(ar)}</option>`).join("")}
               </select>
             </div>
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Sub-Area: <span class="form-req">*</span></label>
               <select id="ecSubArea" class="form-ctrl" required>
-                ${subAreas.map(sa => `<option value="${esc(sa)}" ${(c.subArea || ((c.area || "Garden") + " Sub-Area")) === sa ? "selected" : ""}>${esc(sa)}</option>`).join("")}
+                ${subAreas.map(sa => `<option value="${esc(sa)}" ${(c.subArea || subAreas[0]) === sa ? "selected" : ""}>${esc(sa)}</option>`).join("")}
               </select>
             </div>
           </div>
@@ -1365,7 +1438,6 @@
           </div>
 
           <div id="ecConnInfoBody" style="display:flex;flex-direction:column;gap:14px;">
-            <!-- Row A -->
             <div class="three-col">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Connection Type: <span class="form-req">*</span></label>
@@ -1384,8 +1456,6 @@
                 <input id="ecBoxPopNo" class="form-ctrl" value="${esc(c.boxPopNumber || "")}" />
               </div>
             </div>
-
-            <!-- Row B -->
             <div class="three-col">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Box/POP Address:</label>
@@ -1400,8 +1470,6 @@
                 <input id="ecCableType" class="form-ctrl" value="${esc(c.cableType || "")}" />
               </div>
             </div>
-
-            <!-- Row C -->
             <div class="three-col">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Uplink Port:</label>
@@ -1416,8 +1484,6 @@
                 <input id="ecFiberColors" class="form-ctrl" value="${esc(c.fiberColors || "")}" />
               </div>
             </div>
-
-            <!-- Row D -->
             <div class="three-col">
               <div>
                 <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">MC/Switch/ONU Board:</label>
@@ -1434,6 +1500,13 @@
             </div>
           </div>
 
+          <!-- USER DOCUMENTS (CNIC) with Photo Previews -->
+          <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--an-border);">
+            <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;margin-bottom:8px;">USER DOCUMENTS (CNIC) — PHOTO PREVIEW</div>
+            <button type="button" onclick="AN.addEditDocRow()" class="btn btn-sm btn-success">Add Doc</button>
+            <div id="ecDocsWrap">${renderEditDocsTableHtml()}</div>
+          </div>
+
           <!-- Footer Buttons -->
           <div class="edit-footer-bar">
             <button type="reset" class="btn btn-outline" style="background:#cbd5e1;border-color:#cbd5e1;color:#334155;">Reset</button>
@@ -1444,24 +1517,28 @@
     `;
   }
 
-  let _createCustDocs = [];
+  let _createCustDocs = [
+    { type: "CNIC Front", fileName: "", dataUrl: "" },
+    { type: "CNIC Back", fileName: "", dataUrl: "" }
+  ];
 
   function renderCreateDocsTableHtml() {
     const rows = _createCustDocs.length === 0
       ? `<tr><td colspan="3" style="text-align:center;color:var(--an-muted);padding:26px 12px;background:#fafbfc;">No rows found</td></tr>`
       : _createCustDocs.map((d, i) => `
           <tr>
-            <td style="width:90px;">${i + 1}</td>
+            <td style="width:70px;">${i + 1}</td>
             <td>
-              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+              <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
                 <select class="form-ctrl" style="max-width:210px;" onchange="AN.updateCreateDocType(${i}, this.value)">
                   ${["CNIC Front", "CNIC Back", "Customer Photo", "Utility Bill", "Agreement Form"].map(t => `<option value="${t}" ${d.type === t ? "selected" : ""}>${t}</option>`).join("")}
                 </select>
                 <input type="file" accept="image/*,.pdf" style="font-size:12px;" onchange="AN.updateCreateDocFile(${i}, this)" />
+                ${d.dataUrl ? renderDocPreviewThumb(d, i, "create") : ""}
                 ${d.fileName ? `<span class="badge badge-active">${d.fileName}</span>` : ""}
               </div>
             </td>
-            <td style="width:120px;">
+            <td style="width:120px;text-align:center;">
               <button type="button" onclick="AN.removeCreateDocRow(${i})" class="btn btn-xs btn-danger">Delete</button>
             </td>
           </tr>
@@ -1471,9 +1548,9 @@
         <table class="data-table" style="margin:0;">
           <thead>
             <tr>
-              <th style="width:90px;">Sr. #</th>
+              <th style="width:70px;">Sr. #</th>
               <th>File Type</th>
-              <th style="width:120px;">Action</th>
+              <th style="width:120px;text-align:center;">Action</th>
             </tr>
           </thead>
           <tbody id="ccDocsTbody">${rows}</tbody>
@@ -1495,10 +1572,19 @@
   }
 
   function viewCreateCustomer() {
+    if (!_createCustDocs || _createCustDocs.length === 0) {
+      _createCustDocs = [
+        { type: "CNIC Front", fileName: "", dataUrl: "" },
+        { type: "CNIC Back", fileName: "", dataUrl: "" }
+      ];
+    }
     const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
-    const cities = ["Rawalpindi", "Islamabad", "Karachi", "Lahore", "Peshawar", "Faisalabad", "Multan", "Quetta", "Abbottabad", "Hyderabad"];
-    const areas = ["AMMAR PURA", "Tarnol", "Garden", "F-10", "G-11", "Bahria Town", "Satellite Town", "DHA", "Gulberg", "Saddar"];
-    const subAreas = ["Sector 1", "Sector 2", "Main Bazar", "Phase 1", "Phase 2", "Garden Sub-Area", "Commercial Market"];
+    const AP = window.AIRNOVA_AREA_PERMS;
+    const cities = AP ? AP.getCities(state).map(x => x.name) : ["Rawalpindi", "Islamabad", "Karachi"];
+    const firstCity = cities[0] || "Rawalpindi";
+    const areas = AP ? AP.getAreasForCityName(state, firstCity).map(x => x.name) : ["AMMAR PURA"];
+    const firstArea = areas[0] || "";
+    const subAreas = AP ? AP.getSubAreasForAreaName(state, firstArea).map(x => x.name) : ["Sector 1", "Sector 2"];
     const nasOptions = Array.from(new Set([...(state.nasList || []).map(n => `${n.ip} (${n.name})`), "45.249.11.243 (HW-ISB-09)"]));
     const connTypes = ["Radius PPPoE", "IPoE / DHCP", "Static IP", "Hotspot"];
 
@@ -1531,8 +1617,8 @@
               <input id="ccName" class="form-ctrl" required />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">CNIC: <span class="form-req">*</span></label>
-              <input id="ccCnic" class="form-ctrl" placeholder="37405-1234567-1" required />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">CNIC (Pakistan 13 Digits): <span class="form-req">*</span></label>
+              <input id="ccCnic" class="form-ctrl" maxlength="15" pattern="^\\d{5}-\\d{7}-\\d$" title="Pakistan CNIC format: XXXXX-XXXXXXX-X (13 digits)" placeholder="37405-1234567-1" oninput="AN.formatPkCnic(this)" required />
             </div>
           </div>
 
@@ -1543,22 +1629,22 @@
               <input id="ccEmail" type="email" class="form-ctrl" />
             </div>
             <div>
-              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile: <span class="form-req">*</span></label>
-              <input id="ccMob" class="form-ctrl" placeholder="03XX-XXXXXXX" required />
+              <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Mobile (Pakistan 11 Digits): <span class="form-req">*</span></label>
+              <input id="ccMob" class="form-ctrl" maxlength="12" pattern="^03\\d{2}-\\d{7}$" title="Pakistan Mobile format: 03XX-XXXXXXX (11 digits)" placeholder="0300-1234567" oninput="AN.formatPkMobile(this)" required />
             </div>
           </div>
 
-          <!-- Row 4: City / Area / Sub-Area -->
+          <!-- Row 4: City / Area / Sub-Area (Synced with Area Management) -->
           <div class="three-col">
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">City: <span class="form-req">*</span></label>
-              <select id="ccCity" class="form-ctrl" required>
+              <select id="ccCity" class="form-ctrl" onchange="AN.onCityChange('cc')" required>
                 ${cities.map(ct => `<option value="${esc(ct)}">${esc(ct)}</option>`).join("")}
               </select>
             </div>
             <div>
               <label style="font-size:12px;font-weight:600;display:block;margin-bottom:4px;">Area: <span class="form-req">*</span></label>
-              <select id="ccArea" class="form-ctrl" required>
+              <select id="ccArea" class="form-ctrl" onchange="AN.onAreaChange('cc')" required>
                 ${areas.map(ar => `<option value="${esc(ar)}">${esc(ar)}</option>`).join("")}
               </select>
             </div>
@@ -1611,7 +1697,7 @@
             <input id="ccComment" class="form-ctrl" />
           </div>
 
-          <!-- CONNECTION INFORMATION (Collapsed by default, matching screenshot) -->
+          <!-- CONNECTION INFORMATION (Collapsed by default) -->
           <div class="edit-section-toggle" onclick="AN.toggleCreateConnInfo()">
             <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;">CONNECTION INFORMATION</div>
             <div id="ccConnToggleHint" style="font-size:11.5px;color:var(--an-muted);margin-top:2px;">Click to expand</div>
@@ -1680,7 +1766,7 @@
             </div>
           </div>
 
-          <!-- USER DOCUMENTS (CNIC) -->
+          <!-- USER DOCUMENTS (CNIC) — Pre-loaded CNIC Front & Back rows matching reference -->
           <div style="margin-top:8px;padding-top:14px;border-top:1px solid var(--an-border);">
             <div style="font-size:12px;font-weight:700;letter-spacing:0.4px;color:#334155;margin-bottom:8px;">USER DOCUMENTS (CNIC)</div>
             <button type="button" onclick="AN.addCreateDocRow()" class="btn btn-sm btn-success">Add Doc</button>
@@ -1747,6 +1833,7 @@
     const isAdmin = state.role === "admin";
     const allDealers = state.dealers || [];
     const list = isAdmin ? allDealers : allDealers.slice(0, 1);
+    const AP = window.AIRNOVA_AREA_PERMS;
     return `
       <section class="panel">
         <div class="panel-header">
@@ -1759,24 +1846,32 @@
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Username</th><th>Dealer / Business Name</th><th>Password</th><th>Area / Phone</th><th>Wallet Balance</th><th>Margin</th><th>Sub-Dealers</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Username</th><th>Dealer / Business Name</th><th>Password</th><th>Area / Phone</th><th>Wallet Balance</th><th>Margin</th><th>Role / Packages</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
               ${list.length === 0 ? `<tr><td colspan="9" style="text-align:center;color:var(--an-muted);padding:18px;">No Dealers added yet. Click <strong>+ Add Dealer</strong> to create one.</td></tr>` : list.map(d => {
                 const sdCount = (state.subDealers || []).filter(sd => sd.parentDealer === d.name).length;
+                const permCount = AP ? AP.countEnabledPerms(state, "dealer", d.id) : 0;
+                const pkgCount = AP ? AP.countAssignedPkgs(state, "dealer", d.id) : 0;
+                const roleName = AP ? (AP.getPerms(state, "dealer", d.id).roleName || "Dealer") : "Dealer";
                 return `
                   <tr>
                     <td><strong><code>${d.username}</code></strong></td>
-                    <td><strong>${d.name}</strong><div style="font-size:11px;color:var(--an-muted);">${d.owner || ""}</div></td>
+                    <td><strong>${d.name}</strong><div style="font-size:11px;color:var(--an-muted);">${d.owner || ""} · ${sdCount} Sub-Dealers</div></td>
                     <td>${renderPassCell("dl_" + d.id, d.password)}</td>
                     <td style="font-size:12px;">${d.area || "-"}<div style="color:var(--an-muted);">${d.phone || ""}</div></td>
                     <td style="font-weight:700;color:#16a34a;">${cur(d.balance || 0)}</td>
                     <td>${d.marginPct || 0}%</td>
-                    <td><button onclick="AN.navigate('subdealers')" class="btn btn-xs btn-outline">${sdCount} Sub-Dealers</button></td>
+                    <td style="font-size:11.5px;">
+                      <div><span class="badge badge-info">${roleName} (${permCount})</span></div>
+                      <div style="margin-top:3px;color:var(--an-muted);">${pkgCount} Packages Assigned</div>
+                    </td>
                     <td><span class="badge ${d.status === "Active" ? "badge-active" : "badge-disabled"}">${d.status || "Active"}</span></td>
                     <td>
                       <div style="display:flex;gap:5px;flex-wrap:wrap;">
                         ${isAdmin ? `<button onclick="AN.openModal('topupDealer', '${d.id}')" class="btn btn-xs btn-primary" title="Credit Dealer Wallet">+ Balance</button>` : ""}
-                        <button onclick="AN.openModal('changeDealerPass', '${d.id}')" class="btn btn-xs btn-outline" title="Change Password">Change Pass</button>
+                        ${isAdmin ? `<button onclick="AN.openModal('dealerPerms', '${d.id}')" class="btn btn-xs btn-dark" title="Permission Roles">Permissions</button>` : ""}
+                        ${isAdmin ? `<button onclick="AN.openModal('dealerPkgs', '${d.id}')" class="btn btn-xs btn-success" title="Assign Packages & Rates">Packages & Rates</button>` : ""}
+                        <button onclick="AN.openModal('changeDealerPass', '${d.id}')" class="btn btn-xs btn-outline" title="Change Password">Pass</button>
                         <button onclick="AN.openModal('editDealer', '${d.id}')" class="btn btn-xs btn-warning" title="Edit Dealer">Edit</button>
                         ${isAdmin ? `<button onclick="AN.deleteDealer('${d.id}')" class="btn btn-xs btn-danger" title="Delete Dealer">Delete</button>` : ""}
                       </div>
@@ -1793,6 +1888,7 @@
 
   function viewSubDealers() {
     const list = state.subDealers || [];
+    const AP = window.AIRNOVA_AREA_PERMS;
     return `
       <section class="panel">
         <div class="panel-header">
@@ -1804,29 +1900,38 @@
         </div>
         <div class="table-wrap">
           <table class="data-table">
-            <thead><tr><th>Username</th><th>Business Name</th><th>Parent Dealer</th><th>Password</th><th>Area</th><th>Wallet Balance</th><th>Users (Active)</th><th>Margin</th><th>Status</th><th>Action</th></tr></thead>
+            <thead><tr><th>Username</th><th>Business Name</th><th>Parent Dealer</th><th>Password</th><th>Area</th><th>Wallet Balance</th><th>Role / Packages</th><th>Status</th><th>Action</th></tr></thead>
             <tbody>
-              ${list.length === 0 ? `<tr><td colspan="10" style="text-align:center;color:var(--an-muted);padding:18px;">No Sub-Dealers added yet. Click <strong>+ Add Sub-Dealer</strong> to create one.</td></tr>` : list.map(sd => `
-                <tr>
-                  <td><strong><code>${sd.username}</code></strong></td>
-                  <td><strong>${sd.name}</strong><div style="font-size:11px;color:var(--an-muted);">${sd.phone || ""}</div></td>
-                  <td><span class="badge badge-info">${sd.parentDealer || "AirNova Main Dealer"}</span></td>
-                  <td>${renderPassCell("sd_" + sd.id, sd.password)}</td>
-                  <td>${sd.area}</td>
-                  <td style="font-weight:700;color:#16a34a;">${cur(sd.balance || 0)}</td>
-                  <td>${sd.customers || 0} (<strong>${sd.active || 0}</strong>)</td>
-                  <td>${sd.marginPct || 10}%</td>
-                  <td><span class="badge ${(sd.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${sd.status || "Active"}</span></td>
-                  <td>
-                    <div style="display:flex;gap:5px;flex-wrap:wrap;">
-                      <button onclick="AN.openModal('transferBalance', '${sd.id}')" class="btn btn-xs btn-primary" title="Transfer Wallet Balance">Transfer</button>
-                      <button onclick="AN.openModal('changeSubDealerPass', '${sd.id}')" class="btn btn-xs btn-outline" title="Change Password">Change Pass</button>
-                      <button onclick="AN.openModal('editSubDealer', '${sd.id}')" class="btn btn-xs btn-warning" title="Edit Sub-Dealer">Edit</button>
-                      <button onclick="AN.deleteSubDealer('${sd.id}')" class="btn btn-xs btn-danger" title="Delete Sub-Dealer">Delete</button>
-                    </div>
-                  </td>
-                </tr>
-              `).join("")}
+              ${list.length === 0 ? `<tr><td colspan="9" style="text-align:center;color:var(--an-muted);padding:18px;">No Sub-Dealers added yet. Click <strong>+ Add Sub-Dealer</strong> to create one.</td></tr>` : list.map(sd => {
+                const permCount = AP ? AP.countEnabledPerms(state, "subdealer", sd.id) : 0;
+                const pkgCount = AP ? AP.countAssignedPkgs(state, "subdealer", sd.id) : 0;
+                const roleName = AP ? (AP.getPerms(state, "subdealer", sd.id).roleName || "Sub-Dealer") : "Sub-Dealer";
+                return `
+                  <tr>
+                    <td><strong><code>${sd.username}</code></strong></td>
+                    <td><strong>${sd.name}</strong><div style="font-size:11px;color:var(--an-muted);">${sd.phone || ""} · ${sd.customers || 0} Users</div></td>
+                    <td><span class="badge badge-info">${sd.parentDealer || "AirNova Main Dealer"}</span></td>
+                    <td>${renderPassCell("sd_" + sd.id, sd.password)}</td>
+                    <td>${sd.area}</td>
+                    <td style="font-weight:700;color:#16a34a;">${cur(sd.balance || 0)}</td>
+                    <td style="font-size:11.5px;">
+                      <div><span class="badge badge-info">${roleName} (${permCount})</span></div>
+                      <div style="margin-top:3px;color:var(--an-muted);">${pkgCount} Packages Assigned</div>
+                    </td>
+                    <td><span class="badge ${(sd.status || "Active") === "Active" ? "badge-active" : "badge-disabled"}">${sd.status || "Active"}</span></td>
+                    <td>
+                      <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                        <button onclick="AN.openModal('transferBalance', '${sd.id}')" class="btn btn-xs btn-primary" title="Transfer Wallet Balance">Transfer</button>
+                        <button onclick="AN.openModal('subDealerPerms', '${sd.id}')" class="btn btn-xs btn-dark" title="Permission Roles">Permissions</button>
+                        <button onclick="AN.openModal('subDealerPkgs', '${sd.id}')" class="btn btn-xs btn-success" title="Assign Packages & Rates">Packages & Rates</button>
+                        <button onclick="AN.openModal('changeSubDealerPass', '${sd.id}')" class="btn btn-xs btn-outline" title="Change Password">Pass</button>
+                        <button onclick="AN.openModal('editSubDealer', '${sd.id}')" class="btn btn-xs btn-warning" title="Edit Sub-Dealer">Edit</button>
+                        <button onclick="AN.deleteSubDealer('${sd.id}')" class="btn btn-xs btn-danger" title="Delete Sub-Dealer">Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join("")}
             </tbody>
           </table>
         </div>
@@ -2199,6 +2304,7 @@
       bulk: viewBulk,
       iptv: viewIptvHub,
       accounting: viewAccounting,
+      areaManagement: () => window.AIRNOVA_AREA_PERMS.renderAreaManagement(state),
       logs: viewLogs,
       nas: viewNas,
       packages: viewPackages,
@@ -2997,6 +3103,28 @@
           </form>
         `;
       }
+    } else if (type === "dealerPerms" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderPermissionsModal(state, "dealer", param);
+    } else if (type === "subDealerPerms" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderPermissionsModal(state, "subdealer", param);
+    } else if (type === "dealerPkgs" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderPackageRatesModal(state, "dealer", param, cur);
+    } else if (type === "subDealerPkgs" && window.AIRNOVA_AREA_PERMS) {
+      html = window.AIRNOVA_AREA_PERMS.renderPackageRatesModal(state, "subdealer", param, cur);
+    } else if (type === "docPreview" && param) {
+      html = `
+        <div class="panel-header">
+          <h2>DOCUMENT PHOTO PREVIEW — ${param.type || "Document"}</h2>
+          <button type="button" onclick="AN.closeModal()" class="btn btn-xs btn-ghost-light">✕</button>
+        </div>
+        <div class="panel-body" style="text-align:center;">
+          ${param.fileName ? `<div style="font-size:12px;color:var(--an-muted);margin-bottom:10px;">${param.fileName}</div>` : ""}
+          <img src="${param.dataUrl}" alt="Document Preview" style="max-width:100%;max-height:70vh;border-radius:6px;border:1px solid var(--an-border);box-shadow:0 4px 16px rgba(0,0,0,0.12);" />
+          <div style="margin-top:12px;text-align:right;">
+            <button type="button" onclick="AN.closeModal()" class="btn btn-dark">Close</button>
+          </div>
+        </div>
+      `;
     }
 
     box.innerHTML = html;
@@ -3265,6 +3393,38 @@
       logActivity("Customer", `Changed password for ${c.username}`);
       closeModal(); renderMain(); toast("Password updated");
     },
+    formatPkCnic(el) { if (window.AIRNOVA_AREA_PERMS) window.AIRNOVA_AREA_PERMS.formatPkCnic(el); },
+    formatPkMobile(el) { if (window.AIRNOVA_AREA_PERMS) window.AIRNOVA_AREA_PERMS.formatPkMobile(el); },
+    onCityChange(prefix) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const cityEl = document.getElementById(prefix + "City");
+      const areaEl = document.getElementById(prefix + "Area");
+      const subEl = document.getElementById(prefix + "SubArea");
+      if (!cityEl || !areaEl || !subEl) return;
+      const areas = AP.getAreasForCityName(state, cityEl.value);
+      areaEl.innerHTML = areas.map(a => `<option value="${a.name}">${a.name}</option>`).join("");
+      const firstArea = areas[0] ? areas[0].name : "";
+      const subs = firstArea ? AP.getSubAreasForAreaName(state, firstArea) : [];
+      subEl.innerHTML = (prefix === "cc" ? `<option value="">-- Please Select --</option>` : "") +
+        subs.map(s => `<option value="${s.name}">${s.name}</option>`).join("");
+    },
+    onAreaChange(prefix) {
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      const areaEl = document.getElementById(prefix + "Area");
+      const subEl = document.getElementById(prefix + "SubArea");
+      if (!areaEl || !subEl) return;
+      const subs = AP.getSubAreasForAreaName(state, areaEl.value);
+      subEl.innerHTML = (prefix === "cc" ? `<option value="">-- Please Select --</option>` : "") +
+        subs.map(s => `<option value="${s.name}">${s.name}</option>`).join("");
+    },
+    openDocPreview(mode, idx) {
+      const list = mode === "edit" ? _editCustDocs : mode === "create" ? _createCustDocs : ((state.customers.find(x => x.id === state.selectedCustomerId) || {}).docs || []);
+      const doc = list[idx];
+      if (!doc || !doc.dataUrl) { toast("Is document ka photo abhi upload nahi hua", "warning"); return; }
+      openModal("docPreview", doc);
+    },
     toggleCreateMacLock() {
       const sel = document.getElementById("ccMacLock");
       const inp = document.getElementById("ccMac");
@@ -3282,7 +3442,7 @@
       hint.textContent = hidden ? "Click to collapse" : "Click to expand";
     },
     addCreateDocRow() {
-      _createCustDocs.push({ type: "CNIC Front", fileName: "" });
+      _createCustDocs.push({ type: "CNIC Front", fileName: "", dataUrl: "" });
       const w = document.getElementById("ccDocsWrap");
       if (w) w.innerHTML = renderCreateDocsTableHtml();
     },
@@ -3296,14 +3456,26 @@
     },
     updateCreateDocFile(idx, inputEl) {
       const f = inputEl && inputEl.files && inputEl.files[0];
-      if (_createCustDocs[idx] && f) {
-        _createCustDocs[idx].fileName = f.name;
+      if (!_createCustDocs[idx] || !f) return;
+      _createCustDocs[idx].fileName = f.name;
+      if (f.type && f.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          _createCustDocs[idx].dataUrl = reader.result;
+          const w = document.getElementById("ccDocsWrap");
+          if (w) w.innerHTML = renderCreateDocsTableHtml();
+        };
+        reader.readAsDataURL(f);
+      } else {
         const w = document.getElementById("ccDocsWrap");
         if (w) w.innerHTML = renderCreateDocsTableHtml();
       }
     },
     resetCreateDocs() {
-      _createCustDocs = [];
+      _createCustDocs = [
+        { type: "CNIC Front", fileName: "", dataUrl: "" },
+        { type: "CNIC Back", fileName: "", dataUrl: "" }
+      ];
       setTimeout(() => {
         const w = document.getElementById("ccDocsWrap");
         if (w) w.innerHTML = renderCreateDocsTableHtml();
@@ -3311,15 +3483,50 @@
         if (mac) mac.disabled = true;
       }, 0);
     },
+    addEditDocRow() {
+      _editCustDocs.push({ type: "CNIC Front", fileName: "", dataUrl: "" });
+      const w = document.getElementById("ecDocsWrap");
+      if (w) w.innerHTML = renderEditDocsTableHtml();
+    },
+    removeEditDocRow(idx) {
+      _editCustDocs.splice(idx, 1);
+      const w = document.getElementById("ecDocsWrap");
+      if (w) w.innerHTML = renderEditDocsTableHtml();
+    },
+    updateEditDocType(idx, val) {
+      if (_editCustDocs[idx]) _editCustDocs[idx].type = val;
+    },
+    updateEditDocFile(idx, inputEl) {
+      const f = inputEl && inputEl.files && inputEl.files[0];
+      if (!_editCustDocs[idx] || !f) return;
+      _editCustDocs[idx].fileName = f.name;
+      if (f.type && f.type.startsWith("image/")) {
+        const reader = new FileReader();
+        reader.onload = () => {
+          _editCustDocs[idx].dataUrl = reader.result;
+          const w = document.getElementById("ecDocsWrap");
+          if (w) w.innerHTML = renderEditDocsTableHtml();
+        };
+        reader.readAsDataURL(f);
+      } else {
+        const w = document.getElementById("ecDocsWrap");
+        if (w) w.innerHTML = renderEditDocsTableHtml();
+      }
+    },
     submitCreateCustomerPage(e) {
       e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
       const gv = (id) => { const el = document.getElementById(id); return el ? el.value.trim() : ""; };
       const u = gv("ccUser");
       const pass = document.getElementById("ccPass") ? document.getElementById("ccPass").value : "";
       const conf = document.getElementById("ccPassConf") ? document.getElementById("ccPassConf").value : "";
+      const cnic = gv("ccCnic");
+      const mob = gv("ccMob");
       if (!u) { toast("Username required", "error"); return; }
       if (pass.length < 4) { toast("Password kam az kam 4 characters ka hona chahiye", "error"); return; }
       if (pass !== conf) { toast("Password aur Confirm Password match nahi kar rahe", "error"); return; }
+      if (AP && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
+      if (AP && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return; }
       if ((state.customers || []).some(x => x.username.toLowerCase() === u.toLowerCase())) {
         toast("Yeh username pehle se maujood hai", "error"); return;
       }
@@ -3327,6 +3534,7 @@
       const macVal = gv("ccMac");
       const billRadio = document.querySelector('input[name="ccBillingType"]:checked');
       const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
+      const uploadedDocs = _createCustDocs.filter(d => d.fileName || d.dataUrl);
       state.customers.unshift({
         id: newId,
         username: u,
@@ -3341,8 +3549,8 @@
         city: gv("ccCity") || "Rawalpindi",
         area: gv("ccArea") || "AMMAR PURA",
         subArea: gv("ccSubArea") || "",
-        mobile: gv("ccMob"),
-        cnic: gv("ccCnic"),
+        mobile: mob,
+        cnic,
         email: gv("ccEmail") || `${u}@airnova.pk`,
         createdAt: nowStr(),
         password: pass,
@@ -3366,14 +3574,17 @@
         lastRenewed: "-",
         lastRenewedBy: "-",
         framedIp: "-",
-        cnicVerified: _createCustDocs.length > 0,
-        docs: _createCustDocs.slice(),
+        cnicVerified: uploadedDocs.length > 0,
+        docs: uploadedDocs.map(d => Object.assign({}, d)),
         iptv: { enabled: false, username: "Not Provisioned", plan: "None", status: "PENDING", screens: 0, activeStreams: 0, syncedAt: "-", expiry: "-" },
         ledger: [],
         sessions: [],
         activity: [{ date: nowStr(), by: actorName(), action: "Account created via Create Customer form" }]
       });
-      _createCustDocs = [];
+      _createCustDocs = [
+        { type: "CNIC Front", fileName: "", dataUrl: "" },
+        { type: "CNIC Back", fileName: "", dataUrl: "" }
+      ];
       logActivity("Customer", `Created customer ${u}`);
       renderHeader();
       this.navigate("profile", newId);
@@ -3397,13 +3608,18 @@
     },
     submitEditCustomer(e, id) {
       e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
       const c = state.customers.find(x => x.id === id);
       if (!c) return;
       const gv = (elId) => { const el = document.getElementById(elId); return el ? el.value.trim() : null; };
+      const cnic = gv("ecCnic");
+      const mob = gv("ecMob");
+      if (AP && cnic !== null && !AP.isValidPkCnic(cnic)) { toast("CNIC Pakistan format mai 13 digits ka hona chahiye (XXXXX-XXXXXXX-X)", "error"); return; }
+      if (AP && mob !== null && !AP.isValidPkMobile(mob)) { toast("Mobile Pakistan format mai 11 digits ka hona chahiye (03XX-XXXXXXX)", "error"); return; }
       if (gv("ecName") !== null) c.name = gv("ecName");
-      if (gv("ecCnic") !== null) c.cnic = gv("ecCnic");
+      if (cnic !== null) c.cnic = cnic;
       if (gv("ecEmail") !== null) c.email = gv("ecEmail");
-      if (gv("ecMob") !== null) c.mobile = gv("ecMob");
+      if (mob !== null) c.mobile = mob;
       if (gv("ecCity") !== null) c.city = gv("ecCity");
       if (gv("ecArea") !== null) c.area = gv("ecArea");
       if (gv("ecSubArea") !== null) c.subArea = gv("ecSubArea");
@@ -3429,12 +3645,159 @@
       if (gv("ecOnuBoard") !== null) c.onuBoard = gv("ecOnuBoard");
       if (gv("ecOnuPort") !== null) c.onuPort = gv("ecOnuPort");
       if (gv("ecBackupConn") !== null) c.backupConn = gv("ecBackupConn");
+      c.docs = _editCustDocs.map(d => Object.assign({}, d));
+      if (c.docs.some(d => d.fileName || d.dataUrl)) c.cnicVerified = true;
+      _editCustDocsId = null;
       c.activity = c.activity || [];
-      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Updated customer profile & connection details" });
+      c.activity.unshift({ date: nowStr(), by: actorName(), action: "Updated customer profile, connection & documents" });
       logActivity("Customer", `Updated customer ${c.username}`);
       closeModal();
       this.navigate("profile", c.id);
       toast(`Customer ${c.username} updated`);
+    },
+    // ------------------ Area Management CRUD ------------------
+    setAreaTab(t) {
+      state.areaTab = t;
+      renderMain();
+    },
+    addCity(e) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      AP.ensureData(state);
+      const name = document.getElementById("amCityName").value.trim();
+      const code = (document.getElementById("amCityCode").value.trim() || name.slice(0, 3)).toUpperCase();
+      if (!name) return;
+      if (state.areaManagement.cities.some(c => c.name.toLowerCase() === name.toLowerCase())) {
+        toast("Yeh City pehle se maujood hai", "error"); return;
+      }
+      const id = Math.max(0, ...state.areaManagement.cities.map(c => c.id)) + 1;
+      state.areaManagement.cities.push({ id, name, code });
+      logActivity("Area Management", `Added city ${name}`);
+      renderMain(); toast(`City ${name} add ho gayi`);
+    },
+    editCity(id) {
+      const c = (state.areaManagement.cities || []).find(x => x.id === id);
+      if (!c) return;
+      const nm = prompt("City ka naya naam likhein:", c.name);
+      if (nm === null || !nm.trim()) return;
+      c.name = nm.trim();
+      renderMain(); toast("City update ho gayi");
+    },
+    deleteCity(id) {
+      if (!confirm("Kya aap is City aur is ke Areas/Sub-Areas ko delete karna chahte hain?")) return;
+      const areaIds = (state.areaManagement.areas || []).filter(a => a.cityId === id).map(a => a.id);
+      state.areaManagement.cities = state.areaManagement.cities.filter(c => c.id !== id);
+      state.areaManagement.areas = state.areaManagement.areas.filter(a => a.cityId !== id);
+      state.areaManagement.subAreas = state.areaManagement.subAreas.filter(s => !areaIds.includes(s.areaId));
+      renderMain(); toast("City delete ho gayi");
+    },
+    addArea(e) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      AP.ensureData(state);
+      const cityId = Number(document.getElementById("amAreaCityId").value);
+      const name = document.getElementById("amAreaName").value.trim();
+      if (!cityId || !name) return;
+      const id = Math.max(0, ...state.areaManagement.areas.map(a => a.id)) + 1;
+      state.areaManagement.areas.push({ id, cityId, name });
+      logActivity("Area Management", `Added area ${name}`);
+      renderMain(); toast(`Area ${name} add ho gaya`);
+    },
+    editArea(id) {
+      const a = (state.areaManagement.areas || []).find(x => x.id === id);
+      if (!a) return;
+      const nm = prompt("Area ka naya naam likhein:", a.name);
+      if (nm === null || !nm.trim()) return;
+      a.name = nm.trim();
+      renderMain(); toast("Area update ho gaya");
+    },
+    deleteArea(id) {
+      if (!confirm("Kya aap is Area aur is ke Sub-Areas ko delete karna chahte hain?")) return;
+      state.areaManagement.areas = state.areaManagement.areas.filter(a => a.id !== id);
+      state.areaManagement.subAreas = state.areaManagement.subAreas.filter(s => s.areaId !== id);
+      renderMain(); toast("Area delete ho gaya");
+    },
+    addSubArea(e) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      AP.ensureData(state);
+      const areaId = Number(document.getElementById("amSubAreaAreaId").value);
+      const name = document.getElementById("amSubAreaName").value.trim();
+      if (!areaId || !name) return;
+      const id = Math.max(0, ...state.areaManagement.subAreas.map(s => s.id)) + 1;
+      state.areaManagement.subAreas.push({ id, areaId, name });
+      logActivity("Area Management", `Added sub-area ${name}`);
+      renderMain(); toast(`Sub-Area ${name} add ho gaya`);
+    },
+    editSubArea(id) {
+      const s = (state.areaManagement.subAreas || []).find(x => x.id === id);
+      if (!s) return;
+      const nm = prompt("Sub-Area ka naya naam likhein:", s.name);
+      if (nm === null || !nm.trim()) return;
+      s.name = nm.trim();
+      renderMain(); toast("Sub-Area update ho gaya");
+    },
+    deleteSubArea(id) {
+      if (!confirm("Kya aap is Sub-Area ko delete karna chahte hain?")) return;
+      state.areaManagement.subAreas = state.areaManagement.subAreas.filter(s => s.id !== id);
+      renderMain(); toast("Sub-Area delete ho gaya");
+    },
+    // ------------------ Dealer & Sub-Dealer Permissions & Package Rates ------------------
+    applyPermPreset(mode) {
+      document.querySelectorAll(".perm-chk").forEach(chk => {
+        const k = chk.getAttribute("data-key");
+        if (mode === "full") chk.checked = true;
+        else if (mode === "nodelete") chk.checked = (k !== "canDeleteCustomer");
+        else if (mode === "readonly") chk.checked = false;
+      });
+      const rn = document.getElementById("permRoleName");
+      if (rn) {
+        rn.value = mode === "full" ? "Full Access" : mode === "nodelete" ? "No Delete Role" : "View Only";
+      }
+    },
+    saveAccountPermissions(e, type, id) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      AP.ensureData(state);
+      const perms = AP.getPerms(state, type, id);
+      const rn = document.getElementById("permRoleName");
+      if (rn && rn.value.trim()) perms.roleName = rn.value.trim();
+      document.querySelectorAll(".perm-chk").forEach(chk => {
+        perms[chk.getAttribute("data-key")] = !!chk.checked;
+      });
+      state.accountPermissions[type + "_" + id] = perms;
+      logActivity("Permissions", `Updated permission role (${perms.roleName}) for ${type} #${id}`);
+      closeModal(); renderMain(); toast("Permission role save ho gaya");
+    },
+    updatePkgMarginPreview(inp) {
+      const cust = parseFloat(inp.getAttribute("data-cust")) || 0;
+      const rate = parseFloat(inp.value) || 0;
+      const diff = cust - rate;
+      const row = inp.closest("tr");
+      const cell = row ? row.querySelector(".pkg-margin-cell") : null;
+      if (cell) {
+        cell.textContent = cur(diff);
+        cell.style.color = diff >= 0 ? "#16a34a" : "#dc2645";
+      }
+    },
+    saveAccountPackages(e, type, id) {
+      e.preventDefault();
+      const AP = window.AIRNOVA_AREA_PERMS;
+      if (!AP) return;
+      AP.ensureData(state);
+      const map = {};
+      document.querySelectorAll(".pkg-assign-chk").forEach(chk => {
+        const code = chk.getAttribute("data-code");
+        const rateInp = document.querySelector(`.pkg-rate-inp[data-code="${CSS.escape(code)}"]`);
+        map[code] = { assigned: !!chk.checked, rate: rateInp ? (parseFloat(rateInp.value) || 0) : 0 };
+      });
+      state.accountPackages[type + "_" + id] = map;
+      logActivity("Packages", `Assigned packages & custom rates for ${type} #${id}`);
+      closeModal(); renderMain(); toast("Packages aur custom rates save ho gaye");
     },
     submitBulkCreate(e) {
       e.preventDefault();
