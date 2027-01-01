@@ -3621,6 +3621,11 @@
     },
     navigate(v, custId) {
       state.view = v;
+      if (v === "oltDevices" && window.AIRNOVA_NET_VIEWS && window.AIRNOVA_NET_VIEWS.ensureOltUi) {
+        const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+        ui.mode = "list";
+        ui.openCardMenuId = null;
+      }
       if (custId !== undefined && custId !== null) state.selectedCustomerId = custId;
       this.toggleSidebar(false);
       renderSidebar(); renderMain();
@@ -6153,10 +6158,43 @@
     selectOlt(oltId) {
       const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
       ui.selectedOltId = oltId;
+      ui.mode = "detail";
+      ui.openCardMenuId = null;
       ui.onuPon = "all";
       ui.onuStatus = "all";
       ui.tracedOnuId = null;
       renderMain();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    openOltDetail(oltId) {
+      this.selectOlt(oltId);
+    },
+    backToOltList() {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.mode = "list";
+      ui.openCardMenuId = null;
+      renderMain();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    },
+    setOltListSearch(val) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.listSearch = val;
+      const pos = document.activeElement ? document.activeElement.selectionStart : null;
+      renderMain();
+      const el = document.getElementById("oltListSearchInput");
+      if (el) { el.focus(); if (pos !== null) el.setSelectionRange(pos, pos); }
+    },
+    toggleOltCardMenu(oltId) {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      ui.openCardMenuId = (ui.openCardMenuId === oltId) ? null : oltId;
+      renderMain();
+    },
+    closeOltCardMenu() {
+      const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
+      if (ui.openCardMenuId) {
+        ui.openCardMenuId = null;
+        renderMain();
+      }
     },
     toggleOltListTable() {
       const ui = window.AIRNOVA_NET_VIEWS.ensureOltUi(state);
@@ -6229,6 +6267,8 @@
       }
       const targetOlt = (state.olts || []).find(o => o.name === match.olt) || (state.olts || [])[0];
       if (targetOlt) ui.selectedOltId = targetOlt.id;
+      ui.mode = "detail";
+      ui.openCardMenuId = null;
       const pLabel = window.AIRNOVA_NET_VIEWS.formatPonLabel(match.ponPort, targetOlt ? targetOlt.tech : "GPON");
       ui.onuPon = pLabel;
       ui.onuStatus = "all";

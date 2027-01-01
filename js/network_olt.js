@@ -403,6 +403,9 @@ window.AIRNOVA_NET_VIEWS = {
   ensureOltUi(state) {
     if (!state.oltUi || typeof state.oltUi !== "object") {
       state.oltUi = {
+        mode: "list",
+        listSearch: "",
+        openCardMenuId: null,
         selectedOltId: (state.olts && state.olts[0]) ? state.olts[0].id : null,
         showAllTable: false,
         netTf: "24h",
@@ -417,6 +420,7 @@ window.AIRNOVA_NET_VIEWS = {
         tracedOnuId: null
       };
     }
+    if (!state.oltUi.mode) state.oltUi.mode = "list";
     const olts = state.olts || [];
     if (!olts.some(o => o.id === state.oltUi.selectedOltId)) {
       state.oltUi.selectedOltId = olts[0] ? olts[0].id : null;
@@ -545,18 +549,150 @@ window.AIRNOVA_NET_VIEWS = {
     const ui = this.ensureOltUi(state);
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-    if (olts.length === 0) {
+    // ========================================================================
+    // PAGE 1: OLTs CARDS LANDING PAGE (Click any OLT card to open full details)
+    // ========================================================================
+    if (ui.mode !== "detail") {
+      const q = (ui.listSearch || "").trim().toLowerCase();
+      const filtered = olts.filter(item => {
+        if (!q) return true;
+        return `${item.name} ${item.ip} ${item.vendor} ${item.tech || ""}`.toLowerCase().includes(q);
+      });
+
       return `
-        <section class="panel">
-          <div class="panel-header">
-            <h1>OLT DEVICES (HUAWEI / ZTE / VSOL / C-DATA / BDCOM / FIBERHOME)</h1>
-            <button onclick="AN.openModal('addOlt')" class="btn btn-sm btn-primary">+ Add OLT</button>
+        <div class="olt-page" onclick="AN.closeOltCardMenu()">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h1 style="font-size:22px;font-weight:800;color:#0f172a;margin:0 0 4px;">OLTs</h1>
+              <div style="font-size:13px;color:#475569;">
+                Huawei, ZTE, V-SOL, C-Data, BDCOM &amp; FiberHome OLTs behind your connected MikroTik. ONU status and signal are read every 5 minutes.
+              </div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button onclick="AN.navigate('oltUnconfigured')" class="btn btn-sm btn-warning">Auto-Find ONUs (${(state.unconfiguredOnus || []).length})</button>
+              <button onclick="AN.openModal('addOlt')" class="btn btn-sm btn-primary">+ Add OLT</button>
+            </div>
           </div>
-          <div class="panel-body" style="text-align:center;padding:36px;color:var(--an-muted);">
-            No OLT devices added yet. Click <strong>+ Add OLT</strong> to add your Huawei, ZTE, VSOL, C-Data, BDCOM, or FiberHome OLT.
+
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div style="position:relative;flex:1;max-width:420px;min-width:240px;">
+              <input id="oltListSearchInput" type="text" value="${esc(ui.listSearch || "")}"
+                oninput="AN.setOltListSearch(this.value)"
+                placeholder="🔍  Search OLT by name or IP..."
+                style="width:100%;height:38px;border:1px solid #cbd5e1;border-radius:10px;padding:0 14px;font-size:13px;background:#ffffff;color:#0f172a;">
+            </div>
+
+            <form onsubmit="AN.traceUserByPon(event)" style="display:flex;gap:6px;align-items:center;flex:1;max-width:390px;min-width:240px;">
+              <input id="globalPonTraceInput" type="text" placeholder="🔍 Trace customer by PPPoE, serial, or PON..."
+                style="flex:1;height:38px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;font-size:12.5px;background:#ffffff;">
+              <button type="submit" class="btn btn-sm btn-primary" style="height:38px;padding:0 14px;">Trace PON</button>
+            </form>
           </div>
-        </section>
+
+          ${filtered.length === 0 ? `
+            <div class="olt-card" style="text-align:center;padding:38px;color:#64748b;">
+              ${olts.length === 0
+                ? `No OLT devices added yet. Click <strong>+ Add OLT</strong> to add Huawei, ZTE, VSOL, C-Data, BDCOM, or FiberHome OLT.`
+                : `No OLT matched "<strong>${esc(ui.listSearch)}</strong>".`}
+            </div>
+          ` : `
+            <div class="olt-list-grid">
+              ${filtered.map(item => {
+                const t = this.buildOltTelemetry(state, item);
+                const total = Math.max(t.totalListed, item.totalOnus || 0);
+                const online = Math.max(t.onlineListed, item.onlineOnus || 0);
+                const offline = Math.max(0, total - online);
+                const weak = t.weakListed;
+                const pct = total > 0 ? Math.round((online / total) * 100) : 100;
+                const onlineW = total > 0 ? (online / total) * 100 : 100;
+                const weakW = total > 0 ? (weak / total) * 100 : 0;
+                const offlineW = Math.max(0, 100 - onlineW - weakW);
+                const upLinks = t.uplinks.filter(u => u.up);
+                const totalDl = upLinks.reduce((s, u) => s + Number(u.dl || 0), 0).toFixed(1);
+                const totalUl = upLinks.reduce((s, u) => s + Number(u.ul || 0), 0).toFixed(1);
+                const isConn = item.status !== "Offline";
+                const menuOpen = ui.openCardMenuId === item.id;
+
+                return `
+                  <div class="olt-summary-card" onclick="AN.openOltDetail('${item.id}')">
+                    <div class="olt-summary-head">
+                      <div style="display:flex;align-items:center;gap:12px;">
+                        <div class="olt-summary-icon">🖧</div>
+                        <div>
+                          <div style="font-size:16px;font-weight:800;color:#0f172a;line-height:1.2;">${esc(item.name)}</div>
+                          <div style="display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px;color:#64748b;flex-wrap:wrap;">
+                            <span style="display:inline-flex;align-items:center;gap:5px;font-weight:700;color:${isConn ? "#059669" : "#dc2626"};">
+                              <span class="olt-dot ${isConn ? "online" : "offline"}"></span>
+                              ${isConn ? "Connected" : "Offline"}
+                            </span>
+                            <span>·</span>
+                            <span>${esc(item.vendor)} (${esc(item.tech || "GPON")})</span>
+                          </div>
+                        </div>
+                      </div>
+                      <button class="olt-summary-menu-btn" onclick="event.stopPropagation();AN.toggleOltCardMenu('${item.id}')" title="OLT Actions">⋯</button>
+                    </div>
+
+                    ${menuOpen ? `
+                      <div class="olt-summary-dropdown" onclick="event.stopPropagation()">
+                        <button onclick="AN.openOltDetail('${item.id}')">📊 Open Details</button>
+                        <button onclick="AN.readOltNow('${item.id}');AN.toggleOltCardMenu(null)">↻ Read now</button>
+                        <button onclick="AN.toggleOltCardMenu(null);AN.openModal('editOlt','${item.id}')">✏️ Edit OLT</button>
+                        <button class="danger" onclick="AN.toggleOltCardMenu(null);AN.deleteOlt('${item.id}')">🗑️ Delete OLT</button>
+                      </div>
+                    ` : ""}
+
+                    <div style="display:flex;align-items:baseline;justify-content:space-between;gap:10px;">
+                      <div>
+                        <span style="font-size:21px;font-weight:800;color:#0f172a;">${total}</span>
+                        <span style="font-size:13px;color:#64748b;margin-left:4px;">ONUs</span>
+                      </div>
+                      <div>
+                        <span style="font-size:16px;font-weight:800;color:${pct >= 80 ? "#059669" : "#dc2626"};">${pct}%</span>
+                        <span style="font-size:12.5px;color:#64748b;margin-left:2px;">online</span>
+                      </div>
+                    </div>
+
+                    <div class="olt-summary-bar">
+                      <div style="width:${onlineW.toFixed(1)}%;background:#10b981;"></div>
+                      ${weakW > 0 ? `<div style="width:${weakW.toFixed(1)}%;background:#f59e0b;"></div>` : ""}
+                      ${offlineW > 0 ? `<div style="width:${offlineW.toFixed(1)}%;background:#ef4444;"></div>` : ""}
+                    </div>
+
+                    <div style="display:flex;align-items:center;gap:16px;font-size:12.5px;color:#475569;flex-wrap:wrap;margin-bottom:14px;">
+                      <span style="display:inline-flex;align-items:center;gap:6px;"><span class="olt-dot online"></span> Online <strong style="color:#0f172a;">${online}</strong></span>
+                      <span style="display:inline-flex;align-items:center;gap:6px;"><span class="olt-dot offline"></span> Offline <strong style="color:#0f172a;">${offline}</strong></span>
+                      <span style="display:inline-flex;align-items:center;gap:6px;"><span class="olt-dot warn"></span> Weak <strong style="color:#0f172a;">${weak}</strong></span>
+                    </div>
+
+                    <div style="border-top:1px solid #f1f5f9;padding-top:11px;display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:#64748b;flex-wrap:wrap;">
+                      <span style="display:inline-flex;align-items:center;gap:6px;">
+                        <span>📡</span>
+                        <span>${esc(item.vendor)}</span>
+                        <span style="opacity:0.6;">·</span>
+                        <code style="font-size:11.5px;color:#475569;">${esc(item.ip)}</code>
+                      </span>
+                      <span style="display:inline-flex;align-items:center;gap:10px;font-weight:700;color:#0f172a;">
+                        <span style="font-weight:500;color:#64748b;">${upLinks.length} up</span>
+                        <span><span style="color:#2563eb;">↓</span> ${totalDl} Mbps</span>
+                        <span><span style="color:#059669;">↑</span> ${totalUl} Mbps</span>
+                      </span>
+                    </div>
+                  </div>
+                `;
+              }).join("")}
+            </div>
+          `}
+        </div>
       `;
+    }
+
+    // ========================================================================
+    // PAGE 2: FULL-PAGE OLT DETAIL DASHBOARD (Picture 1 + 2 + 3)
+    // ========================================================================
+    if (olts.length === 0) {
+      ui.mode = "list";
+      return this.renderOlts(state);
     }
 
     const o = olts.find(x => x.id === ui.selectedOltId) || olts[0];
@@ -604,22 +740,24 @@ window.AIRNOVA_NET_VIEWS = {
 
     return `
       <div class="olt-page">
-        <!-- TOP OLT SWITCHER, ACTIONS & GLOBAL USER-BY-PON TRACE -->
+        <!-- TOP OLT BACK BAR, SWITCHER, ACTIONS & GLOBAL USER-BY-PON TRACE -->
         <div class="olt-topbar">
           <div class="olt-topbar-row">
-            <div>
-              <div style="font-size:15px;font-weight:800;color:#0f172a;letter-spacing:0.2px;">
-                OLT DEVICES (HUAWEI / ZTE / VSOL / C-DATA / BDCOM / FIBERHOME)
-              </div>
-              <div style="font-size:11.5px;color:#64748b;margin-top:2px;">
-                Full-page OLT health, SFP optics, hardware faceplate, traffic history &amp; User-by-PON live trace
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <button onclick="AN.backToOltList()" class="btn btn-sm btn-outline">← Back to OLTs</button>
+              <div>
+                <div style="font-size:15px;font-weight:800;color:#0f172a;letter-spacing:0.2px;">
+                  ${esc(o.name)} <span style="font-weight:500;color:#64748b;font-size:12.5px;">· ${esc(o.vendor)} (${esc(o.ip)})</span>
+                </div>
+                <div style="font-size:11.5px;color:#64748b;margin-top:1px;">
+                  Full-page OLT health, SFP optics, hardware faceplate, traffic history &amp; User-by-PON live trace
+                </div>
               </div>
             </div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
               <button onclick="AN.readOltNow('${o.id}')" class="btn btn-xs btn-outline">↻ Read now</button>
               <button onclick="AN.openModal('editOlt', '${o.id}')" class="btn btn-xs btn-warning">Edit OLT</button>
               <button onclick="AN.deleteOlt('${o.id}')" class="btn btn-xs btn-danger">Delete OLT</button>
-              <button onclick="AN.toggleOltListTable()" class="btn btn-xs btn-outline">${ui.showAllTable ? "Hide" : "All OLTs"} (${olts.length})</button>
               <button onclick="AN.navigate('oltUnconfigured')" class="btn btn-xs btn-warning">Auto-Find (${(state.unconfiguredOnus || []).length})</button>
               <button onclick="AN.openModal('addOlt')" class="btn btn-xs btn-primary">+ Add OLT</button>
             </div>
@@ -646,36 +784,6 @@ window.AIRNOVA_NET_VIEWS = {
               <button type="submit" class="btn btn-xs btn-primary" style="height:32px;padding:0 12px;">Trace PON</button>
             </form>
           </div>
-
-          ${ui.showAllTable ? `
-            <div class="table-wrap" style="border-top:1px solid #e5e7eb;padding-top:10px;">
-              <table class="data-table">
-                <thead><tr><th>OLT Name</th><th>Mgmt IP</th><th>Vendor / Model</th><th>Tech</th><th>PON Ports</th><th>ONUs</th><th>CPU / Temp</th><th>Uptime</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  ${olts.map(x => `
-                    <tr style="${x.id === o.id ? "background:#eff6ff;" : ""}">
-                      <td><strong style="cursor:pointer;color:#1d4ed8;" onclick="AN.selectOlt('${x.id}')">${esc(x.name)}</strong></td>
-                      <td><code>${esc(x.ip)}</code></td>
-                      <td>${esc(x.vendor)}</td>
-                      <td><span class="badge badge-info">${esc(x.tech || "GPON")}</span></td>
-                      <td><strong>${x.ponPorts}</strong></td>
-                      <td><strong style="color:#16a34a;">${x.onlineOnus || 0}</strong> / ${x.totalOnus || 0}</td>
-                      <td>${x.cpuPct || 0}% • ${x.tempC || 36}°C</td>
-                      <td>${esc(x.uptime || "0d")}</td>
-                      <td><span class="badge ${x.status === "Offline" ? "badge-expired" : x.status === "Maintenance" ? "badge-warning" : "badge-active"}">${esc(x.status || "Online")}</span></td>
-                      <td>
-                        <div style="display:flex;gap:4px;">
-                          <button onclick="AN.selectOlt('${x.id}')" class="btn btn-xs btn-primary">Open</button>
-                          <button onclick="AN.openModal('editOlt','${x.id}')" class="btn btn-xs btn-warning">Edit</button>
-                          <button onclick="AN.deleteOlt('${x.id}')" class="btn btn-xs btn-danger">Del</button>
-                        </div>
-                      </td>
-                    </tr>
-                  `).join("")}
-                </tbody>
-              </table>
-            </div>
-          ` : ""}
         </div>
 
         <!-- ==================== PICTURE 1: OLT HEALTH ==================== -->
@@ -1173,6 +1281,7 @@ window.AIRNOVA_NET_VIEWS = {
     const olts = state.olts || [];
     if (!olts.length) return;
     const ui = this.ensureOltUi(state);
+    if (ui.mode !== "detail") return;
     const o = olts.find(x => x.id === ui.selectedOltId) || olts[0];
     const t = this.buildOltTelemetry(state, o);
 
