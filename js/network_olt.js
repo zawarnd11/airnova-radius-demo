@@ -729,7 +729,8 @@ window.AIRNOVA_NET_VIEWS = {
       if (ui.onuSignal === "critical" && !isCrit) return false;
 
       if (searchQ) {
-        const hay = `${pLabel} ${pLabel}:${u.onuIndex} ${u.ponPort} ${u.serial} ${u.customerUser || ""} ${u.customerName || ""} ${u.description || ""} ${u.model || ""}`.toLowerCase();
+        const vlanIds = [u.vlan, ...((u.vlans || []).map(v => v.id))].filter(Boolean).join(" ");
+        const hay = `${pLabel} ${pLabel}:${u.onuIndex} ${u.ponPort} ${u.serial} vlan ${vlanIds} ${u.customerUser || ""} ${u.customerName || ""} ${u.description || ""} ${u.model || ""}`.toLowerCase();
         if (!hay.includes(searchQ)) return false;
       }
       return true;
@@ -1167,6 +1168,7 @@ window.AIRNOVA_NET_VIEWS = {
                   <tr>
                     <th>PON / ID</th>
                     <th>Serial / MAC</th>
+                    <th>VLAN</th>
                     <th>Description</th>
                     <th>Status</th>
                     <th>Signal (Rx)</th>
@@ -1175,7 +1177,7 @@ window.AIRNOVA_NET_VIEWS = {
                 </thead>
                 <tbody>
                   ${filteredOnus.length === 0 ? `
-                    <tr><td colspan="6" style="text-align:center;padding:24px;color:#64748b;">No ONUs match the current PON / search filter on ${esc(o.name)}.</td></tr>
+                    <tr><td colspan="7" style="text-align:center;padding:24px;color:#64748b;">No ONUs match the current PON / search filter on ${esc(o.name)}.</td></tr>
                   ` : filteredOnus.map(u => {
                     const pLabel = this.formatPonLabel(u.ponPort, t.tech);
                     const cust = (state.customers || []).find(c => c.username === u.customerUser);
@@ -1184,6 +1186,7 @@ window.AIRNOVA_NET_VIEWS = {
                     const rxNum = Number(u.rxDbm);
                     const rxColor = rxNum <= -28 ? "#dc2626" : (rxNum <= -24 ? "#d97706" : "#059669");
                     const isTraced = ui.tracedOnuId === u.id;
+                    const extraVlans = (u.vlans || []).filter(v => String(v.id) !== String(u.vlan));
                     return `
                       <tr class="${isTraced ? "traced-row" : ""}" onclick="AN.openOnuManage('${u.id}','wifi')">
                         <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;color:#0f172a;">
@@ -1191,6 +1194,10 @@ window.AIRNOVA_NET_VIEWS = {
                         </td>
                         <td style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#334155;">
                           ${esc(u.serial)}
+                        </td>
+                        <td onclick="event.stopPropagation();AN.openOnuManage('${u.id}','vlan')" title="Click to change or add VLANs">
+                          <span class="olt-port-badge" style="background:#eef2ff;color:#4338ca;">VLAN ${esc(u.vlan || "—")}</span>
+                          ${extraVlans.length ? `<div style="font-size:10px;color:#64748b;margin-top:2px;">+${extraVlans.length} more (${extraVlans.map(v => esc(v.id)).join(", ")})</div>` : ""}
                         </td>
                         <td style="color:#64748b;">${u.description ? esc(u.description) : "—"}</td>
                         <td>
