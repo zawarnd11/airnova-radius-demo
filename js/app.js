@@ -758,6 +758,7 @@
               <button onclick="AN.bulkStatus('ACTIVE')" class="btn btn-sm btn-dark">Activate</button>
               <button onclick="AN.bulkStatus('DISABLED')" class="btn btn-sm btn-dark">Inactivate</button>
               <button onclick="AN.exportFilteredCustomersExcel()" class="btn btn-sm btn-success">Export Excel</button>
+              ${state.role === "admin" ? `<button onclick="AN.openCopyMoveModal(null)" class="btn btn-sm btn-primary" title="Copy or Move selected customers (Dealer ↔ Sub-Dealer / Panel ↔ Panel) — Super Admin Only">⇄ Copy / Move</button>` : ""}
               <button onclick="AN.bulkDeleteCustomers()" class="btn btn-sm btn-danger">Delete</button>
             </div>
             <div style="font-size:12px;color:var(--an-muted);">1-${rows.length} of ${scopedAll.length} records${apName ? ` (${apName})` : ""}</div>
@@ -1043,6 +1044,7 @@
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button onclick="AN.traceCustomerOnOlt('${String(c.username).replace(/'/g, "\\'")}')" class="btn btn-sm btn-outline" title="Trace this customer's OLT, PON port & ONU">🔍 Trace OLT / PON</button>
+          ${state.role === "admin" ? `<button onclick="AN.openCopyMoveModal(${c.id})" class="btn btn-sm btn-outline" style="border-color:#2563eb;color:#1d4ed8;" title="Copy or Move user between Dealer/Sub-Dealer or Panel-to-Panel (Super Admin Only)">⇄ Copy / Move</button>` : ""}
           <button onclick="AN.openModal('recharge', ${c.id})" class="btn btn-sm btn-primary">RS. Recharge / Payment</button>
           <button onclick="AN.openModal('changePackage', ${c.id})" class="btn btn-sm btn-warning">Change Package</button>
           <button onclick="AN.syncIptv(${c.id})" class="btn btn-sm btn-outline">Sync IPTV Now</button>
@@ -3501,6 +3503,84 @@
           </form>
         `;
       }
+    } else if (type === "copyMoveCustomers") {
+      if (state.role !== "admin") {
+        toast("Sirf Super Admin ko User Copy / Move ki permission hai!", "error");
+        return;
+      }
+      const ids = Array.isArray(param) ? param : (param ? [param] : []);
+      const targets = (state.customers || []).filter(c => ids.includes(c.id));
+      if (!targets.length) {
+        toast("Pehle kam az kam 1 customer select karein", "warning");
+        return;
+      }
+      const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+      const panelOpts = Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name)]));
+      const dealerOpts = Array.from(new Set(["Direct (Main Dealer)", ...(state.dealers || []).map(d => d.name)]));
+      const subDealerOpts = (state.subDealers || []).map(sd => ({ name: sd.name, parent: sd.parentDealer || "" }));
+      const summary = targets.length === 1
+        ? `<strong>${esc(targets[0].username)}</strong> (${esc(targets[0].name)}) — Owner: <code>${esc(targets[0].subDealer || "Direct (Main Dealer)")}</code> • Panel: <code>${esc(targets[0].panelName || "Local RADIUS")}</code>`
+        : `<strong>${targets.length} Selected Customers</strong> (${targets.slice(0, 4).map(x => esc(x.username)).join(", ")}${targets.length > 4 ? ` +${targets.length - 4} more` : ""})`;
+
+      html = `
+        <div class="panel-header">
+          <h3>⇄ COPY / MOVE USER(S) — SUPER ADMIN ONLY</h3>
+          <button onclick="AN.closeModal()" class="icon-btn">✕</button>
+        </div>
+        <form onsubmit="AN.submitCopyMoveCustomers(event, '${ids.join(",")}')" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:10px 12px;font-size:12px;color:#1e3a8a;">
+            ${summary}
+          </div>
+
+          <div>
+            <label class="form-label">Action Mode *</label>
+            <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;background:#f8fafc;">
+                <input type="radio" name="cmAction" value="move" checked /> ⇄ Move (Transfer Owner / Panel)
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:8px;cursor:pointer;font-size:12.5px;font-weight:600;background:#f8fafc;">
+                <input type="radio" name="cmAction" value="copy" /> 📋 Copy (Duplicate to Target)
+              </label>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div>
+              <label class="form-label">Target Dealer / Sub-Dealer (Dealer ↔ Sub-Dealer)</label>
+              <select id="cmTargetOwner" class="form-ctrl">
+                <option value="">-- Keep Same Dealer / Sub-Dealer --</option>
+                <optgroup label="Dealers (Main / Reseller)">
+                  ${dealerOpts.map(dn => `<option value="${esc(dn)}">${esc(dn)}</option>`).join("")}
+                </optgroup>
+                <optgroup label="Sub-Dealers">
+                  ${subDealerOpts.map(sd => `<option value="${esc(sd.name)}">${esc(sd.name)}${sd.parent ? ` (Under: ${esc(sd.parent)})` : ""}</option>`).join("")}
+                </optgroup>
+              </select>
+            </div>
+            <div>
+              <label class="form-label">Target ISP Panel (Panel ↔ Panel)</label>
+              <select id="cmTargetPanel" class="form-ctrl">
+                <option value="">-- Keep Same Panel --</option>
+                ${panelOpts.map(pn => `<option value="${esc(pn)}">${esc(pn)}</option>`).join("")}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label class="form-label">Same-Panel Copy Username Suffix (Optional — sirf same panel copy ke liye)</label>
+            <input id="cmSuffix" class="form-ctrl" placeholder="e.g. _copy (Alag panel par copy karte waqt same username chalega)" />
+          </div>
+
+          <div style="font-size:11.5px;color:#64748b;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:8px 10px;">
+            🔒 <strong>Super Admin Permission Only:</strong> Alag panel (Transworld ↔ National ↔ Local) par same username copy/move ho sakta hai; lekin same panel mai duplicate username block rahega.
+          </div>
+
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button>
+            <button type="submit" class="btn btn-primary">Apply Copy / Move</button>
+          </div>
+        </form>
+      `;
     } else if (type === "addPonPort" || type === "editPonPort") {
       const existing = type === "editPonPort" ? (state.ponPorts || []).find(x => x.id === param) : null;
       const esc = (v) => String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
@@ -6652,11 +6732,133 @@
       logActivity("Monitoring", `Pinged ${state.nasList.length} NAS + ${state.olts.length} OLT devices (100% Reachable)`);
       toast(`All ${state.nasList.length} NAS & ${state.olts.length} OLTs reachable (avg 3.4ms)`);
     },
+    // Super Admin ONLY: Copy / Move Users (Dealer <-> Sub-Dealer & Panel <-> Panel)
+    openCopyMoveModal(singleId) {
+      if (state.role !== "admin") {
+        toast("Sirf Super Admin ko User Copy / Move ki permission hai!", "error");
+        return;
+      }
+      let ids = [];
+      if (singleId !== null && singleId !== undefined) {
+        ids = [Number(singleId)];
+      } else {
+        const scopedSet = new Set(getScopedCustomers().map(c => c.id));
+        ids = Array.from(state.selectedIds || []).filter(id => scopedSet.has(id));
+      }
+      if (!ids.length) {
+        toast("Pehle checkboxes se kam az kam 1 customer select karein", "warning");
+        return;
+      }
+      openModal("copyMoveCustomers", ids);
+    },
+    submitCopyMoveCustomers(e, idsCsv) {
+      e.preventDefault();
+      if (state.role !== "admin") {
+        toast("Sirf Super Admin ko User Copy / Move ki permission hai!", "error");
+        closeModal();
+        return;
+      }
+      const ids = String(idsCsv || "").split(",").map(x => Number(x)).filter(Boolean);
+      const modeRadio = document.querySelector('input[name="cmAction"]:checked');
+      const actionMode = modeRadio ? modeRadio.value : "move";
+      const targetOwner = (document.getElementById("cmTargetOwner").value || "").trim();
+      const targetPanel = (document.getElementById("cmTargetPanel").value || "").trim();
+      const suffix = (document.getElementById("cmSuffix").value || "").trim();
+
+      if (!targetOwner && !targetPanel) {
+        toast("Target Dealer/Sub-Dealer ya Target ISP Panel select karein", "warning");
+        return;
+      }
+
+      const normPanel = (p) => String(p || "Local RADIUS").trim().toLowerCase();
+      const targets = (state.customers || []).filter(c => ids.includes(c.id));
+      let done = 0;
+      let skipped = 0;
+
+      targets.forEach(c => {
+        const origPanel = c.panelName || "Local RADIUS";
+        const origOwner = c.subDealer || "Direct (Main Dealer)";
+        const destPanel = targetPanel || origPanel;
+        const destOwner = targetOwner || origOwner;
+        const samePanel = normPanel(destPanel) === normPanel(origPanel);
+
+        if (actionMode === "move") {
+          if (samePanel && destOwner === origOwner) { skipped++; return; }
+          if (!samePanel) {
+            const dup = (state.customers || []).some(x =>
+              x.id !== c.id &&
+              String(x.username || "").trim().toLowerCase() === String(c.username || "").trim().toLowerCase() &&
+              normPanel(x.panelName) === normPanel(destPanel)
+            );
+            if (dup) { skipped++; return; }
+          }
+          c.panelName = destPanel;
+          c.subDealer = destOwner;
+          c.activity = c.activity || [];
+          c.activity.unshift({
+            date: nowStr(),
+            by: actorName(),
+            action: `Moved user: [${origOwner} / ${origPanel}] → [${destOwner} / ${destPanel}]`
+          });
+          done++;
+        } else {
+          // Copy mode
+          let newUsername = c.username;
+          if (samePanel) {
+            if (suffix) {
+              newUsername = `${c.username}${suffix}`;
+            } else {
+              // Same panel without suffix would duplicate username — block
+              skipped++;
+              return;
+            }
+          }
+          const dup = (state.customers || []).some(x =>
+            String(x.username || "").trim().toLowerCase() === String(newUsername || "").trim().toLowerCase() &&
+            normPanel(x.panelName) === normPanel(destPanel)
+          );
+          if (dup) { skipped++; return; }
+
+          const newId = Math.max(0, ...(state.customers || []).map(x => x.id)) + 1;
+          const clone = JSON.parse(JSON.stringify(c));
+          clone.id = newId;
+          clone.username = newUsername;
+          clone.panelName = destPanel;
+          clone.subDealer = destOwner;
+          clone.networkStatus = "Offline";
+          clone.framedIp = "-";
+          clone.createdAt = nowStr();
+          clone.sessions = [];
+          clone.activity = [{
+            date: nowStr(),
+            by: actorName(),
+            action: `Copied from ${c.username} [${origOwner} / ${origPanel}] → [${destOwner} / ${destPanel}]`
+          }];
+          state.customers.unshift(clone);
+          done++;
+        }
+      });
+
+      state.selectedIds.clear();
+      if (done > 0) {
+        logActivity("Super Admin Copy/Move", `${actionMode.toUpperCase()} ${done} customer(s) -> Owner: ${targetOwner || "Same"}, Panel: ${targetPanel || "Same"}`);
+        saveState();
+      }
+      closeModal();
+      renderHeader();
+      renderSidebar();
+      renderMain();
+      if (done === 0 && skipped > 0) {
+        toast(`Koi user ${actionMode} nahi hua (${skipped} skipped — same panel duplicate ya same target)`, "warning");
+      } else {
+        toast(`${done} user(s) successfully ${actionMode === "copy" ? "copied" : "moved"}!` + (skipped ? ` (${skipped} skipped due to same-panel duplicate)` : ""));
+      }
+    },
     // What's New Live Update Notification (Super Admin + Dealer + Sub-Dealer)
     _latestVersionInfo: null,
     _dismissedBuild: null,
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.33";
+      const CURRENT_BUILD = "2027-01-01.34";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
