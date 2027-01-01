@@ -3088,42 +3088,73 @@ window.AIRNOVA_NET_VIEWS = {
 
     return `
       <div style="display:flex;flex-direction:column;gap:16px;">
-        <!-- 1. WHATSAPP API & EXPIRY REMINDER SCHEDULE -->
+        <!-- 1. WHATSAPP QR CODE CONNECTION & EXPIRY REMINDER SCHEDULE -->
         <section class="panel" style="margin:0;">
           <div class="panel-header">
-            <h1>💬 WHATSAPP API, EXPIRY REMINDERS (7D / 3D / 1D / EXPIRED) &amp; WELCOME MESSAGE</h1>
+            <h1>💬 WHATSAPP API (QR CODE SCAN), EXPIRY REMINDERS (7D / 3D / 1D / EXPIRED) &amp; WELCOME</h1>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" onclick="AN.runWaExpiryRemindersNow()" class="btn btn-xs btn-warning">▶ Run Expiry Reminders Now</button>
               <button type="button" onclick="AN.testWaAutomation()" class="btn btn-xs btn-outline">Send Test WhatsApp</button>
             </div>
           </div>
           <form onsubmit="AN.saveWaAutomation(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
-            <div class="four-col">
-              <div>
-                <label class="form-label">WhatsApp Gateway URL (Ubuntu :3099)</label>
-                <input id="waAutoUrl" class="form-ctrl" value="${esc(wa.gatewayUrl)}" placeholder="http://127.0.0.1:3099/send" />
+            <div class="two-col" style="align-items:stretch;gap:16px;">
+              <!-- Left: Direct QR Code Scan Box -->
+              <div style="border:1.5px solid ${wa.connected ? "#22c55e" : "#cbd5e1"};background:${wa.connected ? "#f0fdf4" : "#f8fafc"};border-radius:12px;padding:16px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;">
+                <div>
+                  ${wa.connected
+                    ? `<span class="badge badge-active" style="font-size:12.5px;padding:4px 12px;">● WhatsApp Connected ${wa.connectedPhone ? "(" + esc(wa.connectedPhone) + ")" : ""}</span>`
+                    : `<span class="badge badge-warning" style="font-size:12.5px;padding:4px 12px;">● WhatsApp Not Connected — Scan QR Code</span>`}
+                </div>
+                <div id="waAutoQrBox" style="min-height:210px;display:flex;align-items:center;justify-content:center;">
+                  ${wa.connected
+                    ? `<div style="padding:18px;color:#15803d;font-weight:700;font-size:13.5px;">✅ WhatsApp API Live &amp; Ready!<div style="font-size:11.5px;font-weight:500;color:#166534;margin-top:6px;">Session: <code>${esc(wa.sessionId || "superadmin")}</code><br>Ab Welcome, 7d/3d/1d/Expiry aur Broadcast messages auto jayenge.</div></div>`
+                    : (wa.qrDataUrl
+                        ? `<img src="${wa.qrDataUrl}" alt="Scan WhatsApp QR" style="width:210px;height:210px;border-radius:8px;background:#fff;padding:8px;border:1px solid #cbd5e1;box-shadow:0 2px 8px rgba(0,0,0,0.06);" />`
+                        : `<div style="padding:20px;color:#64748b;font-size:12.5px;max-width:260px;">Neeche <strong>📡 Generate Live QR Code</strong> par click karein, phir apne phone ke <strong>WhatsApp → Linked Devices</strong> se scan karein.</div>`)}
+                </div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
+                  ${wa.connected
+                    ? `<button type="button" onclick="AN.disconnectWaAutoQr()" class="btn btn-xs btn-danger">Disconnect WhatsApp</button>`
+                    : `<button type="button" onclick="AN.connectWaAutoQr()" class="btn btn-sm btn-success">📡 Generate / Scan Live QR Code</button>`}
+                  <button type="button" onclick="AN.checkWaAutoStatus(false)" class="btn btn-xs btn-outline">↻ Check Status</button>
+                </div>
+                <div style="font-size:11px;color:#64748b;">
+                  1) WhatsApp kholein → 2) <strong>Linked Devices</strong> → 3) <strong>Link a Device</strong> → 4) QR Scan karein
+                </div>
               </div>
-              <div>
-                <label class="form-label">Session ID (Super Admin / Dealer)</label>
-                <input id="waAutoSession" class="form-ctrl" value="${esc(wa.sessionId || "superadmin")}" placeholder="superadmin" />
-              </div>
-              <div>
-                <label class="form-label">Support Phone ({support_phone})</label>
-                <input id="waAutoSupport" class="form-ctrl" value="${esc(wa.supportPhone || "")}" placeholder="0300-1110001" />
-              </div>
-              <div>
-                <label class="form-label">Daily Reminder Time (PKT)</label>
-                <input id="waAutoTime" type="time" class="form-ctrl" value="${esc(wa.sendTime || "10:00")}" />
-              </div>
-            </div>
 
-            <div style="display:flex;flex-wrap:wrap;gap:14px;padding:10px 12px;background:#f8fafc;border:1px solid var(--an-border);border-radius:8px;font-size:12.5px;">
-              <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;"><input type="checkbox" id="waAutoEn" ${wa.enabled ? "checked" : ""} /> Enable Auto WhatsApp</label>
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoWelcome" ${wa.sendWelcome ? "checked" : ""} /> ✅ New User Welcome Msg</label>
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto7d" ${wa.send7d ? "checked" : ""} /> 📅 7 Din Pehle</label>
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto3d" ${wa.send3d ? "checked" : ""} /> 📅 3 Din Pehle</label>
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto1d" ${wa.send1d ? "checked" : ""} /> ⏰ 1 Din Pehle</label>
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoExp" ${wa.sendExpired ? "checked" : ""} /> 🔴 Expiry Day Msg</label>
+              <!-- Right: Clean Settings (No manual URL needed!) -->
+              <div style="display:flex;flex-direction:column;gap:12px;justify-content:space-between;">
+                <input id="waAutoUrl" type="hidden" value="${esc(wa.gatewayUrl || "http://127.0.0.1:3099/send")}" />
+                <div class="two-col" style="gap:10px;">
+                  <div>
+                    <label class="form-label">WhatsApp Session Account</label>
+                    <select id="waAutoSession" class="form-ctrl" onchange="AN.changeWaAutoSession(this.value)">
+                      <option value="superadmin" ${(wa.sessionId || "superadmin") === "superadmin" ? "selected" : ""}>Super Admin (Main WhatsApp)</option>
+                      ${(state.dealers || []).map(d => `<option value="dealer_${esc(d.id)}" ${wa.sessionId === "dealer_" + d.id ? "selected" : ""}>Dealer: ${esc(d.name)}</option>`).join("")}
+                      ${(state.subDealers || []).map(sd => `<option value="subdealer_${esc(sd.id)}" ${wa.sessionId === "subdealer_" + sd.id ? "selected" : ""}>Sub-Dealer: ${esc(sd.name)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="form-label">Daily Reminder Time (PKT)</label>
+                    <input id="waAutoTime" type="time" class="form-ctrl" value="${esc(wa.sendTime || "10:00")}" />
+                  </div>
+                </div>
+                <div>
+                  <label class="form-label">Support / Test WhatsApp Number ({support_phone})</label>
+                  <input id="waAutoSupport" class="form-ctrl" value="${esc(wa.supportPhone || "")}" placeholder="0300-1110001" maxlength="12" oninput="AN.formatPkMobile(this)" />
+                </div>
+
+                <div style="display:flex;flex-wrap:wrap;gap:12px;padding:12px;background:#f8fafc;border:1px solid var(--an-border);border-radius:8px;font-size:12.5px;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;"><input type="checkbox" id="waAutoEn" ${wa.enabled ? "checked" : ""} /> Enable Auto WhatsApp</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoWelcome" ${wa.sendWelcome ? "checked" : ""} /> ✅ New User Welcome</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto7d" ${wa.send7d ? "checked" : ""} /> 📅 7 Din Pehle</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto3d" ${wa.send3d ? "checked" : ""} /> 📅 3 Din Pehle</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto1d" ${wa.send1d ? "checked" : ""} /> ⏰ 1 Din Pehle</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoExp" ${wa.sendExpired ? "checked" : ""} /> 🔴 Expiry Day</label>
+                </div>
+              </div>
             </div>
 
             <!-- 2. CUSTOMIZABLE MESSAGE TEMPLATES -->

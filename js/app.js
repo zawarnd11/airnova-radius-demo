@@ -7153,6 +7153,107 @@
       renderMain();
       toast("WhatsApp delivery logs cleared", "warning");
     },
+    _waQrPollTimer: null,
+    changeWaAutoSession(sid) {
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      wa.sessionId = sid || "superadmin";
+      wa.connected = false;
+      wa.connectedPhone = "";
+      wa.qrDataUrl = null;
+      if (this._waQrPollTimer) { clearInterval(this._waQrPollTimer); this._waQrPollTimer = null; }
+      saveState();
+      renderMain();
+      this.checkWaAutoStatus(true);
+    },
+    async connectWaAutoQr() {
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      const sid = wa.sessionId || "superadmin";
+      const box = document.getElementById("waAutoQrBox");
+      if (box) box.innerHTML = `<div style="padding:20px;color:#2563eb;font-weight:600;">⏳ Live QR Code generate ho raha hai...</div>`;
+      try {
+        const res = await fetch(`api/whatsapp.php?action=connect&session=${encodeURIComponent(sid)}`, {
+          method: "POST",
+          credentials: "same-origin"
+        });
+        const d = await res.json();
+        if (d && d.status === "connected") {
+          wa.connected = true;
+          wa.connectedPhone = d.phone || "";
+          wa.qrDataUrl = null;
+          if (this._waQrPollTimer) { clearInterval(this._waQrPollTimer); this._waQrPollTimer = null; }
+          saveState();
+          renderMain();
+          toast(`WhatsApp Connected (${d.phone || sid})!`);
+          return;
+        }
+        if (d && d.qrDataUrl) {
+          wa.connected = false;
+          wa.qrDataUrl = d.qrDataUrl;
+          renderMain();
+          toast("Live WhatsApp QR ready — phone ke WhatsApp > Linked Devices se scan karein!");
+          if (this._waQrPollTimer) clearInterval(this._waQrPollTimer);
+          let tries = 0;
+          this._waQrPollTimer = setInterval(() => {
+            tries++;
+            if (tries > 30 || state.view !== "whatsappAutomation") {
+              clearInterval(this._waQrPollTimer);
+              this._waQrPollTimer = null;
+              return;
+            }
+            this.checkWaAutoStatus(true);
+          }, 3000);
+        } else {
+          if (box) box.innerHTML = `<div style="padding:18px;color:#b91c1c;font-size:12px;">${(d && d.error) ? d.error : "Ubuntu WhatsApp Gateway offline (127.0.0.1:3099)"}</div>`;
+          toast((d && d.error) ? d.error : "Ubuntu WhatsApp Gateway offline", "warning");
+        }
+      } catch (err) {
+        if (box) box.innerHTML = `<div style="padding:18px;color:#b91c1c;font-size:12px;">Connection error: ${err.message}</div>`;
+        toast("WhatsApp QR error: " + err.message, "warning");
+      }
+    },
+    async checkWaAutoStatus(silent) {
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      const sid = wa.sessionId || "superadmin";
+      try {
+        const res = await fetch(`api/whatsapp.php?action=status&session=${encodeURIComponent(sid)}`, { credentials: "same-origin" });
+        const d = await res.json();
+        if (d && d.status === "connected") {
+          const wasOff = !wa.connected;
+          wa.connected = true;
+          wa.connectedPhone = d.phone || wa.connectedPhone || "";
+          wa.qrDataUrl = null;
+          if (this._waQrPollTimer) { clearInterval(this._waQrPollTimer); this._waQrPollTimer = null; }
+          saveState();
+          if (state.view === "whatsappAutomation") renderMain();
+          if (wasOff || !silent) toast(`WhatsApp Connected (${wa.connectedPhone || sid})!`);
+        } else if (d && d.qrDataUrl) {
+          wa.connected = false;
+          wa.qrDataUrl = d.qrDataUrl;
+          if (state.view === "whatsappAutomation") renderMain();
+        } else {
+          wa.connected = false;
+          if (!silent) toast(d && d.mode === "demo" ? "Ubuntu WhatsApp Gateway offline (Windows PC demo mode)" : "WhatsApp connected nahi — QR scan karein", "warning");
+          if (state.view === "whatsappAutomation") renderMain();
+        }
+      } catch (err) {
+        if (!silent) toast("Status check failed: " + err.message, "warning");
+      }
+    },
+    async disconnectWaAutoQr() {
+      const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
+      const sid = wa.sessionId || "superadmin";
+      if (!confirm(`Disconnect WhatsApp session "${sid}"?`)) return;
+      try {
+        await fetch(`api/whatsapp.php?action=disconnect&session=${encodeURIComponent(sid)}`, { method: "POST", credentials: "same-origin" });
+      } catch (_) {}
+      wa.connected = false;
+      wa.connectedPhone = "";
+      wa.qrDataUrl = null;
+      if (this._waQrPollTimer) { clearInterval(this._waQrPollTimer); this._waQrPollTimer = null; }
+      saveState();
+      renderMain();
+      toast("WhatsApp disconnected", "warning");
+    },
     // What's New Live Update Notification (Super Admin + Dealer + Sub-Dealer)
     _latestVersionInfo: null,
     _dismissedBuild: null,
@@ -7165,7 +7266,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.37";
+      const CURRENT_BUILD = "2027-01-01.38";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

@@ -1,13 +1,11 @@
 {
-  "version": "2.6.4",
-  "build": "2027-01-01.37",
+  "version": "2.6.5",
+  "build": "2027-01-01.38",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "01 Jan 2027",
   "changes": [
-    "Pending Users strictly in Pending: Pending (REGISTERED) users ko TOTAL, Online aur Offline sab se hata kar sirf Pending me rakha gaya hai",
-    "WhatsApp Expiry Reminders (7d / 3d / 1d / On Expiry Day) + Ubuntu Daily Cron (cron/whatsapp_reminders.php)",
-    "Customizable WhatsApp Message Templates: Welcome, 7-Day, 3-Day, 1-Day aur Expiry Day messages apni marzi se edit karein ({name}, {username}, {password}, {package}, {expiry})",
-    "Auto Welcome WhatsApp on New User Creation: Naya user bante hi uske mobile par welcome message auto-send hota hai",
-    "WhatsApp Delivery Report (Delivered / Queued / Failed + CSV Export) & Public Notes / Notice Board + Bulk WhatsApp Broadcast"
+    "WhatsApp API Direct QR Code Setup: System Settings -> 7. WhatsApp Expiry & Delivery Report me ab manual API URL ke bajaye direct Live QR Code Scan panel add kar diya gaya hai",
+    "Auto-Polling QR Connection: 'Generate / Scan Live QR Code' click karne par live WhatsApp Web QR code aata hai aur phone (WhatsApp -> Linked Devices) se scan karte hi automatically Connected ho jata hai",
+    "Multi-Account QR Support: Super Admin, Dealer aur Sub-Dealer apna alag WhatsApp number QR code se link ya disconnect kar sakte hain"
   ]
 }
