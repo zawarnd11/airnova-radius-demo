@@ -3060,7 +3060,11 @@ window.AIRNOVA_NET_VIEWS = {
     const brand = (state.brand && state.brand.name) ? state.brand.name : "AirNova ISP";
     const ltr = (v) => {
       const s = String(v == null ? "" : v).trim();
-      return s ? `\u2066\u200E${s}\u200E\u2069` : "";
+      return s ? `\u202A\u200E${s}\u200E\u202C` : "";
+    };
+    const cleanPhone = (v) => {
+      const d = String(v == null ? "" : v).replace(/[^\d+]+/g, "");
+      return d ? `\u202A\u200E${d}\u200E\u202C` : "";
     };
     const map = {
       "{name}": (cust && cust.name) || "کسٹمر",
@@ -3070,7 +3074,7 @@ window.AIRNOVA_NET_VIEWS = {
       "{expiry}": ltr((cust && cust.expiry) || "N/A"),
       "{panel}": (cust && cust.panelName) || "Local RADIUS",
       "{brand}": brand,
-      "{support_phone}": ltr(wa.supportPhone || "0300-1110001")
+      "{support_phone}": cleanPhone(wa.supportPhone || "03009058945")
     };
     let out = String(tpl || "");
     Object.keys(map).forEach(k => { out = out.split(k).join(map[k]); });

@@ -1,10 +1,9 @@
 {
-  "version": "2.7.2",
-  "build": "2027-01-01.47",
+  "version": "2.7.3",
+  "build": "2027-01-01.48",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Customer App Default English + EN/اردو Switch: Customer WiFi App ab default English me khulegi aur har screen par 1-tap 'EN / اردو' language switch button maujood hai",
-    "Updated Helpline Number: Customer App ka WhatsApp Support / Helpline number 0300-9058945 set kar diya gaya hai (APK dobara install kiye baghair auto-update ho jayega)"
+    "Permanent Phone Number Direction Fix: اردو واٹس ایپ میسجز اور کسٹمر ایپ میں موبائل نمبر سے ڈیش (-) ختم کر کے سیدھے 11 ہندسوں (03009058945) اور LTR <bdi> میں کر دیا گیا ہے تاکہ iPhone، Android اور WhatsApp پر نمبر کبھی الٹا نہ دکھے"
   ]
 }

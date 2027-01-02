@@ -65,8 +65,9 @@ foreach ($st->fetchAll() as $c) {
     $diffDays = (int)$today->diff($exp)->format('%r%a');
     if (!in_array($diffDays, [7, 3, 1, 0], true)) continue;
 
-    $ltr = static fn($v) => "\u{2066}\u{200E}" . trim((string)$v) . "\u{200E}\u{2069}";
-    $supportPhone = !empty($cfg['supportPhone']) ? $cfg['supportPhone'] : '0300-1110001';
+    $ltr = static fn($v) => "\u{202A}\u{200E}" . trim((string)$v) . "\u{200E}\u{202C}";
+    $rawPhone = !empty($cfg['supportPhone']) ? $cfg['supportPhone'] : '03009058945';
+    $supportPhone = preg_replace('/[^\d+]+/', '', (string)$rawPhone) ?: '03009058945';
     $msg = str_replace(
         ['{name}', '{username}', '{package}', '{expiry}', '{brand}', '{support_phone}'],
         [$c['full_name'] ?: $c['username'], $ltr($c['username']), $ltr($c['pkg_code'] ?: 'Fiber Internet'), $ltr($c['expiration_at']), 'AirNova ISP', $ltr($supportPhone)],

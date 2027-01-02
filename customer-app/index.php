@@ -666,7 +666,7 @@ declare(strict_types=1);
             📲 ${lang === "ur" ? "اینڈرائیڈ ایپ ڈاؤن لوڈ کریں (APK)" : "Download Android APK"}
           </a>
           <a href="${waLink()}" target="_blank" rel="noopener" class="btn-wa-support">
-            💬 ${t("waSupport")} (${esc(cfg.supportPhone)})
+            💬 ${t("waSupport")} (<bdi dir="ltr" style="direction:ltr;unicode-bidi:isolate;display:inline-block;">${esc(String(cfg.supportPhone || "03009058945").replace(/-/g, ""))}</bdi>)
           </a>
         </form>
       `;
@@ -804,7 +804,7 @@ declare(strict_types=1);
           </div>
 
           <a href="${waLink()}" target="_blank" rel="noopener" class="btn-wa-support">
-            💬 ${t("waSupport")} (${esc(cfg.supportPhone)})
+            💬 ${t("waSupport")} (<bdi dir="ltr" style="direction:ltr;unicode-bidi:isolate;display:inline-block;">${esc(String(cfg.supportPhone || "03009058945").replace(/-/g, ""))}</bdi>)
           </a>
         </div>
         ${renderBottomNav()}
