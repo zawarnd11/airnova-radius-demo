@@ -1,9 +1,9 @@
 {
-  "version": "2.7.4",
-  "build": "2027-01-01.49",
+  "version": "2.7.5",
+  "build": "2027-01-01.50",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Customer App WiFi Screen Simplified: Dual-Band Sync toggle button hide kar diya gaya hai — ab 2.4 GHz aur 5 GHz dono WiFi cards seedha ek saath screen par show honge aur 1 click me save ho jayenge"
+    "Clean Homepage (Desktop & Mobile): Homepage ke upar se 'Welcome to AirNova ISP Portal / WhatsApp' notice banner mukammal hata diya gaya hai taake PC aur Mobile dono ka homepage bilkul saada nazar aaye"
   ]
 }

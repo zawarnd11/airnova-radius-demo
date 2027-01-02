@@ -710,22 +710,8 @@
 
     const ap = state.activePanel && state.activePanel !== "ALL" ? state.activePanel : null;
     const panelObj = ap ? (state.ispPanels || []).find(p => p.name === ap) : null;
-    const pinnedNotes = (state.publicNotes || []).filter(n => n.pinned);
 
     return `
-      ${pinnedNotes.length ? `
-        <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
-          ${pinnedNotes.map(n => `
-            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 14px;background:#fefce8;border:1px solid #fde047;border-radius:8px;">
-              <div>
-                <div style="font-size:12.5px;font-weight:700;color:#854d0e;">📢 ${String(n.title || "Public Notice").replace(/</g, "&lt;")}</div>
-                <div style="font-size:12px;color:#713f12;margin-top:2px;">${String(n.body || "").replace(/</g, "&lt;")}</div>
-              </div>
-              <span style="font-size:10.5px;color:#a16207;white-space:nowrap;">${String(n.createdAt || "")}</span>
-            </div>
-          `).join("")}
-        </div>
-      ` : ""}
       ${ap ? `
         <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;margin-bottom:14px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;">
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -7512,7 +7498,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.49";
+      const CURRENT_BUILD = "2027-01-01.50";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

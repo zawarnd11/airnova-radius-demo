@@ -116,12 +116,12 @@ $uiRole = $roleMap[$user['role']] ?? 'dealer';
     ], JSON_UNESCAPED_UNICODE) ?>;
   </script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
-  <script src="js/config.js?v=49"></script>
-  <script src="js/data.js?v=49"></script>
-  <script src="js/settings.js?v=49"></script>
-  <script src="js/network_olt.js?v=49"></script>
-  <script src="js/area_perms.js?v=49"></script>
-  <script src="js/app.js?v=49"></script>
-  <script src="js/accounts_db.js?v=49"></script>
+  <script src="js/config.js?v=50"></script>
+  <script src="js/data.js?v=50"></script>
+  <script src="js/settings.js?v=50"></script>
+  <script src="js/network_olt.js?v=50"></script>
+  <script src="js/area_perms.js?v=50"></script>
+  <script src="js/app.js?v=50"></script>
+  <script src="js/accounts_db.js?v=50"></script>
 </body>
 </html>
