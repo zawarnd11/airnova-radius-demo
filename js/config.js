@@ -7,7 +7,7 @@ window.AIRNOVA_CONFIG = {
   brandName: "AirNova ISP",
   brandTagline: "RADIUS + IPTV",
   footerText: "Powered by AirNova Technologies",
-  appVersion: "2.8.2",
+  appVersion: "2.8.3",
   currency: "Rs.",
   defaultExpiryTime: "12:00",
   dealerName: "AirNova Main Dealer",

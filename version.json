@@ -1,10 +1,9 @@
 {
-  "version": "2.8.2",
-  "build": "2027-01-02.57",
+  "version": "2.8.3",
+  "build": "2027-01-02.58",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "CRITICAL FIX — Live FreeRADIUS SQL Bridge (api/portal_state.php): Portal ke tamam customers (jaise 'airnova'), passwords, packages (Mikrotik-Rate-Limit) aur expiry ab foran real FreeRADIUS MySQL tables (radcheck, radusergroup, radgroupreply, nas) me sync hote hain taake MikroTik PPPoE foran authenticate kar sake",
-    "Live Online Status from FreeRADIUS radacct: Jaise hi user MikroTik par connect hota hai, uska Online status, Framed IPv4 aur MAC address har 10 second me real radacct table se auto-update hota hai"
+    "CRITICAL FIX — FreeRADIUS 3 Auto-Repair (ubuntu/fix_freeradius.sh): Fixed '(0) No reply from server' in radtest by writing a clean /etc/freeradius/3.0/mods-available/sql linked to /etc/airnova/env.php MariaDB credentials, removing duplicate clients.conf entry, opening UDP 1812/1813/3799, and auto-restarting FreeRADIUS on live sync"
   ]
 }

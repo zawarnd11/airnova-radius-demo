@@ -7631,7 +7631,7 @@
       toast("All 10 Postpaid Packages (Starter 10 to Corporate Giga 100) loaded & saved!");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.57";
+      const CURRENT_BUILD = "2027-01-02.58";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
