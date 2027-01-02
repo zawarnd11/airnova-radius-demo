@@ -25,8 +25,8 @@ function wa_http_call(string $url, string $method = 'GET', ?array $payload = nul
     $ch = curl_init($url);
     $opts = [
         CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_CONNECTTIMEOUT => 2,
-        CURLOPT_TIMEOUT => 8,
+        CURLOPT_CONNECTTIMEOUT => 4,
+        CURLOPT_TIMEOUT => 25,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
     ];
     if ($method === 'POST') {

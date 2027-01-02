@@ -1,11 +1,11 @@
 {
-  "version": "2.6.8",
-  "build": "2027-01-01.41",
+  "version": "2.6.9",
+  "build": "2027-01-01.42",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "WhatsApp Test Message Plugin: System Settings -> 7. WhatsApp Expiry & Delivery Report me ab alag se Live Test Message box add kar diya gaya hai — apna number daal kar 1-click me test WhatsApp check karein",
-    "Urdu WhatsApp Templates (اردو): Welcome, 7 Din, 3 Din, 1 Din aur Expiry Day ke tamam default messages aur Ubuntu daily cron templates ko saf Urdu me convert kar diya gaya hai",
-    "Desktop <-> Mobile WhatsApp Sync: WhatsApp settings, Urdu templates aur Delivery Report bhi ab server ke zariye Desktop aur Mobile par sync rahenge"
+    "WhatsApp Send Message Fix (whatsapp-gateway/server.js): syncFullHistory=false, automatic onWhatsApp JID verification, Pakistani number format fix (+920xxx/03xx), aur auto-fallback active connected session add kar diya gaya hai",
+    "WhatsApp PHP Bridge Timeout Fix (api/whatsapp.php): First E2EE WhatsApp message ke liye timeout 8s se barha kar 25s kar diya gaya hai taake test message kabhi timeout/fail na ho",
+    "Ubuntu WhatsApp Service Auto-Restart: Sync hote hi airnova-whatsapp service automatically restart ho kar aapka already-scanned WhatsApp session restore kar legi"
   ]
 }

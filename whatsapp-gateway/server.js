@@ -29,13 +29,19 @@ function cleanSessionId(raw) {
   return String(raw || "superadmin").replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "superadmin";
 }
 
-function formatPkJid(phone) {
+function formatPkDigits(phone) {
   let digits = String(phone || "").replace(/\D+/g, "");
   if (!digits) return null;
   if (digits.startsWith("00")) digits = digits.slice(2);
+  if (digits.startsWith("920") && digits.length === 13) digits = "92" + digits.slice(3);
   if (digits.startsWith("0") && digits.length === 11) digits = "92" + digits.slice(1);
   if (digits.length === 10 && digits.startsWith("3")) digits = "92" + digits;
-  return `${digits}@s.whatsapp.net`;
+  return digits;
+}
+
+function formatPkJid(phone) {
+  const digits = formatPkDigits(phone);
+  return digits ? `${digits}@s.whatsapp.net` : null;
 }
 
 async function startSession(sessionId) {
@@ -67,7 +73,12 @@ async function startSession(sessionId) {
       auth: state,
       logger: pino({ level: "silent" }),
       printQRInTerminal: false,
-      browser: ["AirNova ISP Portal", "Chrome", "1.0.0"]
+      browser: ["AirNova ISP Portal", "Chrome", "1.0.0"],
+      syncFullHistory: false,
+      markOnlineOnConnect: false,
+      connectTimeoutMs: 60000,
+      defaultQueryTimeoutMs: 60000,
+      keepAliveIntervalMs: 25000
     });
     entry.sock = sock;
 
@@ -83,7 +94,7 @@ async function startSession(sessionId) {
         entry.status = "connected";
         entry.qrDataUrl = null;
         entry.lastError = null;
-        entry.phone = sock.user && sock.user.id ? sock.user.id.split(":")[0] : null;
+        entry.phone = sock.user && sock.user.id ? sock.user.id.split(":")[0].split("@")[0] : null;
         entry.updatedAt = new Date().toISOString();
         console.log(`[WA:${id}] Connected (${entry.phone || "linked"})`);
       }
@@ -98,9 +109,9 @@ async function startSession(sessionId) {
           try { fs.rmSync(authDir, { recursive: true, force: true }); } catch (_) {}
           sessions.delete(id);
         } else {
-          console.log(`[WA:${id}] Connection closed (code ${code}), reconnecting in 5s...`);
+          console.log(`[WA:${id}] Connection closed (code ${code}), reconnecting in 3s...`);
           sessions.delete(id);
-          setTimeout(() => startSession(id), 5000);
+          setTimeout(() => startSession(id), 3000);
         }
       }
     });
@@ -164,17 +175,49 @@ app.post("/send", async (req, res) => {
   if (!phone || !message) {
     return res.status(400).json({ ok: false, error: "phone and message are required" });
   }
-  const entry = sessions.get(id);
-  if (!entry || entry.status !== "connected" || !entry.sock) {
-    return res.status(409).json({ ok: false, error: `WhatsApp session '${id}' is not connected. Scan QR first.` });
+  let entry = sessions.get(id);
+  // If requested session is momentarily reconnecting, wait up to 5 seconds
+  if (entry && entry.status === "connecting") {
+    const t0 = Date.now();
+    while (entry.status === "connecting" && Date.now() - t0 < 5000) {
+      await new Promise(r => setTimeout(r, 250));
+    }
   }
-  const jid = formatPkJid(phone);
-  if (!jid) return res.status(400).json({ ok: false, error: "Invalid phone number" });
+  // Fallback: if requested session is not connected, use any connected session
+  if (!entry || entry.status !== "connected" || !entry.sock) {
+    const fallback = Array.from(sessions.values()).find(s => s.status === "connected" && s.sock);
+    if (fallback) {
+      entry = fallback;
+    }
+  }
+  if (!entry || entry.status !== "connected" || !entry.sock) {
+    return res.status(409).json({ ok: false, error: `WhatsApp session '${id}' connected nahi hai — pehle QR Code scan karein.` });
+  }
+  const digits = formatPkDigits(phone);
+  if (!digits || digits.length < 10) {
+    return res.status(400).json({ ok: false, error: `Invalid mobile number: ${phone}` });
+  }
+  let targetJid = `${digits}@s.whatsapp.net`;
   try {
-    await entry.sock.sendMessage(jid, { text: message });
-    return res.json({ ok: true, sessionId: id, to: jid, sent: true });
+    // Verify & resolve canonical WhatsApp JID (handles Pakistani numbers & self-chat)
+    if (entry.phone && digits === entry.phone) {
+      targetJid = `${entry.phone}@s.whatsapp.net`;
+    } else if (typeof entry.sock.onWhatsApp === "function") {
+      const check = await entry.sock.onWhatsApp(digits);
+      if (Array.isArray(check) && check.length > 0) {
+        if (!check[0].exists) {
+          return res.status(400).json({ ok: false, error: `Number +${digits} WhatsApp par registered nahi hai.` });
+        }
+        if (check[0].jid) targetJid = check[0].jid;
+      }
+    }
+    const sentMsg = await entry.sock.sendMessage(targetJid, { text: message });
+    const msgId = sentMsg && sentMsg.key ? sentMsg.key.id : null;
+    console.log(`[WA:${entry.sessionId}] Sent message to ${targetJid} (id=${msgId || "-"})`);
+    return res.json({ ok: true, sessionId: entry.sessionId, to: targetJid, messageId: msgId, sent: true });
   } catch (err) {
-    return res.status(500).json({ ok: false, error: err.message });
+    console.error(`[WA:${entry.sessionId}] Send failed to ${targetJid}:`, err && err.message ? err.message : err);
+    return res.status(500).json({ ok: false, error: (err && err.message) ? err.message : "WhatsApp send failed" });
   }
 });
 
