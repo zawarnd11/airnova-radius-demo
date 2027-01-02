@@ -160,7 +160,7 @@
   let _suppressServerPush = false;
 
   function extractSharedState(st) {
-    const out = { _demoPurgedV1: true, _pkgsPostpaidV1: !!st._pkgsPostpaidV1, _pkgsPostpaidV2: !!st._pkgsPostpaidV2 };
+    const out = { _demoPurgedV1: true, _pkgsPostpaidV1: !!st._pkgsPostpaidV1, _pkgsPostpaidV2: !!st._pkgsPostpaidV2, _airnovaNasV1: !!st._airnovaNasV1 };
     SHARED_STATE_KEYS.forEach(k => {
       if (st[k] !== undefined) out[k] = st[k];
     });
@@ -209,6 +209,22 @@
     return true;
   }
 
+  function migrateAirnovaNas(st) {
+    if (!st) return false;
+    if (!Array.isArray(st.nasList)) st.nasList = [];
+    const exists = st.nasList.some(n => String(n.ip || "").trim() === "192.168.16.1");
+    if (!exists && !st._airnovaNasV1) {
+      const defNas = deepClone((window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.nasList) || []);
+      if (defNas.length) {
+        st.nasList.unshift(defNas[0]);
+      }
+      st._airnovaNasV1 = true;
+      return true;
+    }
+    st._airnovaNasV1 = true;
+    return false;
+  }
+
   async function syncPortalStateFromServer(initial) {
     if (!window.AIRNOVA_PHP_SESSION) return;
     try {
@@ -244,6 +260,11 @@
       if (!data.state._pkgsPostpaidV2 || hasOldDemoPkgs || !hasStarter10) {
         pkgsMigrated = migratePostpaidPackages(state, true);
       }
+      let nasMigrated = false;
+      if (!data.state._airnovaNasV1 && !state.nasList.some(n => String(n.ip || "").trim() === "192.168.16.1")) {
+        state._airnovaNasV1 = false;
+        nasMigrated = migrateAirnovaNas(state);
+      }
       if (Array.isArray(state.publicNotes)) {
         state.publicNotes = state.publicNotes.filter(n => n.id !== "NOTE-1" && !/Welcome to AirNova ISP Portal/i.test(String(n.title || "")));
       }
@@ -251,7 +272,7 @@
       _suppressServerPush = true;
       saveState();
       _suppressServerPush = false;
-      if (purgedServer || pkgsMigrated) {
+      if (purgedServer || pkgsMigrated || nasMigrated) {
         await pushPortalStateToServer();
       }
       renderHeader();
@@ -309,6 +330,7 @@
         }
         purgeDemoData(parsed);
         migratePostpaidPackages(parsed);
+        migrateAirnovaNas(parsed);
         // On mobile where header panel switcher is hidden, always show All Panels so mobile & desktop counts match
         if (typeof window !== "undefined" && window.innerWidth <= 768) {
           parsed.activePanel = "ALL";
@@ -319,6 +341,8 @@
     const fresh = buildInitialState();
     fresh._demoPurgedV1 = true;
     fresh._pkgsPostpaidV1 = true;
+    fresh._pkgsPostpaidV2 = true;
+    fresh._airnovaNasV1 = true;
     fresh.activePanel = "ALL";
     return applyPhpSession(fresh);
   }
@@ -3344,8 +3368,21 @@
             <input id="nasCustomModel" class="form-ctrl" placeholder="e.g. MikroTik CCR2004 / Custom Router" />
           </div>
           <div class="two-col">
-            <div><label class="form-label">CoA Port</label><input id="nasCoaPort" type="number" class="form-ctrl" value="3799" required /></div>
-            <div><label class="form-label">RADIUS Secret</label><input id="nasSecret" class="form-ctrl" value="airnova_radius_secret" required /></div>
+            <div><label class="form-label">Radius Secret *</label><input id="nasSecret" class="form-ctrl" value="123456" required /></div>
+            <div style="display:flex;align-items:flex-end;">
+              <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;font-size:12.5px;width:100%;cursor:pointer;">
+                <input type="checkbox" id="nasApiOn" checked />
+                <span><strong>Enable RouterOS API</strong></span>
+              </label>
+            </div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">NAS Username (RouterOS API)</label><input id="nasApiUser" class="form-ctrl" placeholder="zawarnd786" /></div>
+            <div><label class="form-label">NAS Password (RouterOS API)</label><input id="nasApiPass" class="form-ctrl" placeholder="••••••••" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">API Port *</label><input id="nasApiPort" type="number" class="form-ctrl" value="8728" required /></div>
+            <div><label class="form-label">Incoming Port (CoA) *</label><input id="nasCoaPort" type="number" class="form-ctrl" value="3799" required /></div>
           </div>
           <div class="two-col">
             <div>
@@ -3385,8 +3422,8 @@
         <div class="panel-header"><h3>EDIT NAS ROUTER — ${escAttr(n.name)}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.submitEditNas(event, '${n.id}')" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
           <div class="two-col">
+            <div><label class="form-label">NAS IP *</label><input id="editNasIp" class="form-ctrl" value="${escAttr(n.ip)}" required /></div>
             <div><label class="form-label">NAS Name *</label><input id="editNasName" class="form-ctrl" value="${escAttr(n.name)}" required /></div>
-            <div><label class="form-label">IP Address *</label><input id="editNasIp" class="form-ctrl" value="${escAttr(n.ip)}" required /></div>
           </div>
           <div class="two-col">
             <div>
@@ -3409,8 +3446,21 @@
             <input id="editNasCustomModel" class="form-ctrl" value="${escAttr(curVendor)}" placeholder="Enter custom router model" />
           </div>
           <div class="two-col">
-            <div><label class="form-label">CoA Port</label><input id="editNasCoaPort" type="number" class="form-ctrl" value="${n.coaPort || 3799}" required /></div>
-            <div><label class="form-label">RADIUS Secret</label><input id="editNasSecret" class="form-ctrl" value="${escAttr(n.secret || "airnova_radius_secret")}" required /></div>
+            <div><label class="form-label">Radius Secret *</label><input id="editNasSecret" class="form-ctrl" value="${escAttr(n.secret || "123456")}" required /></div>
+            <div style="display:flex;align-items:flex-end;">
+              <label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--an-border);border-radius:4px;background:#f8fafc;font-size:12.5px;width:100%;cursor:pointer;">
+                <input type="checkbox" id="editNasApiOn" ${n.apiEnabled !== false ? "checked" : ""} />
+                <span><strong>Enable RouterOS API</strong></span>
+              </label>
+            </div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">NAS Username *</label><input id="editNasApiUser" class="form-ctrl" value="${escAttr(n.apiUser || "")}" placeholder="zawarnd786" /></div>
+            <div><label class="form-label">NAS Password *</label><input id="editNasApiPass" class="form-ctrl" value="${escAttr(n.apiPass || "")}" placeholder="••••••••" /></div>
+          </div>
+          <div class="two-col">
+            <div><label class="form-label">API Port *</label><input id="editNasApiPort" type="number" class="form-ctrl" value="${n.apiPort || 8728}" required /></div>
+            <div><label class="form-label">Incoming Port (CoA) *</label><input id="editNasCoaPort" type="number" class="form-ctrl" value="${n.coaPort || 3799}" required /></div>
           </div>
           <div class="two-col">
             <div>
@@ -3427,7 +3477,7 @@
               </select>
             </div>
           </div>
-          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Save Changes</button></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;"><button type="button" onclick="AN.closeModal()" class="btn btn-outline">Cancel</button><button type="submit" class="btn btn-primary">Update NAS Settings</button></div>
         </form>
       `;
     } else if (type === "addPackage" || type === "editPackage") {
@@ -5276,11 +5326,22 @@
       const customVal = (document.getElementById("nasCustomModel") ? document.getElementById("nasCustomModel").value.trim() : "");
       const vendor = (brand === "Other" || modelVal === "__custom__") ? (customVal || "Custom NAS Router") : modelVal;
       const coaPort = Number(document.getElementById("nasCoaPort").value) || 3799;
-      const secret = document.getElementById("nasSecret").value.trim() || "airnova_radius_secret";
+      const secret = document.getElementById("nasSecret").value.trim() || "123456";
+      const apiEnabled = !!(document.getElementById("nasApiOn") && document.getElementById("nasApiOn").checked);
+      const apiUser = (document.getElementById("nasApiUser") ? document.getElementById("nasApiUser").value.trim() : "");
+      const apiPass = (document.getElementById("nasApiPass") ? document.getElementById("nasApiPass").value.trim() : "");
+      const apiPort = Number(document.getElementById("nasApiPort") ? document.getElementById("nasApiPort").value : 8728) || 8728;
       const type = document.getElementById("nasType").value || "Radius PPPoE";
       const status = document.getElementById("nasStatus").value || "Online";
-      state.nasList.push({ id: "NAS-" + nextNum, name, ip, brand, vendor, coaPort, secret, type, onlineSessions: 0, status });
+      state.nasList.push({ id: "NAS-" + nextNum, name, ip, brand, vendor, coaPort, secret, apiEnabled, apiUser, apiPass, apiPort, type, onlineSessions: 0, status });
       logActivity("NAS Routers", `Added NAS router ${name} (${vendor} — ${ip})`);
+      saveState();
+      if (window.AIRNOVA_PHP_SESSION) {
+        fetch("api/nas_packages.php", {
+          method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+          body: JSON.stringify({ entity: "nas", action: "create", nasname: ip, shortname: name, secret, ports: coaPort, type: "other", description: `${vendor} (API:${apiPort})` })
+        }).catch(() => {});
+      }
       closeModal(); renderMain(); toast(`NAS router ${name} (${vendor}) added`);
     },
     submitEditNas(e, nasId) {
@@ -5295,10 +5356,21 @@
       n.brand = brand;
       n.vendor = (brand === "Other" || modelVal === "__custom__") ? (customVal || "Custom NAS Router") : modelVal;
       n.coaPort = Number(document.getElementById("editNasCoaPort").value) || 3799;
-      n.secret = document.getElementById("editNasSecret").value.trim() || "airnova_radius_secret";
+      n.secret = document.getElementById("editNasSecret").value.trim() || "123456";
+      n.apiEnabled = !!(document.getElementById("editNasApiOn") && document.getElementById("editNasApiOn").checked);
+      n.apiUser = (document.getElementById("editNasApiUser") ? document.getElementById("editNasApiUser").value.trim() : "");
+      n.apiPass = (document.getElementById("editNasApiPass") ? document.getElementById("editNasApiPass").value.trim() : "");
+      n.apiPort = Number(document.getElementById("editNasApiPort") ? document.getElementById("editNasApiPort").value : 8728) || 8728;
       n.type = document.getElementById("editNasType").value || "Radius PPPoE";
       n.status = document.getElementById("editNasStatus").value || "Online";
       logActivity("NAS Routers", `Updated NAS router ${n.name} (${n.vendor} — ${n.ip})`);
+      saveState();
+      if (window.AIRNOVA_PHP_SESSION) {
+        fetch("api/nas_packages.php", {
+          method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin",
+          body: JSON.stringify({ entity: "nas", action: "create", nasname: n.ip, shortname: n.name, secret: n.secret, ports: n.coaPort, type: "other", description: `${n.vendor} (API:${n.apiPort})` })
+        }).catch(() => {});
+      }
       closeModal(); renderMain(); toast(`NAS router ${n.name} updated`);
     },
     deleteNas(nasId) {
@@ -5307,6 +5379,7 @@
       if (!confirm(`Delete NAS router "${n.name}" (${n.ip})?`)) return;
       state.nasList = state.nasList.filter(x => x.id !== nasId);
       logActivity("NAS Routers", `Deleted NAS router ${n.name} (${n.ip})`);
+      saveState();
       renderMain(); toast(`NAS router ${n.name} deleted`, "warning");
     },
     submitAddPackage(e) {
@@ -7538,7 +7611,7 @@
       toast("All 10 Postpaid Packages (Starter 10 to Corporate Giga 100) loaded & saved!");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.55";
+      const CURRENT_BUILD = "2027-01-02.56";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

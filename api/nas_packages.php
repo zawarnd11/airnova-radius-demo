@@ -63,6 +63,15 @@ if ($method === 'POST') {
         $desc = trim($body['description'] ?? 'MikroTik PPPoE');
         if (!$ip || !$short) json_response(['ok' => false, 'error' => 'nasname and shortname required'], 422);
 
+        $existing = $pdo->prepare('SELECT id FROM nas WHERE nasname = ? LIMIT 1');
+        $existing->execute([$ip]);
+        $row = $existing->fetch();
+        if ($row) {
+            $pdo->prepare('UPDATE nas SET shortname = ?, type = ?, ports = ?, secret = ?, description = ? WHERE id = ?')
+                ->execute([$short, $type, $port, $secret, $desc, (int)$row['id']]);
+            log_activity($user, 'NAS Routers', "Updated NAS router {$short} ({$ip})");
+            json_response(['ok' => true, 'id' => (int)$row['id'], 'updated' => 1], 200);
+        }
         $pdo->prepare('INSERT INTO nas (nasname, shortname, type, ports, secret, description) VALUES (?, ?, ?, ?, ?, ?)')
             ->execute([$ip, $short, $type, $port, $secret, $desc]);
         log_activity($user, 'NAS Routers', "Added NAS router {$short} ({$ip})");

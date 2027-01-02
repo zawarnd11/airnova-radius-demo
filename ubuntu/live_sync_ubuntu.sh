@@ -91,4 +91,37 @@ if [[ -n "${WA_CHANGED}" ]] && [[ -d "${APP_DIR}/whatsapp-gateway" ]]; then
   systemctl restart airnova-whatsapp || true
 fi
 
+# One-time idempotent registration of Airnova MikroTik NAS (192.168.16.1) in FreeRADIUS clients.conf + MySQL nas table
+if [[ -f /etc/freeradius/3.0/clients.conf ]] && ! grep -q "192.168.16.1" /etc/freeradius/3.0/clients.conf 2>/dev/null; then
+  cat >> /etc/freeradius/3.0/clients.conf <<'EOF'
+
+client airnova_mikrotik {
+    ipaddr = 192.168.16.1
+    secret = 123456
+    shortname = Airnova
+    nastype = other
+    require_message_authenticator = no
+}
+EOF
+  systemctl reload freeradius 2>/dev/null || systemctl restart freeradius 2>/dev/null || true
+  log "OK: Registered MikroTik NAS Airnova (192.168.16.1) in FreeRADIUS clients.conf"
+fi
+if [[ -f "${APP_DIR}/api/bootstrap.php" ]]; then
+  php -r '
+    require "'"${APP_DIR}"'/api/bootstrap.php";
+    try {
+      $pdo = db();
+      $st = $pdo->prepare("SELECT id FROM nas WHERE nasname = ? LIMIT 1");
+      $st->execute(["192.168.16.1"]);
+      if ($st->fetch()) {
+        $pdo->prepare("UPDATE nas SET shortname=?, secret=?, ports=?, type=?, description=? WHERE nasname=?")
+            ->execute(["Airnova", "123456", 3799, "other", "MikroTik RouterOS API (8728)", "192.168.16.1"]);
+      } else {
+        $pdo->prepare("INSERT INTO nas (nasname, shortname, type, ports, secret, description) VALUES (?, ?, ?, ?, ?, ?)")
+            ->execute(["192.168.16.1", "Airnova", "other", 3799, "123456", "MikroTik RouterOS API (8728)"]);
+      }
+    } catch (Throwable $e) {}
+  ' 2>/dev/null || true
+fi
+
 log "OK: Synced ${LOCAL_SHA:0:7} -> ${REMOTE_SHA:0:7} (0 customer downtime)"

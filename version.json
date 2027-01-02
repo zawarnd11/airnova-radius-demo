@@ -1,10 +1,10 @@
 {
-  "version": "2.8.0",
-  "build": "2027-01-02.55",
+  "version": "2.8.1",
+  "build": "2027-01-02.56",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "MikroTik NAS IP Pool Mode Enabled: RADIUS pool ke bajaye ab default 'MikroTik NAS Pool' set kar diya gaya hai — RADIUS Framed-Pool force nahi karega balke aapke MikroTik NAS ka apna IP Pool use hoga",
-    "Custom MikroTik Pool Name Input: Create / Edit Package me ab aap apna exact MikroTik /ip pool naam (jaise pppoe-pool1 ya expired-pool) khud type kar sakte hain ya MikroTik NAS Pool (Auto) par chor sakte hain"
+    "Airnova MikroTik NAS Auto-Configured: 192.168.16.1 (Airnova, Secret: 123456, RouterOS API: ON, Port 8728, Incoming/CoA Port: 3799) portal + Ubuntu FreeRADIUS clients.conf + MySQL nas table me auto-add kar diya gaya hai",
+    "RouterOS API Fields in NAS Modal: Add/Edit NAS Router me ab Enable RouterOS API, NAS Username, NAS Password, API Port (8728) aur Incoming Port (3799) sab available hain"
   ]
 }

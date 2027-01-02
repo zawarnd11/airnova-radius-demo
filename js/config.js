@@ -7,7 +7,7 @@ window.AIRNOVA_CONFIG = {
   brandName: "AirNova ISP",
   brandTagline: "RADIUS + IPTV",
   footerText: "Powered by AirNova Technologies",
-  appVersion: "2.8.0",
+  appVersion: "2.8.1",
   currency: "Rs.",
   defaultExpiryTime: "12:00",
   dealerName: "AirNova Main Dealer",
@@ -200,8 +200,25 @@ window.AIRNOVA_CONFIG = {
     }
   ],
 
-  // FreeRADIUS NAS / Router Catalog (Clean — add your real MikroTik/BNG routers)
-  nasList: [],
+  // FreeRADIUS NAS / Router Catalog (Airnova MikroTik NAS)
+  nasList: [
+    {
+      id: "NAS-1",
+      name: "Airnova",
+      ip: "192.168.16.1",
+      brand: "MikroTik",
+      vendor: "MikroTik RouterOS",
+      secret: "123456",
+      apiEnabled: true,
+      apiUser: "zawarnd786",
+      apiPass: "zawarnd@321",
+      apiPort: 8728,
+      coaPort: 3799,
+      type: "Radius PPPoE",
+      onlineSessions: 0,
+      status: "Online"
+    }
+  ],
 
   nasVendorModels: {
     "MikroTik": [
