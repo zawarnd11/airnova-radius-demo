@@ -187,7 +187,7 @@ if ($action === 'config') {
     $loaded = load_shared_state($pdo, $driver);
     $st = $loaded['state'];
     $brand = $st['brand']['name'] ?? 'AirNova Fiber';
-    $support = $st['waAutomation']['supportPhone'] ?? '0315-1700010';
+    $support = trim((string)($st['customerAppHelpline'] ?? ($sharedState['customerAppHelpline'] ?? ''))) ?: '0300-9058945';
     json_response([
         'ok'           => true,
         'brandName'    => $brand,
@@ -260,7 +260,7 @@ if ($action === 'profile') {
     $usage = compute_usage_gb($pdo, $cust);
     $daysLeft = calc_days_left($cust['expiry']);
     $brand = $sharedState['brand']['name'] ?? 'AirNova Fiber';
-    $support = $sharedState['waAutomation']['supportPhone'] ?? '0315-1700010';
+    $support = trim((string)($sharedState['customerAppHelpline'] ?? '')) ?: '0300-9058945';
 
     // Default WiFi values from linked ONU or customer record
     $defaultSsid24 = $cust['username'] . '_WiFi';

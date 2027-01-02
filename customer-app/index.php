@@ -491,9 +491,9 @@ declare(strict_types=1);
   (function () {
     "use strict";
     const API = "../api/customer_app.php";
-    let lang = localStorage.getItem("airnova_capp_lang") || "ur";
+    let lang = localStorage.getItem("airnova_capp_lang_v2") || "en";
     let screen = "loading"; // loading | login | home | wifi | success
-    let cfg = { brandName: "AirNova Fiber", supportPhone: "0315-1700010" };
+    let cfg = { brandName: "AirNova Fiber", supportPhone: "0300-9058945" };
     let data = null;
     let lastSaveResult = null;
     let deferredInstallPrompt = null;
@@ -602,14 +602,14 @@ declare(strict_types=1);
     }
 
     function waLink() {
-      let digits = String(cfg.supportPhone || "03151700010").replace(/\D+/g, "");
+      let digits = String(cfg.supportPhone || "03009058945").replace(/\D+/g, "");
       if (digits.startsWith("0") && digits.length === 11) digits = "92" + digits.slice(1);
-      return `https://wa.me/${digits}?text=${encodeURIComponent("Assalam-o-Alaikum, mujhe internet / WiFi me madad chahiye.")}`;
+      return `https://wa.me/${digits}?text=${encodeURIComponent("Assalam-o-Alaikum, I need help with my internet / WiFi.")}`;
     }
 
     function setLang(l) {
       lang = l;
-      localStorage.setItem("airnova_capp_lang", l);
+      localStorage.setItem("airnova_capp_lang_v2", l);
       render();
     }
 
