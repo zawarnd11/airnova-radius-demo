@@ -662,7 +662,9 @@ declare(strict_types=1);
             </div>
           </div>
           <button type="submit" id="cLoginBtn" class="btn-primary-app">${t("loginBtn")}</button>
-          ${deferredInstallPrompt ? `<button type="button" onclick="CAPP.installPwa()" class="btn-wa-support" style="background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8;">${t("installApp")}</button>` : ""}
+          <a href="AirNova-WiFi-App.apk" download="AirNova-WiFi-App.apk" class="btn-wa-support" style="background:#eff6ff;border-color:#bfdbfe;color:#1d4ed8;">
+            📲 ${lang === "ur" ? "اینڈرائیڈ ایپ ڈاؤن لوڈ کریں (APK)" : "Download Android APK"}
+          </a>
           <a href="${waLink()}" target="_blank" rel="noopener" class="btn-wa-support">
             💬 ${t("waSupport")} (${esc(cfg.supportPhone)})
           </a>

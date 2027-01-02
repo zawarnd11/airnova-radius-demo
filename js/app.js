@@ -674,6 +674,10 @@
         <span class="nav-btn-left">📱 Customer WiFi App</span>
         <span style="font-size:11px;opacity:0.85;">↗</span>
       </a>
+      <a href="customer-app/AirNova-WiFi-App.apk" download="AirNova-WiFi-App.apk" class="nav-btn" style="text-decoration:none;margin-top:4px;background:rgba(59,130,246,0.14);color:#bfdbfe;border:1px solid rgba(59,130,246,0.32);">
+        <span class="nav-btn-left">📲 Download Android APK</span>
+        <span style="font-size:11px;opacity:0.85;">↓</span>
+      </a>
     `;
 
     if (state.role === "admin") {
@@ -7508,7 +7512,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.45";
+      const CURRENT_BUILD = "2027-01-01.46";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

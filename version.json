@@ -1,12 +1,11 @@
 {
-  "version": "2.7.0",
-  "build": "2027-01-01.45",
+  "version": "2.7.1",
+  "build": "2027-01-01.46",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "NEW! AirNova Fiber Customer Mobile App (/customer-app/): کسٹمرز کے لیے الگ، آسان اور انسٹال ایبل (PWA) موبائل ایپ لائیو کر دی گئی ہے",
-    "RADIUS Login & Live Usage: کسٹمر اپنے RADIUS یوزرنیم اور پاسورڈ سے لاگ ان کر کے اپنا پیکج، باقی دن اور ڈیٹا یوزیج (Download / Upload GB) دیکھ سکتا ہے",
-    "1-Click Dual-Band WiFi Changer (2.4 GHz + 5 GHz): صرف ایک کلک پر دونوں بینڈز کا نام اور پاسورڈ ایک ساتھ تبدیل ہوتا ہے، سرور سے sync ہوتا ہے اور واٹس ایپ پر اردو کنفرمیشن میسج بھی جاتا ہے",
-    "Sidebar Quick Link: پورٹل کے سائیڈ بار میں '📱 Customer WiFi App' کا بٹن شامل کر دیا گیا ہے"
+    "Android APK Ready (customer-app/AirNova-WiFi-App.apk): AirNova Fiber Customer WiFi App ki signed Android .apk file bana kar live kar di gayi hai",
+    "1-Tap Download: Admin Portal sidebar aur Customer App login screen dono par '📲 Download Android APK' ka button add kar diya gaya hai",
+    "Easy Server Connect: APK install karne ke baad pehli dafa apna Ubuntu IP ya domain darj karein — app seedha aapke server ke Customer WiFi App se connect ho jayegi"
   ]
 }
