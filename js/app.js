@@ -160,7 +160,7 @@
   let _suppressServerPush = false;
 
   function extractSharedState(st) {
-    const out = { _demoPurgedV1: true };
+    const out = { _demoPurgedV1: true, _pkgsPostpaidV1: !!st._pkgsPostpaidV1 };
     SHARED_STATE_KEYS.forEach(k => {
       if (st[k] !== undefined) out[k] = st[k];
     });
@@ -193,6 +193,20 @@
     }, 250);
   }
 
+  const OLD_DEMO_PKG_CODES = new Set([
+    "DIS-12Mb-True", "DIS-15Mb-True", "DIS-25Mb-Pro", "DIS-50Mb-Ultra", "NET-20Mb-Only"
+  ]);
+
+  function migratePostpaidPackages(st) {
+    if (!st || st._pkgsPostpaidV1) return false;
+    const defaults = deepClone((window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.packages) || []);
+    const existing = Array.isArray(st.packages) ? st.packages : [];
+    const customOnly = existing.filter(p => !OLD_DEMO_PKG_CODES.has(String(p.code || "")) && !defaults.some(d => d.code === p.code));
+    st.packages = [...defaults, ...customOnly];
+    st._pkgsPostpaidV1 = true;
+    return true;
+  }
+
   async function syncPortalStateFromServer(initial) {
     if (!window.AIRNOVA_PHP_SESSION) return;
     try {
@@ -222,11 +236,12 @@
       });
       state._demoPurgedV1 = false;
       const purgedServer = purgeDemoData(state);
+      const pkgsMigrated = !data.state._pkgsPostpaidV1 && migratePostpaidPackages(state);
       if (typeof enforceRealOnlineStatus === "function") enforceRealOnlineStatus();
       _suppressServerPush = true;
       saveState();
       _suppressServerPush = false;
-      if (purgedServer) {
+      if (purgedServer || pkgsMigrated) {
         scheduleServerStatePush();
       }
       renderHeader();
@@ -283,6 +298,7 @@
           parsed._menuAccordionV2 = true;
         }
         purgeDemoData(parsed);
+        migratePostpaidPackages(parsed);
         // On mobile where header panel switcher is hidden, always show All Panels so mobile & desktop counts match
         if (typeof window !== "undefined" && window.innerWidth <= 768) {
           parsed.activePanel = "ALL";
@@ -292,6 +308,7 @@
     } catch (e) {}
     const fresh = buildInitialState();
     fresh._demoPurgedV1 = true;
+    fresh._pkgsPostpaidV1 = true;
     fresh.activePanel = "ALL";
     return applyPhpSession(fresh);
   }
@@ -2617,7 +2634,7 @@
                 return `
                   <tr>
                     <td><strong><code>${p.code}</code></strong><div style="font-size:11px;color:var(--an-muted);">${p.validityDays || 30} Days</div></td>
-                    <td><strong>${p.name}</strong></td>
+                    <td><strong>${p.name}</strong> <span class="badge badge-info" style="margin-left:4px;font-size:10.5px;">${p.billingType || "Postpaid"}</span></td>
                     <td><strong>↓ ${p.downMbps}M</strong> / ↑ ${p.upMbps}M</td>
                     <td style="font-size:12px;"><strong>${limitLabel}</strong></td>
                     <td style="font-size:12px;">${ipLabel}<div style="font-size:11px;color:var(--an-muted);">Pool: ${p.ipPool || "pppoe_pool_default"}</div><div style="font-size:10.5px;color:#b91c1c;">Exp: ${p.expiredPool || "expired_walled_garden"}</div></td>
@@ -7498,7 +7515,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.51";
+      const CURRENT_BUILD = "2027-01-02.52";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

@@ -1,10 +1,10 @@
 {
-  "version": "2.7.6",
-  "build": "2027-01-02.51",
+  "version": "2.7.7",
+  "build": "2027-01-02.52",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Instant Auto-Update Enabled (Admin Portal + Customer Android APK): index.php aur customer-app/index.php par Cache-Control no-store headers laga diye gaye hain taake har nayi update PC, Mobile aur installed Android APK par foran auto-update ho jaye",
-    "Clean Homepage & Customer App Live: Welcome banner removed, Helpline 03009058945, Dual-Band 2.4GHz + 5GHz cards side-by-side"
+    "10 New Postpaid Packages & IPTV Bundles Added: Starter 10 (10M), Basic 12 (12M), Standard 15 (15M), Home Plus 20 (20M), Family Pack 25 (25M), Most Popular 30 (30M), Pro Gamer 40 (40M), Ultra Fast 50 (50M), Extreme 70 (70M), Corporate Giga 100 (100M)",
+    "Postpaid Badge & Edit/Delete Support: Tamam packages RADIUS Packages & IPTV Bundles me Postpaid tag ke saath live sync ho jayenge — aap kisi bhi package ka rate ya IPTV plan Edit kar sakte hain"
   ]
 }
