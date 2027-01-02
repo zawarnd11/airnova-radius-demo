@@ -2650,7 +2650,7 @@
                     <td><strong>${p.name}</strong> <span class="badge badge-info" style="margin-left:4px;font-size:10.5px;">${p.billingType || "Postpaid"}</span></td>
                     <td><strong>↓ ${p.downMbps}M</strong> / ↑ ${p.upMbps}M</td>
                     <td style="font-size:12px;"><strong>${limitLabel}</strong></td>
-                    <td style="font-size:12px;">${ipLabel}<div style="font-size:11px;color:var(--an-muted);">Pool: ${p.ipPool || "pppoe_pool_default"}</div><div style="font-size:10.5px;color:#b91c1c;">Exp: ${p.expiredPool || "expired_walled_garden"}</div></td>
+                    <td style="font-size:12px;">${ipLabel}<div style="font-size:11px;color:var(--an-muted);">NAS Pool: ${p.ipPool || "MikroTik NAS Pool"}</div><div style="font-size:10.5px;color:#b91c1c;">Exp: ${p.expiredPool || "MikroTik Expired Pool"}</div></td>
                     <td style="font-size:12px;">Dealer: ${cur(p.dealerRate)}<div>Cust: <strong>${cur(p.customerRate)}</strong></div></td>
                     <td>${p.iptvBundled ? `<span class="badge badge-info">${p.iptvPlan}</span><div style="font-size:11px;color:var(--an-muted);">${p.iptvScreens || 1} Screen(s)</div>` : "Internet Only"}</td>
                     <td>
@@ -3435,14 +3435,15 @@
       const existing = isEdit ? (state.packages || []).find(x => x.code === param) : null;
       if (isEdit && !existing) return;
       const p = existing || {
-        code: "", name: "", downMbps: 35, upMbps: 20, volumeGb: 1250, unlimited: false,
-        fupSpeed: "2M/2M", staticIp: false, ipPool: (state.ipPools && state.ipPools[0] ? state.ipPools[0].name : "pppoe_pool_default"),
+        code: "", name: "", downMbps: 35, upMbps: 20, volumeGb: 1250, unlimited: true,
+        fupSpeed: "None", staticIp: false, ipPool: "MikroTik NAS Pool", expiredPool: "MikroTik Expired Pool",
         validityDays: 30, dealerRate: 2800, subDealerRate: 3100, customerRate: 3600,
         iptvBundled: true, iptvPlan: "", iptvScreens: 2
       };
       const AP = window.AIRNOVA_AREA_PERMS;
       const iptvPkgs = AP ? AP.getIptvPackages(state) : [];
-      const pools = Array.from(new Set([p.ipPool, ...(state.ipPools || []).map(x => x.name), "pppoe_pool_default", "static_ip_pool"].filter(Boolean)));
+      const pools = Array.from(new Set(["MikroTik NAS Pool", p.ipPool, ...(state.ipPools || []).map(x => x.name)].filter(Boolean)));
+      const expPools = Array.from(new Set(["MikroTik Expired Pool", "expired_pool", p.expiredPool, ...pools].filter(Boolean)));
       html = `
         <div class="panel-header"><h3>${isEdit ? `EDIT PACKAGE — ${p.code}` : "CREATE PACKAGE + IPTV BUNDLE"}</h3><button onclick="AN.closeModal()" class="icon-btn">✕</button></div>
         <form onsubmit="AN.${isEdit ? `submitEditPackage(event, '${p.code.replace(/'/g, "\\'")}')` : "submitAddPackage(event)"}" class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
@@ -3455,7 +3456,7 @@
           <div class="three-col">
             <div><label class="form-label">Download Speed (Mbps) *</label><input id="pkDown" type="number" min="1" class="form-ctrl" value="${p.downMbps || 35}" required /></div>
             <div><label class="form-label">Upload Speed (Mbps) *</label><input id="pkUp" type="number" min="1" class="form-ctrl" value="${p.upMbps || 20}" required /></div>
-            <div><label class="form-label">FUP Speed After Limit</label><input id="pkFup" class="form-ctrl" value="${p.fupSpeed || "2M/2M"}" placeholder="e.g. 2M/2M or None" /></div>
+            <div><label class="form-label">FUP Speed After Limit</label><input id="pkFup" class="form-ctrl" value="${p.fupSpeed || "None"}" placeholder="e.g. 2M/2M or None" /></div>
           </div>
 
           <div class="three-col" style="align-items:end;">
@@ -3472,7 +3473,7 @@
             <div>
               <label class="form-label">IP Type (Static / Dynamic) *</label>
               <select id="pkStaticIp" class="form-ctrl">
-                <option value="0" ${!p.staticIp ? "selected" : ""}>Dynamic Pool IP</option>
+                <option value="0" ${!p.staticIp ? "selected" : ""}>Dynamic Pool IP (MikroTik NAS)</option>
                 <option value="1" ${p.staticIp ? "selected" : ""}>Static IP Enabled</option>
               </select>
             </div>
@@ -3480,16 +3481,18 @@
 
           <div class="two-col">
             <div>
-              <label class="form-label">IP Pool (Framed-Pool)</label>
-              <select id="pkPool" class="form-ctrl">
-                ${pools.map(pl => `<option value="${pl}" ${p.ipPool === pl ? "selected" : ""}>${pl}</option>`).join("")}
-              </select>
+              <label class="form-label">MikroTik NAS IP Pool (apna MikroTik /ip pool naam likhein)</label>
+              <input id="pkPool" list="mtPoolSuggestions" class="form-ctrl" value="${p.ipPool || "MikroTik NAS Pool"}" placeholder="MikroTik NAS Pool (Auto) ya apna pool naam" />
+              <datalist id="mtPoolSuggestions">
+                ${pools.map(pl => `<option value="${pl}"></option>`).join("")}
+              </datalist>
             </div>
             <div>
-              <label class="form-label">Expired IP Pool (Expired-Pool)</label>
-              <select id="pkExpiredPool" class="form-ctrl">
-                ${Array.from(new Set(["expired_walled_garden", "expired_pool", "pool_expired_clients", ...pools, p.expiredPool].filter(Boolean))).map(pl => `<option value="${pl}" ${(p.expiredPool || "expired_walled_garden") === pl ? "selected" : ""}>${pl}</option>`).join("")}
-              </select>
+              <label class="form-label">MikroTik Expired IP Pool (optional)</label>
+              <input id="pkExpiredPool" list="mtExpPoolSuggestions" class="form-ctrl" value="${p.expiredPool || "MikroTik Expired Pool"}" placeholder="MikroTik Expired Pool ya apna pool naam" />
+              <datalist id="mtExpPoolSuggestions">
+                ${expPools.map(pl => `<option value="${pl}"></option>`).join("")}
+              </datalist>
             </div>
           </div>
 
@@ -7535,7 +7538,7 @@
       toast("All 10 Postpaid Packages (Starter 10 to Corporate Giga 100) loaded & saved!");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.54";
+      const CURRENT_BUILD = "2027-01-02.55";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

@@ -1,10 +1,10 @@
 {
-  "version": "2.7.9",
-  "build": "2027-01-02.54",
+  "version": "2.8.0",
+  "build": "2027-01-02.55",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Guaranteed 10 Postpaid Packages Install: Starter 10 (10M) se Corporate Giga 100 (100M) tak tamam 10 Postpaid packages ab auto-install + 1-click 'Load 10 Postpaid Packages' button ke saath Packages & Bundles me shamil hain",
-    "Live App Version Display: Sidebar footer me ab live installed version (2.7.9) show hota hai taake aapko foran pata chale ke update install ho chuki hai"
+    "MikroTik NAS IP Pool Mode Enabled: RADIUS pool ke bajaye ab default 'MikroTik NAS Pool' set kar diya gaya hai — RADIUS Framed-Pool force nahi karega balke aapke MikroTik NAS ka apna IP Pool use hoga",
+    "Custom MikroTik Pool Name Input: Create / Edit Package me ab aap apna exact MikroTik /ip pool naam (jaise pppoe-pool1 ya expired-pool) khud type kar sakte hain ya MikroTik NAS Pool (Auto) par chor sakte hain"
   ]
 }

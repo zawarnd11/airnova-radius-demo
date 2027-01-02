@@ -90,10 +90,18 @@ if ($method === 'POST') {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([$code, $title, $down, $up, $rateLimit, $days, $dRate, $cRate, $iptvBundled, $bqId, $bqName, $screens]);
 
-        // Also sync bandwidth limit to FreeRADIUS radgroupreply
+        // Sync bandwidth limit to FreeRADIUS radgroupreply
         $pdo->prepare("DELETE FROM radgroupreply WHERE groupname = ? AND attribute = 'Mikrotik-Rate-Limit'")->execute([$code]);
         $pdo->prepare("INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES (?, 'Mikrotik-Rate-Limit', '=', ?)")
             ->execute([$code, $rateLimit]);
+
+        // MikroTik NAS IP Pool handling: if blank or 'MikroTik NAS Pool', remove Framed-Pool so MikroTik uses its own /ppp profile pool
+        $framedPool = trim((string)($body['ip_pool'] ?? ''));
+        $pdo->prepare("DELETE FROM radgroupreply WHERE groupname = ? AND attribute = 'Framed-Pool'")->execute([$code]);
+        if ($framedPool !== '' && strcasecmp($framedPool, 'MikroTik NAS Pool') !== 0 && strcasecmp($framedPool, 'NAS Auto') !== 0) {
+            $pdo->prepare("INSERT INTO radgroupreply (groupname, attribute, op, value) VALUES (?, 'Framed-Pool', '=', ?)")
+                ->execute([$code, $framedPool]);
+        }
 
         log_activity($user, 'Packages', "Created package {$code} ({$rateLimit})");
         json_response(['ok' => true, 'id' => (int)$pdo->lastInsertId()], 201);
