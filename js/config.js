@@ -95,12 +95,8 @@ window.AIRNOVA_CONFIG = {
     }
   ],
 
-  // FreeRADIUS NAS / Router Catalog
-  nasList: [
-    { id: "NAS-1", name: "HW-ISB-09", ip: "45.249.11.243", brand: "Huawei", vendor: "Huawei BNG ME60", coaPort: 3799, type: "Radius PPPoE", onlineSessions: 642, status: "Online" },
-    { id: "NAS-2", name: "MT-RWP-01", ip: "103.255.4.12", brand: "MikroTik", vendor: "MikroTik CCR2216-1G-12XS-2XQ", coaPort: 3799, type: "Radius PPPoE", onlineSessions: 318, status: "Online" },
-    { id: "NAS-3", name: "MT-TRN-02", ip: "103.255.4.28", brand: "MikroTik", vendor: "MikroTik CCR1036-12G-4S", coaPort: 3799, type: "Radius PPPoE", onlineSessions: 144, status: "Online" }
-  ],
+  // FreeRADIUS NAS / Router Catalog (Clean — add your real MikroTik/BNG routers)
+  nasList: [],
 
   nasVendorModels: {
     "MikroTik": [

@@ -68,6 +68,173 @@
     };
   }
 
+  const SHARED_STATE_KEYS = [
+    "customers", "nasList", "olts", "onus", "unconfiguredOnus", "ponPorts",
+    "ipPools", "popVlans", "staticIps", "packages", "ispPanels", "chromePanelBridge",
+    "iptvConfig", "iptvSyncLogs", "accountingLedger", "activityLogs", "invalidLogins",
+    "staff", "publicNotes", "whatsappAutomation", "whatsappLogs",
+    "brand", "superAdminSettings", "dealerSettings", "subDealerSettings", "alertSettings"
+  ];
+  const DEMO_USERNAMES = new Set([
+    "hamza_3011", "bilal_4022", "usman_5033", "zainab_6044",
+    "sana_7055", "farhan_8066", "hina_9077", "tariq_1088"
+  ]);
+  const DEMO_NAS_NAMES = new Set(["HW-ISB-09", "MT-RWP-01", "MT-TRN-02"]);
+  const DEMO_NAS_IPS   = new Set(["45.249.11.243", "103.255.4.12", "103.255.4.28"]);
+  const DEMO_OLT_NAMES = new Set(["OLT-TRN-HW01", "OLT-RWP-ZTE01", "OLT-GLR-VSOL1"]);
+  const DEMO_OLT_IPS   = new Set(["10.10.1.10", "10.10.1.12", "10.10.1.15"]);
+  const DEMO_ONU_IDS   = new Set(["ONU-1","ONU-2","ONU-3","ONU-4","ONU-5","ONU-6","ONU-7","ONU-8","ONU-9","ONU-10","ONU-11","ONU-12","ONU-13"]);
+  const DEMO_UNCFG_IDS = new Set(["UNCFG-1","UNCFG-2"]);
+  const DEMO_POOL_NAMES = new Set(["pppoe_pool_isb","pppoe_pool_rwp","public_static_pool","expired_walled_garden"]);
+  const DEMO_POP_NAMES  = new Set(["Tarnol Main POP","Saddar Commercial POP","Golra & G-13 POP","Bahria Phase 4 POP"]);
+
+  function purgeDemoData(st) {
+    if (!st || st._demoPurgedV1) return false;
+    let changed = false;
+    if (Array.isArray(st.customers)) {
+      const before = st.customers.length;
+      st.customers = st.customers.filter(c => !DEMO_USERNAMES.has(String(c.username || "").toLowerCase()));
+      if (st.customers.length !== before) changed = true;
+    }
+    if (Array.isArray(st.nasList)) {
+      const before = st.nasList.length;
+      st.nasList = st.nasList.filter(n => !DEMO_NAS_NAMES.has(String(n.name || "")) && !DEMO_NAS_IPS.has(String(n.ip || "")));
+      if (st.nasList.length !== before) changed = true;
+    }
+    if (Array.isArray(st.olts)) {
+      const before = st.olts.length;
+      st.olts = st.olts.filter(o => !DEMO_OLT_NAMES.has(String(o.name || "")) && !DEMO_OLT_IPS.has(String(o.ip || "")));
+      if (st.olts.length !== before) changed = true;
+    }
+    if (Array.isArray(st.onus)) {
+      const before = st.onus.length;
+      st.onus = st.onus.filter(o => !DEMO_ONU_IDS.has(String(o.id || "")) && !DEMO_OLT_NAMES.has(String(o.olt || "")));
+      if (st.onus.length !== before) changed = true;
+    }
+    if (Array.isArray(st.unconfiguredOnus)) {
+      const before = st.unconfiguredOnus.length;
+      st.unconfiguredOnus = st.unconfiguredOnus.filter(o => !DEMO_UNCFG_IDS.has(String(o.id || "")) && !DEMO_OLT_NAMES.has(String(o.olt || "")));
+      if (st.unconfiguredOnus.length !== before) changed = true;
+    }
+    if (Array.isArray(st.ponPorts)) {
+      const before = st.ponPorts.length;
+      st.ponPorts = st.ponPorts.filter(p => !DEMO_OLT_NAMES.has(String(p.olt || "")));
+      if (st.ponPorts.length !== before) changed = true;
+    }
+    if (Array.isArray(st.ipPools)) {
+      const before = st.ipPools.length;
+      st.ipPools = st.ipPools.filter(p => !DEMO_POOL_NAMES.has(String(p.name || "")));
+      if (st.ipPools.length !== before) changed = true;
+    }
+    if (Array.isArray(st.popVlans)) {
+      const before = st.popVlans.length;
+      st.popVlans = st.popVlans.filter(p => !DEMO_POP_NAMES.has(String(p.name || "")));
+      if (st.popVlans.length !== before) changed = true;
+    }
+    if (Array.isArray(st.staticIps)) {
+      const before = st.staticIps.length;
+      st.staticIps = st.staticIps.filter(s => !DEMO_USERNAMES.has(String(s.username || "").toLowerCase()));
+      if (st.staticIps.length !== before) changed = true;
+    }
+    if (Array.isArray(st.invalidLogins)) {
+      st.invalidLogins = st.invalidLogins.filter(l => !DEMO_USERNAMES.has(String(l.username || "").toLowerCase()));
+    }
+    if (Array.isArray(st.iptvSyncLogs)) {
+      st.iptvSyncLogs = st.iptvSyncLogs.filter(l => !DEMO_USERNAMES.has(String(l.customer || "").toLowerCase()) && l.customer !== "ALL");
+    }
+    if (Array.isArray(st.accountingLedger)) {
+      st.accountingLedger = st.accountingLedger.filter(l => !["DEP-9042","TRF-8811","REN-7745","REN-7710"].includes(String(l.ref || "")));
+    }
+    if (Array.isArray(st.activityLogs)) {
+      st.activityLogs = st.activityLogs.filter(l => !/hamza_3011|usman_5033|sana_7055|DEP-9042/i.test(String(l.action || "")));
+    }
+    if (st.selectedCustomerId && Array.isArray(st.customers) && !st.customers.some(c => c.id === st.selectedCustomerId)) {
+      st.selectedCustomerId = st.customers[0] ? st.customers[0].id : null;
+    }
+    st._demoPurgedV1 = true;
+    return changed;
+  }
+
+  let _serverStateRev = 0;
+  let _pushStateTimer = null;
+  let _suppressServerPush = false;
+
+  function extractSharedState(st) {
+    const out = { _demoPurgedV1: true };
+    SHARED_STATE_KEYS.forEach(k => {
+      if (st[k] !== undefined) out[k] = st[k];
+    });
+    return out;
+  }
+
+  async function pushPortalStateToServer() {
+    if (!window.AIRNOVA_PHP_SESSION) return;
+    try {
+      const res = await fetch("api/portal_state.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ state: extractSharedState(state) })
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.ok && typeof data.rev === "number") {
+        _serverStateRev = data.rev;
+      }
+    } catch (_) {}
+  }
+
+  function scheduleServerStatePush() {
+    if (!window.AIRNOVA_PHP_SESSION || _suppressServerPush) return;
+    if (_pushStateTimer) clearTimeout(_pushStateTimer);
+    _pushStateTimer = setTimeout(() => {
+      _pushStateTimer = null;
+      pushPortalStateToServer();
+    }, 250);
+  }
+
+  async function syncPortalStateFromServer(initial) {
+    if (!window.AIRNOVA_PHP_SESSION) return;
+    try {
+      const res = await fetch(`api/portal_state.php?t=${Date.now()}`, { cache: "no-store", credentials: "same-origin" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!data || !data.ok) return;
+      if (data.rev === 0 || !data.state) {
+        // Server has no shared state yet — seed it once with our cleaned live state
+        if (initial) {
+          await pushPortalStateToServer();
+        }
+        return;
+      }
+      if (!initial && data.rev <= _serverStateRev) return;
+      // Avoid interrupting user while typing in a form/modal on background polls
+      if (!initial) {
+        const ae = document.activeElement;
+        const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/i.test(ae.tagName);
+        const modalOpen = !!document.querySelector("#modalOverlay.open");
+        const inFormView = ["addCustomer", "editCustomer", "bulkCreate", "settings"].includes(state.view);
+        if (typing || modalOpen || inFormView) return;
+      }
+      _serverStateRev = data.rev;
+      SHARED_STATE_KEYS.forEach(k => {
+        if (data.state[k] !== undefined) state[k] = data.state[k];
+      });
+      state._demoPurgedV1 = false;
+      const purgedServer = purgeDemoData(state);
+      if (typeof enforceRealOnlineStatus === "function") enforceRealOnlineStatus();
+      _suppressServerPush = true;
+      saveState();
+      _suppressServerPush = false;
+      if (purgedServer) {
+        scheduleServerStatePush();
+      }
+      renderHeader();
+      renderSidebar();
+      renderMain();
+    } catch (_) {}
+  }
+
   let state = loadState();
 
   function loadState() {
@@ -78,7 +245,8 @@
         const cfg = window.AIRNOVA_CONFIG || {};
         const seed = window.AIRNOVA_SEED_DATA || {};
         if (!parsed.superAdmins || !parsed.superAdmins.length) parsed.superAdmins = deepClone(seed.superAdmins || []);
-        if (!parsed.dealers || !parsed.dealers.length) parsed.dealers = deepClone(seed.dealers || []);
+        if (!parsed.dealers) parsed.dealers = deepClone(seed.dealers || []);
+        if (!parsed.subDealers) parsed.subDealers = deepClone(seed.subDealers || []);
         if (!parsed.revealedPasswords) parsed.revealedPasswords = {};
         (parsed.subDealers || []).forEach((sd, idx) => {
           if (!sd.id) sd.id = "SD-" + (idx + 1);
@@ -114,10 +282,18 @@
           parsed.expandedMenus = { hrm: false, dealer: false, network: false, olt: false, monitoring: false, customer: false, bulk: false, accounting: false, settings: false };
           parsed._menuAccordionV2 = true;
         }
+        purgeDemoData(parsed);
+        // On mobile where header panel switcher is hidden, always show All Panels so mobile & desktop counts match
+        if (typeof window !== "undefined" && window.innerWidth <= 768) {
+          parsed.activePanel = "ALL";
+        }
         return applyPhpSession(parsed);
       }
     } catch (e) {}
-    return applyPhpSession(buildInitialState());
+    const fresh = buildInitialState();
+    fresh._demoPurgedV1 = true;
+    fresh.activePanel = "ALL";
+    return applyPhpSession(fresh);
   }
 
   function applyPhpSession(st) {
@@ -140,6 +316,7 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {}
+    scheduleServerStatePush();
   }
 
   function applyBrandTheme() {
@@ -7267,7 +7444,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.39";
+      const CURRENT_BUILD = "2027-01-01.40";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
@@ -7458,6 +7635,10 @@
     renderMain();
     const loader = document.getElementById("anPageLoader");
     if (loader) setTimeout(() => loader.classList.add("hidden"), 120);
+    if (window.AIRNOVA_PHP_SESSION) {
+      syncPortalStateFromServer(true);
+      setInterval(() => syncPortalStateFromServer(false), 10000);
+    }
     if (window.AIRNOVA_PHP_SESSION && window.AN && window.AN.refreshChromePanelStatus) {
       window.AN.refreshChromePanelStatus(true);
       setInterval(() => window.AN.refreshChromePanelStatus(true), 10000);

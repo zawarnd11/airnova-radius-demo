@@ -1,12 +1,11 @@
 {
-  "version": "2.6.6",
-  "build": "2027-01-01.39",
+  "version": "2.6.7",
+  "build": "2027-01-01.40",
   "title": "What's New in AirNova ISP Portal",
-  "released_at": "01 Jan 2027",
+  "released_at": "02 Jan 2027",
   "changes": [
-    "Fixed Repeated Update Popup: Update click karne ke baad What's New message bar-bar show nahi hoga aur badge automatically 0 ho jayega",
-    "Header Notification Bell Icon: Header me clean Bell icon add kar diya gaya hai — saari portal updates, release notes aur notices ab Bell icon me show honge",
-    "Clean Header: 'PHP Live' badge aur 'Super Admin / Dealer / Sub-Dealer' role switcher buttons hide kar diye gaye hain",
-    "Clean Mobile Header: Mobile view par header ka panel navigation bhi hide kar diya gaya hai taake mobile homepage bilkul saaf nazar aaye"
+    "Desktop & Mobile Real-Time Sync Fix (api/portal_state.php): Ab Desktop aur Mobile homepage par bilkul same live users aur stats show honge — har change automatically server database me sync hota hai",
+    "All Demo Data Deleted: Saare demo customers, demo OLTs, demo ONUs, demo PON ports, aur demo MikroTik / Huawei NAS routers delete kar diye gaye hain — aapke real users aur devices safe rahenge",
+    "Mobile Panel Filter Sync: Mobile homepage par hidden panel filter reset kar diya gaya hai taake Desktop aur Mobile count hamesha 100% match karein"
   ]
 }
