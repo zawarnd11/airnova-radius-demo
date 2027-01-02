@@ -669,6 +669,11 @@
           ${!isSub ? `<button onclick="AN.navigate('alertsBackup')" class="${state.view === "alertsBackup" ? "active" : ""}">6. Alerts &amp; Daily Email Backup</button>` : ""}
           ${!isSub ? `<button onclick="AN.navigate('whatsappAutomation')" class="${state.view === "whatsappAutomation" ? "active" : ""}">7. WhatsApp Expiry &amp; Delivery Report</button>` : ""}
         </div>` : ""}
+
+      <a href="customer-app/" target="_blank" rel="noopener" class="nav-btn" style="text-decoration:none;margin-top:6px;background:rgba(16,185,129,0.14);color:#a7f3d0;border:1px solid rgba(16,185,129,0.32);">
+        <span class="nav-btn-left">📱 Customer WiFi App</span>
+        <span style="font-size:11px;opacity:0.85;">↗</span>
+      </a>
     `;
 
     if (state.role === "admin") {
@@ -7503,7 +7508,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.44";
+      const CURRENT_BUILD = "2027-01-01.45";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
