@@ -239,7 +239,27 @@
         }
         return;
       }
-      if (!initial && data.rev <= _serverStateRev) return;
+      if (!initial && data.rev <= _serverStateRev) {
+        // Still apply live FreeRADIUS radacct Online/Offline, Framed-IP & MAC updates!
+        if (Array.isArray(data.state.customers) && Array.isArray(state.customers)) {
+          const liveMap = new Map(data.state.customers.map(c => [String(c.username || "").toLowerCase(), c]));
+          let statusChanged = false;
+          state.customers.forEach(c => {
+            const lc = liveMap.get(String(c.username || "").toLowerCase());
+            if (!lc) return;
+            if (c.networkStatus !== lc.networkStatus) { c.networkStatus = lc.networkStatus; statusChanged = true; }
+            if (lc.framedIp && c.framedIp !== lc.framedIp) { c.framedIp = lc.framedIp; statusChanged = true; }
+            if (lc.mac && lc.mac !== "Not Bound" && c.mac !== lc.mac) { c.mac = lc.mac; statusChanged = true; }
+          });
+          if (statusChanged) {
+            const ae = document.activeElement;
+            const typing = ae && /^(INPUT|TEXTAREA|SELECT)$/i.test(ae.tagName);
+            const modalOpen = !!document.querySelector("#modalOverlay.open");
+            if (!typing && !modalOpen) renderMain();
+          }
+        }
+        return;
+      }
       // Avoid interrupting user while typing in a form/modal on background polls
       if (!initial) {
         const ae = document.activeElement;
@@ -7611,7 +7631,7 @@
       toast("All 10 Postpaid Packages (Starter 10 to Corporate Giga 100) loaded & saved!");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.56";
+      const CURRENT_BUILD = "2027-01-02.57";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

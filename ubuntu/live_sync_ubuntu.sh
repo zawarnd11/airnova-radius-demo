@@ -122,6 +122,7 @@ if [[ -f "${APP_DIR}/api/bootstrap.php" ]]; then
       }
     } catch (Throwable $e) {}
   ' 2>/dev/null || true
+  php "${APP_DIR}/api/portal_state.php" --sync-radius >> "${LOG_FILE}" 2>&1 || true
 fi
 
 log "OK: Synced ${LOCAL_SHA:0:7} -> ${REMOTE_SHA:0:7} (0 customer downtime)"

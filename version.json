@@ -1,10 +1,10 @@
 {
-  "version": "2.8.1",
-  "build": "2027-01-02.56",
+  "version": "2.8.2",
+  "build": "2027-01-02.57",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Airnova MikroTik NAS Auto-Configured: 192.168.16.1 (Airnova, Secret: 123456, RouterOS API: ON, Port 8728, Incoming/CoA Port: 3799) portal + Ubuntu FreeRADIUS clients.conf + MySQL nas table me auto-add kar diya gaya hai",
-    "RouterOS API Fields in NAS Modal: Add/Edit NAS Router me ab Enable RouterOS API, NAS Username, NAS Password, API Port (8728) aur Incoming Port (3799) sab available hain"
+    "CRITICAL FIX — Live FreeRADIUS SQL Bridge (api/portal_state.php): Portal ke tamam customers (jaise 'airnova'), passwords, packages (Mikrotik-Rate-Limit) aur expiry ab foran real FreeRADIUS MySQL tables (radcheck, radusergroup, radgroupreply, nas) me sync hote hain taake MikroTik PPPoE foran authenticate kar sake",
+    "Live Online Status from FreeRADIUS radacct: Jaise hi user MikroTik par connect hota hai, uska Online status, Framed IPv4 aur MAC address har 10 second me real radacct table se auto-update hota hai"
   ]
 }
