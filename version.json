@@ -1,11 +1,9 @@
 {
-  "version": "2.6.10",
-  "build": "2027-01-01.43",
+  "version": "2.6.11",
+  "build": "2027-01-01.44",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Fixed WhatsApp 'bad-request' Error: WhatsApp Gateway library @whiskeysockets/baileys ko purane v6.7 se latest v7.4.0 (LID & 2026/2027 WhatsApp protocol support) par upgrade kar diya gaya hai",
-    "Safe JID Lookup Fallback: onWhatsApp() lookup ko alag try/catch me rakha gaya hai taake lookup error ki wajah se sendMessage kabhi abort na ho",
-    "Auto Upgrade on Ubuntu: Ubuntu live-sync khud npm install aur airnova-whatsapp service restart kar dega (45-60 seconds baad test message dobara bhejein)"
+    "Urdu WhatsApp Phone Number Direction Fix: اردو واٹس ایپ میسجز میں موبائل نمبر (مثلاً 0315-1700010)، یوزرنیم، پاسورڈ اور ایکسپائری ڈیٹ پر Unicode LTR Isolate لگا دیا گیا ہے تاکہ موبائل نمبر کبھی الٹا نہ دکھے"
   ]
 }

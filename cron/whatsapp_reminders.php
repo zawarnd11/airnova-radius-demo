@@ -65,9 +65,11 @@ foreach ($st->fetchAll() as $c) {
     $diffDays = (int)$today->diff($exp)->format('%r%a');
     if (!in_array($diffDays, [7, 3, 1, 0], true)) continue;
 
+    $ltr = static fn($v) => "\u{2066}\u{200E}" . trim((string)$v) . "\u{200E}\u{2069}";
+    $supportPhone = !empty($cfg['supportPhone']) ? $cfg['supportPhone'] : '0300-1110001';
     $msg = str_replace(
-        ['{name}', '{username}', '{package}', '{expiry}', '{brand}'],
-        [$c['full_name'] ?: $c['username'], $c['username'], $c['pkg_code'] ?: 'Fiber Internet', $c['expiration_at'], 'AirNova ISP'],
+        ['{name}', '{username}', '{package}', '{expiry}', '{brand}', '{support_phone}'],
+        [$c['full_name'] ?: $c['username'], $ltr($c['username']), $ltr($c['pkg_code'] ?: 'Fiber Internet'), $ltr($c['expiration_at']), 'AirNova ISP', $ltr($supportPhone)],
         $templates[$diffDays]
     );
 
@@ -75,7 +77,7 @@ foreach ($st->fetchAll() as $c) {
     curl_setopt_array($ch, [
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_POST => true,
-        CURLOPT_TIMEOUT => 6,
+        CURLOPT_TIMEOUT => 20,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
         CURLOPT_POSTFIELDS => json_encode([
             'sessionId' => $sessionId,

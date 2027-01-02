@@ -3058,15 +3058,19 @@ window.AIRNOVA_NET_VIEWS = {
   formatWaMessage(tpl, cust, state) {
     const wa = this.ensureWaAutomation(state);
     const brand = (state.brand && state.brand.name) ? state.brand.name : "AirNova ISP";
+    const ltr = (v) => {
+      const s = String(v == null ? "" : v).trim();
+      return s ? `\u2066\u200E${s}\u200E\u2069` : "";
+    };
     const map = {
       "{name}": (cust && cust.name) || "کسٹمر",
-      "{username}": (cust && cust.username) || "",
-      "{password}": (cust && cust.password) || "",
-      "{package}": (cust && cust.pkg) || "فائبر انٹرنیٹ",
-      "{expiry}": (cust && cust.expiry) || "N/A",
+      "{username}": ltr((cust && cust.username) || ""),
+      "{password}": ltr((cust && cust.password) || ""),
+      "{package}": ltr((cust && cust.pkg) || "فائبر انٹرنیٹ"),
+      "{expiry}": ltr((cust && cust.expiry) || "N/A"),
       "{panel}": (cust && cust.panelName) || "Local RADIUS",
       "{brand}": brand,
-      "{support_phone}": wa.supportPhone || "0300-1110001"
+      "{support_phone}": ltr(wa.supportPhone || "0300-1110001")
     };
     let out = String(tpl || "");
     Object.keys(map).forEach(k => { out = out.split(k).join(map[k]); });
