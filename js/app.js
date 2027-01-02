@@ -72,7 +72,7 @@
     "customers", "nasList", "olts", "onus", "unconfiguredOnus", "ponPorts",
     "ipPools", "popVlans", "staticIps", "packages", "ispPanels", "chromePanelBridge",
     "iptvConfig", "iptvSyncLogs", "accountingLedger", "activityLogs", "invalidLogins",
-    "staff", "publicNotes", "whatsappAutomation", "whatsappLogs",
+    "staff", "publicNotes", "waAutomation", "waDeliveryLogs",
     "brand", "superAdminSettings", "dealerSettings", "subDealerSettings", "alertSettings"
   ];
   const DEMO_USERNAMES = new Set([
@@ -7209,8 +7209,67 @@
     async testWaAutomation() {
       const wa = window.AIRNOVA_NET_VIEWS.ensureWaAutomation(state);
       const phone = wa.supportPhone || "0300-1110001";
-      const sample = { name: "Test Customer", username: "test_user", password: "demo1234", pkg: "DIS-25Mb-Pro", expiry: "08 JAN 2027 12:00", panelName: "Local RADIUS", mobile: phone };
+      const sample = { name: "ٹیسٹ کسٹمر", username: "test_user", password: "demo1234", pkg: "DIS-25Mb-Pro", expiry: "08 JAN 2027 12:00", panelName: "Local RADIUS", mobile: phone };
       const res = await this.dispatchWhatsAppMessage("welcome", sample);
+      toast(`Test WhatsApp (${phone}): ${res.status} — ${res.detail}`, res.status === "FAILED" ? "warning" : "");
+    },
+    fillWaTestTemplate(key) {
+      const nv = window.AIRNOVA_NET_VIEWS;
+      const wa = nv.ensureWaAutomation(state);
+      const box = document.getElementById("waTestMsg");
+      if (!box) return;
+      const brand = (state.brand && state.brand.name) ? state.brand.name : "AirNova ISP";
+      if (key === "custom") {
+        box.value = `السلام علیکم! یہ ${brand} کی طرف سے واٹس ایپ API کا ٹیسٹ میسج ہے۔ اگر آپ کو یہ میسج موصول ہو گیا ہے تو آپ کا واٹس ایپ سسٹم بالکل درست کام کر رہا ہے۔ شکریہ!`;
+        return;
+      }
+      const sample = {
+        name: "ٹیسٹ کسٹمر",
+        username: "test_user",
+        password: "demo1234",
+        pkg: "25 Mbps Fiber",
+        expiry: "09 JAN 2027 12:00",
+        panelName: "Local RADIUS"
+      };
+      const raw = (wa.templates && wa.templates[key]) || nv.DEFAULT_WA_TEMPLATES[key] || "";
+      box.value = nv.formatWaMessage(raw, sample, state);
+    },
+    async sendCustomWaTest(e) {
+      e.preventDefault();
+      const phoneEl = document.getElementById("waTestPhone");
+      const msgEl = document.getElementById("waTestMsg");
+      const tplEl = document.getElementById("waTestTpl");
+      const resEl = document.getElementById("waTestResult");
+      const btn = document.getElementById("waTestSendBtn");
+      const phone = phoneEl ? phoneEl.value.trim() : "";
+      const msg = msgEl ? msgEl.value.trim() : "";
+      const tplKey = (tplEl && tplEl.value) || "test";
+      if (!phone || !msg) {
+        toast("برائے مہربانی موبائل نمبر اور میسج دونوں درج کریں", "warning");
+        return;
+      }
+      if (btn) { btn.disabled = true; btn.textContent = "⏳ بھیجا جا رہا ہے..."; }
+      if (resEl) { resEl.style.color = "#1d4ed8"; resEl.textContent = "⏳ واٹس ایپ میسج بھیجا جا رہا ہے..."; }
+      const sample = { name: "Test Message", username: "test", mobile: phone };
+      const res = await this.dispatchWhatsAppMessage(tplKey === "custom" ? "test" : tplKey, sample, msg);
+      // Re-fetch elements since dispatchWhatsAppMessage may re-render the page
+      const resElAfter = document.getElementById("waTestResult");
+      const phoneAfter = document.getElementById("waTestPhone");
+      const msgAfter = document.getElementById("waTestMsg");
+      if (phoneAfter) phoneAfter.value = phone;
+      if (msgAfter) msgAfter.value = msg;
+      if (resElAfter) {
+        if (res.status === "DELIVERED") {
+          resElAfter.style.color = "#15803d";
+          resElAfter.textContent = `✅ کامیابی! ٹیسٹ میسج (${phone}) پر بھیج دیا گیا ہے۔`;
+        } else if (res.status === "QUEUED") {
+          resElAfter.style.color = "#b45309";
+          resElAfter.textContent = `⚠ گیٹ وے آف لائن ہے: ${res.detail}`;
+        } else {
+          resElAfter.style.color = "#b91c1c";
+          resElAfter.textContent = `❌ میسج نہیں جا سکا (${phone}): ${res.detail}`;
+        }
+      }
       toast(`Test WhatsApp (${phone}): ${res.status} — ${res.detail}`, res.status === "FAILED" ? "warning" : "");
     },
     async runWaExpiryRemindersNow() {
@@ -7444,7 +7503,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-01.40";
+      const CURRENT_BUILD = "2027-01-01.41";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {

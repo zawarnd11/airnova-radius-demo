@@ -16,10 +16,10 @@ $gatewayUrl = rtrim(getenv('AIRNOVA_WA_GATEWAY') ?: 'http://127.0.0.1:3099', '/'
 $sessionId = getenv('AIRNOVA_WA_SESSION') ?: 'superadmin';
 
 $templates = [
-    7 => "Assalam-o-Alaikum {name}, aapka internet package ({package}) 7 din baad ({expiry}) ko expire ho jayega. Baraye meharbani waqt par renew karwa lein. — AirNova ISP",
-    3 => "Reminder: {name} ({username}), aapka internet package ({package}) sirf 3 din me ({expiry}) ko expire hone wala hai. Recharge karwayein. — AirNova ISP",
-    1 => "Urgent Reminder: {name} ({username}), aapka internet kal ({expiry}) ko expire ho jayega! Fauri renew karwayein. — AirNova ISP",
-    0 => "Assalam-o-Alaikum {name} ({username}), aapka internet package aaj ({expiry}) ko EXPIRE ho gaya hai. Internet chalu karwane ke liye dealer se rabta karein. — AirNova ISP",
+    7 => "السلام علیکم {name}، آپ کا انٹرنیٹ پیکج ({package}) 7 دن بعد ({expiry}) کو ایکسپائر ہو جائے گا۔ برائے مہربانی وقت پر رینیو کروا لیں۔ شکریہ! — AirNova ISP",
+    3 => "یاد دہانی: محترم {name} ({username})، آپ کا انٹرنیٹ پیکج ({package}) صرف 3 دن بعد ({expiry}) کو ایکسپائر ہونے والا ہے۔ برائے مہربانی ریچارج کروائیں۔ — AirNova ISP",
+    1 => "ضروری اطلاع: محترم {name} ({username})، آپ کا انٹرنیٹ پیکج کل ({expiry}) کو ایکسپائر ہو جائے گا! سروس بند ہونے سے بچنے کے لیے فوری رینیو کروائیں۔ — AirNova ISP",
+    0 => "السلام علیکم {name} ({username})، آپ کا انٹرنیٹ پیکج آج ({expiry}) کو ایکسپائر ہو گیا ہے۔ انٹرنیٹ دوبارہ بحال کروانے کے لیے اپنے ڈیلر سے رابطہ کریں۔ — AirNova ISP",
 ];
 
 // Load saved templates/config from system_kv if present

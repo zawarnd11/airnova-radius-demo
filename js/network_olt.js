@@ -3009,11 +3009,11 @@ window.AIRNOVA_NET_VIEWS = {
   // CUSTOM TEMPLATES, DELIVERY REPORT & PUBLIC NOTES
   // --------------------------------------------------------------------------
   DEFAULT_WA_TEMPLATES: {
-    welcome: "Assalam-o-Alaikum {name}! {brand} Fiber me khush amdeed.\nUsername: {username}\nPassword: {password}\nPanel: {panel}\nSupport: {support_phone}",
-    d7: "Assalam-o-Alaikum {name}, aapka internet package ({package}) 7 din baad ({expiry}) ko expire ho jayega. Baraye meharbani waqt par renew karwa lein. — {brand}",
-    d3: "Reminder: {name} ({username}), aapka internet package ({package}) sirf 3 din me ({expiry}) ko expire hone wala hai. Recharge karwayein. — {brand}",
-    d1: "Urgent Reminder: {name} ({username}), aapka internet kal ({expiry}) ko expire ho jayega! Fauri renew karwayein. — {brand}",
-    expired: "Assalam-o-Alaikum {name} ({username}), aapka internet package aaj ({expiry}) ko EXPIRE ho gaya hai. Internet chalu karwane ke liye dealer se rabta karein. — {brand}"
+    welcome: "السلام علیکم {name}! {brand} فائبر انٹرنیٹ میں خوش آمدید۔\nیوزرنیم: {username}\nپاسورڈ: {password}\nپینل: {panel}\nہیلپ لائن: {support_phone}",
+    d7: "السلام علیکم {name}، آپ کا انٹرنیٹ پیکج ({package}) 7 دن بعد ({expiry}) کو ایکسپائر ہو جائے گا۔ برائے مہربانی وقت پر رینیو کروا لیں۔ شکریہ! — {brand}",
+    d3: "یاد دہانی: محترم {name} ({username})، آپ کا انٹرنیٹ پیکج ({package}) صرف 3 دن بعد ({expiry}) کو ایکسپائر ہونے والا ہے۔ برائے مہربانی ریچارج کروائیں۔ — {brand}",
+    d1: "ضروری اطلاع: محترم {name} ({username})، آپ کا انٹرنیٹ پیکج کل ({expiry}) کو ایکسپائر ہو جائے گا! سروس بند ہونے سے بچنے کے لیے فوری رینیو کروائیں۔ — {brand}",
+    expired: "السلام علیکم {name} ({username})، آپ کا انٹرنیٹ پیکج آج ({expiry}) کو ایکسپائر ہو گیا ہے۔ انٹرنیٹ دوبارہ بحال کروانے کے لیے اپنے ڈیلر سے رابطہ کریں۔ ہیلپ لائن: {support_phone} — {brand}"
   },
 
   ensureWaAutomation(state) {
@@ -3030,26 +3030,26 @@ window.AIRNOVA_NET_VIEWS = {
         send3d: true,
         send1d: true,
         sendExpired: true,
+        _urduMigratedV1: true,
         templates: Object.assign({}, this.DEFAULT_WA_TEMPLATES)
       };
     }
     if (!state.waAutomation.templates) state.waAutomation.templates = Object.assign({}, this.DEFAULT_WA_TEMPLATES);
+    if (!state.waAutomation._urduMigratedV1) {
+      const t = state.waAutomation.templates;
+      if (!t.welcome || /Assalam-o-Alaikum \{name\}! \{brand\} Fiber me khush amdeed/i.test(t.welcome)) t.welcome = this.DEFAULT_WA_TEMPLATES.welcome;
+      if (!t.d7 || /7 din baad/i.test(t.d7)) t.d7 = this.DEFAULT_WA_TEMPLATES.d7;
+      if (!t.d3 || /sirf 3 din me/i.test(t.d3)) t.d3 = this.DEFAULT_WA_TEMPLATES.d3;
+      if (!t.d1 || /internet kal/i.test(t.d1)) t.d1 = this.DEFAULT_WA_TEMPLATES.d1;
+      if (!t.expired || /aaj \(\{expiry\}\) ko EXPIRE/i.test(t.expired)) t.expired = this.DEFAULT_WA_TEMPLATES.expired;
+      state.waAutomation._urduMigratedV1 = true;
+    }
     Object.keys(this.DEFAULT_WA_TEMPLATES).forEach(k => {
       if (!state.waAutomation.templates[k]) state.waAutomation.templates[k] = this.DEFAULT_WA_TEMPLATES[k];
     });
     if (!Array.isArray(state.waDeliveryLogs)) state.waDeliveryLogs = [];
     if (!Array.isArray(state.publicNotes)) {
-      state.publicNotes = [
-        {
-          id: "NOTE-1",
-          title: "Welcome to AirNova ISP Portal",
-          body: "Tamam Dealers aur Sub-Dealers ko aagah kiya jata hai ke expiry se 7, 3 aur 1 din pehle WhatsApp reminders auto-schedule par active hain.",
-          audience: "Dealers & Sub-Dealers",
-          pinned: true,
-          createdAt: "01 Jan 2027 10:00",
-          by: "Super Admin"
-        }
-      ];
+      state.publicNotes = [];
     }
     if (!state.waUi) state.waUi = { logFilter: "all" };
     return state.waAutomation;
@@ -3059,10 +3059,10 @@ window.AIRNOVA_NET_VIEWS = {
     const wa = this.ensureWaAutomation(state);
     const brand = (state.brand && state.brand.name) ? state.brand.name : "AirNova ISP";
     const map = {
-      "{name}": (cust && cust.name) || "Customer",
+      "{name}": (cust && cust.name) || "کسٹمر",
       "{username}": (cust && cust.username) || "",
       "{password}": (cust && cust.password) || "",
-      "{package}": (cust && cust.pkg) || "Fiber Internet",
+      "{package}": (cust && cust.pkg) || "فائبر انٹرنیٹ",
       "{expiry}": (cust && cust.expiry) || "N/A",
       "{panel}": (cust && cust.panelName) || "Local RADIUS",
       "{brand}": brand,
@@ -3085,6 +3085,8 @@ window.AIRNOVA_NET_VIEWS = {
     const queuedCnt = logs.length - deliveredCnt - failedCnt;
     const panels = Array.from(new Set(["Local RADIUS", ...(state.ispPanels || []).map(p => p.name)]));
     const cities = Array.from(new Set((state.customers || []).map(c => c.city).filter(Boolean)));
+    const brandName = (state.brand && state.brand.name) ? state.brand.name : "AirNova ISP";
+    const defaultTestMsg = `السلام علیکم! یہ ${brandName} کی طرف سے واٹس ایپ API کا ٹیسٹ میسج ہے۔ اگر آپ کو یہ میسج موصول ہو گیا ہے تو آپ کا واٹس ایپ سسٹم بالکل درست کام کر رہا ہے۔ شکریہ!`;
 
     return `
       <div style="display:flex;flex-direction:column;gap:16px;">
@@ -3094,7 +3096,7 @@ window.AIRNOVA_NET_VIEWS = {
             <h1>💬 WHATSAPP API (QR CODE SCAN), EXPIRY REMINDERS (7D / 3D / 1D / EXPIRED) &amp; WELCOME</h1>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" onclick="AN.runWaExpiryRemindersNow()" class="btn btn-xs btn-warning">▶ Run Expiry Reminders Now</button>
-              <button type="button" onclick="AN.testWaAutomation()" class="btn btn-xs btn-outline">Send Test WhatsApp</button>
+              <button type="button" onclick="const el=document.getElementById('waTestPluginCard'); if(el){el.scrollIntoView({behavior:'smooth'});}" class="btn btn-xs btn-success">🧪 Test WhatsApp Message</button>
             </div>
           </div>
           <form onsubmit="AN.saveWaAutomation(event)" class="panel-body" style="display:flex;flex-direction:column;gap:14px;">
@@ -3108,10 +3110,10 @@ window.AIRNOVA_NET_VIEWS = {
                 </div>
                 <div id="waAutoQrBox" style="min-height:210px;display:flex;align-items:center;justify-content:center;">
                   ${wa.connected
-                    ? `<div style="padding:18px;color:#15803d;font-weight:700;font-size:13.5px;">✅ WhatsApp API Live &amp; Ready!<div style="font-size:11.5px;font-weight:500;color:#166534;margin-top:6px;">Session: <code>${esc(wa.sessionId || "superadmin")}</code><br>Ab Welcome, 7d/3d/1d/Expiry aur Broadcast messages auto jayenge.</div></div>`
+                    ? `<div style="padding:18px;color:#15803d;font-weight:700;font-size:13.5px;">✅ WhatsApp API Live &amp; Ready!<div style="font-size:11.5px;font-weight:500;color:#166534;margin-top:6px;">Session: <code>${esc(wa.sessionId || "superadmin")}</code><br>اب ویلکم، 7/3/1 دن، ایکسپائری اور ٹیسٹ میسجز خودکار جائیں گے۔</div></div>`
                     : (wa.qrDataUrl
                         ? `<img src="${wa.qrDataUrl}" alt="Scan WhatsApp QR" style="width:210px;height:210px;border-radius:8px;background:#fff;padding:8px;border:1px solid #cbd5e1;box-shadow:0 2px 8px rgba(0,0,0,0.06);" />`
-                        : `<div style="padding:20px;color:#64748b;font-size:12.5px;max-width:260px;">Neeche <strong>📡 Generate Live QR Code</strong> par click karein, phir apne phone ke <strong>WhatsApp → Linked Devices</strong> se scan karein.</div>`)}
+                        : `<div style="padding:20px;color:#64748b;font-size:12.5px;max-width:260px;">نیچے <strong>📡 Generate Live QR Code</strong> پر کلک کریں، پھر اپنے فون کے <strong>WhatsApp → Linked Devices</strong> سے اسکین کریں۔</div>`)}
                 </div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
                   ${wa.connected
@@ -3120,7 +3122,7 @@ window.AIRNOVA_NET_VIEWS = {
                   <button type="button" onclick="AN.checkWaAutoStatus(false)" class="btn btn-xs btn-outline">↻ Check Status</button>
                 </div>
                 <div style="font-size:11px;color:#64748b;">
-                  1) WhatsApp kholein → 2) <strong>Linked Devices</strong> → 3) <strong>Link a Device</strong> → 4) QR Scan karein
+                  1) WhatsApp کھولیں → 2) <strong>Linked Devices</strong> → 3) <strong>Link a Device</strong> → 4) QR اسکین کریں
                 </div>
               </div>
 
@@ -3142,53 +3144,89 @@ window.AIRNOVA_NET_VIEWS = {
                   </div>
                 </div>
                 <div>
-                  <label class="form-label">Support / Test WhatsApp Number ({support_phone})</label>
+                  <label class="form-label">Support / Helpline WhatsApp Number ({support_phone})</label>
                   <input id="waAutoSupport" class="form-ctrl" value="${esc(wa.supportPhone || "")}" placeholder="0300-1110001" maxlength="12" oninput="AN.formatPkMobile(this)" />
                 </div>
 
                 <div style="display:flex;flex-wrap:wrap;gap:12px;padding:12px;background:#f8fafc;border:1px solid var(--an-border);border-radius:8px;font-size:12.5px;">
                   <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;cursor:pointer;"><input type="checkbox" id="waAutoEn" ${wa.enabled ? "checked" : ""} /> Enable Auto WhatsApp</label>
-                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoWelcome" ${wa.sendWelcome ? "checked" : ""} /> ✅ New User Welcome</label>
-                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto7d" ${wa.send7d ? "checked" : ""} /> 📅 7 Din Pehle</label>
-                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto3d" ${wa.send3d ? "checked" : ""} /> 📅 3 Din Pehle</label>
-                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto1d" ${wa.send1d ? "checked" : ""} /> ⏰ 1 Din Pehle</label>
-                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoExp" ${wa.sendExpired ? "checked" : ""} /> 🔴 Expiry Day</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoWelcome" ${wa.sendWelcome ? "checked" : ""} /> ✅ نیا یوزر ویلکم</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto7d" ${wa.send7d ? "checked" : ""} /> 📅 7 دن پہلے</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto3d" ${wa.send3d ? "checked" : ""} /> 📅 3 دن پہلے</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAuto1d" ${wa.send1d ? "checked" : ""} /> ⏰ 1 دن پہلے</label>
+                  <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="waAutoExp" ${wa.sendExpired ? "checked" : ""} /> 🔴 ایکسپائری ڈے</label>
                 </div>
               </div>
             </div>
 
-            <!-- 2. CUSTOMIZABLE MESSAGE TEMPLATES -->
+            <!-- 2. CUSTOMIZABLE URDU MESSAGE TEMPLATES -->
             <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 12px;font-size:12px;color:#1e3a8a;">
-              <strong>Variables use karein:</strong>
+              <strong>Variables استعمال کریں:</strong>
               <code>{name}</code> <code>{username}</code> <code>{password}</code> <code>{package}</code> <code>{expiry}</code> <code>{panel}</code> <code>{brand}</code> <code>{support_phone}</code>
             </div>
 
             <div class="two-col" style="gap:12px;">
               <div>
-                <label class="form-label">1. New User Welcome Message (Create Customer par auto-send)</label>
-                <textarea id="waTplWelcome" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.welcome)}</textarea>
+                <label class="form-label">1. نیا یوزر ویلکم میسج (New User Welcome — اردو)</label>
+                <textarea id="waTplWelcome" dir="rtl" class="form-ctrl" rows="3" style="height:auto;font-family:inherit;line-height:1.6;">${esc(wa.templates.welcome)}</textarea>
               </div>
               <div>
-                <label class="form-label">2. 7 Days Before Expiry Message</label>
-                <textarea id="waTpl7d" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.d7)}</textarea>
+                <label class="form-label">2. ایکسپائری سے 7 دن پہلے کا میسج (7 Days Before — اردو)</label>
+                <textarea id="waTpl7d" dir="rtl" class="form-ctrl" rows="3" style="height:auto;font-family:inherit;line-height:1.6;">${esc(wa.templates.d7)}</textarea>
               </div>
               <div>
-                <label class="form-label">3. 3 Days Before Expiry Message</label>
-                <textarea id="waTpl3d" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.d3)}</textarea>
+                <label class="form-label">3. ایکسپائری سے 3 دن پہلے کا میسج (3 Days Before — اردو)</label>
+                <textarea id="waTpl3d" dir="rtl" class="form-ctrl" rows="3" style="height:auto;font-family:inherit;line-height:1.6;">${esc(wa.templates.d3)}</textarea>
               </div>
               <div>
-                <label class="form-label">4. 1 Day Before Expiry Message</label>
-                <textarea id="waTpl1d" class="form-ctrl" rows="3" style="height:auto;">${esc(wa.templates.d1)}</textarea>
+                <label class="form-label">4. ایکسپائری سے 1 دن پہلے کا میسج (1 Day Before — اردو)</label>
+                <textarea id="waTpl1d" dir="rtl" class="form-ctrl" rows="3" style="height:auto;font-family:inherit;line-height:1.6;">${esc(wa.templates.d1)}</textarea>
               </div>
             </div>
             <div>
-              <label class="form-label">5. On Expiry Day (Expired) Message</label>
-              <textarea id="waTplExp" class="form-ctrl" rows="2" style="height:auto;">${esc(wa.templates.expired)}</textarea>
+              <label class="form-label">5. ایکسپائری والے دن کا میسج (On Expiry Day — اردو)</label>
+              <textarea id="waTplExp" dir="rtl" class="form-ctrl" rows="2" style="height:auto;font-family:inherit;line-height:1.6;">${esc(wa.templates.expired)}</textarea>
             </div>
 
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" onclick="AN.resetWaTemplates()" class="btn btn-xs btn-outline">↻ Reset Default Templates</button>
+              <button type="button" onclick="AN.resetWaTemplates()" class="btn btn-xs btn-outline">🇵🇰 Reset Urdu Default Templates (اردو)</button>
               <button type="submit" class="btn btn-sm btn-primary">💾 Save WhatsApp Settings &amp; Templates</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- 2. WHATSAPP TEST MESSAGE PLUGIN (LIVE TESTER) -->
+        <section id="waTestPluginCard" class="panel" style="margin:0;border:1.5px solid #16a34a;">
+          <div class="panel-header" style="background:#f0fdf4;">
+            <h2 style="color:#166534;">🧪 WHATSAPP TEST MESSAGE PLUGIN (لائیو ٹیسٹ میسج چیک کریں)</h2>
+            <span class="badge ${wa.connected ? "badge-active" : "badge-warning"}">${wa.connected ? "Gateway Ready" : "Scan QR Above First"}</span>
+          </div>
+          <form onsubmit="AN.sendCustomWaTest(event)" class="panel-body" style="display:flex;flex-direction:column;gap:12px;">
+            <div class="two-col" style="gap:12px;">
+              <div>
+                <label class="form-label">اپنا واٹس ایپ نمبر لکھیں (Test Mobile Number) *</label>
+                <input id="waTestPhone" class="form-ctrl" value="${esc(wa.supportPhone || "")}" placeholder="0300-1234567 یا 923001234567" required />
+                <div style="font-size:11px;color:#64748b;margin-top:3px;">جس نمبر پر آپ ٹیسٹ میسج وصول کرنا چاہتے ہیں وہ نمبر یہاں لکھیں۔</div>
+              </div>
+              <div>
+                <label class="form-label">ٹیسٹ میسج کی قسم منتخب کریں (Select Template)</label>
+                <select id="waTestTpl" class="form-ctrl" onchange="AN.fillWaTestTemplate(this.value)">
+                  <option value="custom">🧪 ٹیسٹ میسج (Custom Urdu Test)</option>
+                  <option value="welcome">✅ نیا یوزر ویلکم میسج (Welcome)</option>
+                  <option value="d7">📅 7 دن پہلے کا ریمائنڈر (7 Days)</option>
+                  <option value="d3">📅 3 دن پہلے کا ریمائنڈر (3 Days)</option>
+                  <option value="d1">⏰ 1 دن پہلے کا ریمائنڈر (1 Day)</option>
+                  <option value="expired">🔴 ایکسپائری ڈے میسج (Expired)</option>
+                </select>
+              </div>
+            </div>
+            <div>
+              <label class="form-label">ٹیسٹ میسج کا متن (Urdu Message Preview — آپ ایڈٹ بھی کر سکتے ہیں)</label>
+              <textarea id="waTestMsg" dir="rtl" class="form-ctrl" rows="3" style="height:auto;font-family:inherit;line-height:1.6;" required>${esc(defaultTestMsg)}</textarea>
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div id="waTestResult" style="font-size:12.5px;font-weight:600;color:#475569;"></div>
+              <button type="submit" id="waTestSendBtn" class="btn btn-sm btn-success">📤 Send Test WhatsApp (ٹیسٹ میسج بھیجیں)</button>
             </div>
           </form>
         </section>
