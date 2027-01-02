@@ -8,12 +8,14 @@ const path = require("path");
 const express = require("express");
 const QRCode = require("qrcode");
 const pino = require("pino");
-const {
-  default: makeWASocket,
-  useMultiFileAuthState,
-  DisconnectReason,
-  fetchLatestBaileysVersion
-} = require("@whiskeysockets/baileys");
+
+let _baileysMod = null;
+async function getBaileys() {
+  if (!_baileysMod) {
+    _baileysMod = await import("@whiskeysockets/baileys");
+  }
+  return _baileysMod;
+}
 
 const PORT = Number(process.env.WA_PORT || 3099);
 const HOST = process.env.WA_HOST || "127.0.0.1";
@@ -39,11 +41,6 @@ function formatPkDigits(phone) {
   return digits;
 }
 
-function formatPkJid(phone) {
-  const digits = formatPkDigits(phone);
-  return digits ? `${digits}@s.whatsapp.net` : null;
-}
-
 async function startSession(sessionId) {
   const id = cleanSessionId(sessionId);
   const existing = sessions.get(id);
@@ -66,20 +63,29 @@ async function startSession(sessionId) {
   sessions.set(id, entry);
 
   try {
+    const baileys = await getBaileys();
+    const makeWASocket = baileys.default || baileys.makeWASocket;
+    const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
     const { state, saveCreds } = await useMultiFileAuthState(authDir);
-    const { version } = await fetchLatestBaileysVersion();
-    const sock = makeWASocket({
-      version,
+    let version;
+    try {
+      const latest = await fetchLatestBaileysVersion();
+      version = latest && latest.version ? latest.version : undefined;
+    } catch (_) {
+      version = undefined;
+    }
+    const sockOpts = {
       auth: state,
       logger: pino({ level: "silent" }),
-      printQRInTerminal: false,
-      browser: ["AirNova ISP Portal", "Chrome", "1.0.0"],
+      browser: (Browsers && typeof Browsers.ubuntu === "function") ? Browsers.ubuntu("Chrome") : ["Ubuntu", "Chrome", "120.0.0"],
       syncFullHistory: false,
       markOnlineOnConnect: false,
       connectTimeoutMs: 60000,
       defaultQueryTimeoutMs: 60000,
       keepAliveIntervalMs: 25000
-    });
+    };
+    if (version) sockOpts.version = version;
+    const sock = makeWASocket(sockOpts);
     entry.sock = sock;
 
     sock.ev.on("creds.update", saveCreds);
@@ -116,8 +122,9 @@ async function startSession(sessionId) {
       }
     });
   } catch (err) {
+    console.error(`[WA:${id}] startSession error:`, err && err.message ? err.message : err);
     entry.status = "error";
-    entry.lastError = err.message;
+    entry.lastError = err && err.message ? err.message : String(err);
     entry.updatedAt = new Date().toISOString();
   }
   return entry;
@@ -149,9 +156,9 @@ app.get("/status/:sessionId", (req, res) => {
 app.post("/connect/:sessionId", async (req, res) => {
   const id = cleanSessionId(req.params.sessionId);
   const entry = await startSession(id);
-  // Wait briefly (up to 3.5s) for QR or open state so first response already has QR
+  // Wait briefly (up to 4.5s) for QR or open state so first response already has QR
   const started = Date.now();
-  while (entry.status === "connecting" && Date.now() - started < 3500) {
+  while (entry.status === "connecting" && Date.now() - started < 4500) {
     await new Promise(r => setTimeout(r, 250));
   }
   res.json(publicStatus(entry, id));
@@ -198,19 +205,21 @@ app.post("/send", async (req, res) => {
     return res.status(400).json({ ok: false, error: `Invalid mobile number: ${phone}` });
   }
   let targetJid = `${digits}@s.whatsapp.net`;
-  try {
-    // Verify & resolve canonical WhatsApp JID (handles Pakistani numbers & self-chat)
-    if (entry.phone && digits === entry.phone) {
-      targetJid = `${entry.phone}@s.whatsapp.net`;
-    } else if (typeof entry.sock.onWhatsApp === "function") {
-      const check = await entry.sock.onWhatsApp(digits);
+  // Try optional onWhatsApp JID resolution without letting lookup failures abort sendMessage
+  if (!(entry.phone && digits === entry.phone) && typeof entry.sock.onWhatsApp === "function") {
+    try {
+      const check = await entry.sock.onWhatsApp(`+${digits}`);
       if (Array.isArray(check) && check.length > 0) {
-        if (!check[0].exists) {
+        if (check[0].exists === false) {
           return res.status(400).json({ ok: false, error: `Number +${digits} WhatsApp par registered nahi hai.` });
         }
         if (check[0].jid) targetJid = check[0].jid;
       }
+    } catch (lookupErr) {
+      console.warn(`[WA:${entry.sessionId}] onWhatsApp lookup skipped for ${digits}:`, lookupErr && lookupErr.message ? lookupErr.message : lookupErr);
     }
+  }
+  try {
     const sentMsg = await entry.sock.sendMessage(targetJid, { text: message });
     const msgId = sentMsg && sentMsg.key ? sentMsg.key.id : null;
     console.log(`[WA:${entry.sessionId}] Sent message to ${targetJid} (id=${msgId || "-"})`);
