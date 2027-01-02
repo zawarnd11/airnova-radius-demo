@@ -160,7 +160,7 @@
   let _suppressServerPush = false;
 
   function extractSharedState(st) {
-    const out = { _demoPurgedV1: true, _pkgsPostpaidV1: !!st._pkgsPostpaidV1 };
+    const out = { _demoPurgedV1: true, _pkgsPostpaidV1: !!st._pkgsPostpaidV1, _pkgsPostpaidV2: !!st._pkgsPostpaidV2 };
     SHARED_STATE_KEYS.forEach(k => {
       if (st[k] !== undefined) out[k] = st[k];
     });
@@ -197,13 +197,15 @@
     "DIS-12Mb-True", "DIS-15Mb-True", "DIS-25Mb-Pro", "DIS-50Mb-Ultra", "NET-20Mb-Only"
   ]);
 
-  function migratePostpaidPackages(st) {
-    if (!st || st._pkgsPostpaidV1) return false;
+  function migratePostpaidPackages(st, force) {
+    if (!st) return false;
+    if (!force && st._pkgsPostpaidV2) return false;
     const defaults = deepClone((window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.packages) || []);
     const existing = Array.isArray(st.packages) ? st.packages : [];
     const customOnly = existing.filter(p => !OLD_DEMO_PKG_CODES.has(String(p.code || "")) && !defaults.some(d => d.code === p.code));
     st.packages = [...defaults, ...customOnly];
     st._pkgsPostpaidV1 = true;
+    st._pkgsPostpaidV2 = true;
     return true;
   }
 
@@ -238,9 +240,9 @@
       const purgedServer = purgeDemoData(state);
       let pkgsMigrated = false;
       const hasOldDemoPkgs = Array.isArray(state.packages) && state.packages.some(p => OLD_DEMO_PKG_CODES.has(String(p.code || "")));
-      if (!data.state._pkgsPostpaidV1 || hasOldDemoPkgs) {
-        state._pkgsPostpaidV1 = false;
-        pkgsMigrated = migratePostpaidPackages(state);
+      const hasStarter10 = Array.isArray(state.packages) && state.packages.some(p => p.code === "Starter-10");
+      if (!data.state._pkgsPostpaidV2 || hasOldDemoPkgs || !hasStarter10) {
+        pkgsMigrated = migratePostpaidPackages(state, true);
       }
       if (Array.isArray(state.publicNotes)) {
         state.publicNotes = state.publicNotes.filter(n => n.id !== "NOTE-1" && !/Welcome to AirNova ISP Portal/i.test(String(n.title || "")));
@@ -529,7 +531,7 @@
     if (bAdmin) bAdmin.className = state.role === "admin" ? "active" : "";
     if (bDealer) bDealer.className = state.role === "dealer" ? "active" : "";
     if (bSub) bSub.className = state.role === "subdealer" ? "active" : "";
-    document.getElementById("appVerEl").textContent = state.brand.appVersion;
+    document.getElementById("appVerEl").textContent = (window.AIRNOVA_CONFIG && window.AIRNOVA_CONFIG.appVersion) || state.brand.appVersion;
     const hpn = document.getElementById("headerPanelNav");
     if (hpn && window.AIRNOVA_AREA_PERMS) {
       hpn.innerHTML = window.AIRNOVA_AREA_PERMS.renderHeaderPanelNav(state);
@@ -2619,7 +2621,10 @@
       <section class="panel">
         <div class="panel-header">
           <h1>RADIUS PACKAGES &amp; IPTV BUNDLES (${(state.packages || []).length})</h1>
-          <button onclick="AN.openModal('addPackage')" class="btn btn-sm btn-primary">+ New Package</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" onclick="AN.loadDefaultPostpaidPackages()" class="btn btn-xs btn-success">↻ Load 10 Postpaid Packages</button>
+            <button onclick="AN.openModal('addPackage')" class="btn btn-sm btn-primary">+ New Package</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table class="data-table">
@@ -7522,8 +7527,15 @@
       if (n > 0) b.classList.add("has-update");
       else b.classList.remove("has-update");
     },
+    async loadDefaultPostpaidPackages() {
+      migratePostpaidPackages(state, true);
+      saveState();
+      await pushPortalStateToServer();
+      renderMain();
+      toast("All 10 Postpaid Packages (Starter 10 to Corporate Giga 100) loaded & saved!");
+    },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.53";
+      const CURRENT_BUILD = "2027-01-02.54";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
