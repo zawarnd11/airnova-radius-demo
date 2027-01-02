@@ -1,9 +1,9 @@
 {
-  "version": "2.7.3",
-  "build": "2027-01-01.48",
+  "version": "2.7.4",
+  "build": "2027-01-01.49",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Permanent Phone Number Direction Fix: اردو واٹس ایپ میسجز اور کسٹمر ایپ میں موبائل نمبر سے ڈیش (-) ختم کر کے سیدھے 11 ہندسوں (03009058945) اور LTR <bdi> میں کر دیا گیا ہے تاکہ iPhone، Android اور WhatsApp پر نمبر کبھی الٹا نہ دکھے"
+    "Customer App WiFi Screen Simplified: Dual-Band Sync toggle button hide kar diya gaya hai — ab 2.4 GHz aur 5 GHz dono WiFi cards seedha ek saath screen par show honge aur 1 click me save ho jayenge"
   ]
 }

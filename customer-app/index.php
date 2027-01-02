@@ -811,22 +811,21 @@ declare(strict_types=1);
       `;
     }
 
-    let wifiForm = { dualBandSync: true, add5gSuffix: true, ssid24: "", pass24: "", ssid5: "", pass5: "" };
+    let wifiForm = { dualBandSync: false, add5gSuffix: false, ssid24: "", pass24: "", ssid5: "", pass5: "" };
 
     function initWifiFormFromData() {
       if (!data || !data.router) return;
       const r = data.router;
-      wifiForm.dualBandSync = r.dualBandSync !== false;
+      wifiForm.dualBandSync = false;
       wifiForm.ssid24 = (r.wifi24 && r.wifi24.ssid) || (data.customer.username + "_WiFi");
       wifiForm.pass24 = (r.wifi24 && r.wifi24.password) || "";
       wifiForm.ssid5  = (r.wifi5 && r.wifi5.ssid) || (wifiForm.ssid24 + "_5G");
       wifiForm.pass5  = (r.wifi5 && r.wifi5.password) || wifiForm.pass24;
-      wifiForm.add5gSuffix = wifiForm.ssid5.endsWith("_5G");
+      wifiForm.add5gSuffix = false;
     }
 
     function renderWifiScreen(errMsg) {
       const isUr = lang === "ur";
-      const preview5g = wifiForm.add5gSuffix ? ((wifiForm.ssid24 || "MyWiFi").slice(0, 29) + "_5G") : (wifiForm.ssid24 || "MyWiFi");
       return `
         <div class="sub-header">
           <button type="button" class="back-btn" onclick="CAPP.go('home')">←</button>
@@ -840,39 +839,15 @@ declare(strict_types=1);
         <form class="screen-body" onsubmit="CAPP.saveWifi(event)">
           ${errMsg ? `<div class="err-banner ${isUr ? "rtl-text" : ""}">❌ ${esc(errMsg)}</div>` : ""}
 
-          <!-- Dual-Band 1-Click Sync Toggle Card -->
-          <div class="card" style="background:linear-gradient(135deg,#f0fdfa 0%,#ecfdf5 100%);border-color:#99f6e4;">
-            <div class="switch-row">
-              <div>
-                <div style="font-size:14.5px;font-weight:800;color:#0f766e;">⚡ ${t("dualBandTitle")}</div>
-                <div style="font-size:12px;color:#065f46;margin-top:2px;">${t("dualBandSub")}</div>
-              </div>
-              <label class="toggle-switch">
-                <input type="checkbox" id="wfSync" ${wifiForm.dualBandSync ? "checked" : ""} onchange="CAPP.toggleDualBand(this.checked)" />
-                <span class="toggle-slider"></span>
-              </label>
-            </div>
-            ${wifiForm.dualBandSync ? `
-              <label style="display:flex;align-items:center;gap:8px;margin-top:12px;padding-top:10px;border-top:1px dashed #99f6e4;font-size:12.5px;font-weight:700;color:#0f766e;cursor:pointer;">
-                <input type="checkbox" id="wfSuffix" ${wifiForm.add5gSuffix ? "checked" : ""} onchange="CAPP.toggleSuffix(this.checked)" />
-                <span>${t("add5gSuffix")}</span>
-              </label>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
-                <span class="band-badge band-24">2.4 GHz: <strong id="prev24">${esc(wifiForm.ssid24 || "MyWiFi")}</strong></span>
-                <span class="band-badge band-5">5 GHz: <strong id="prev5">${esc(preview5g)}</strong></span>
-              </div>
-            ` : ""}
-          </div>
-
-          <!-- 2.4 GHz (or Unified Dual-Band) Inputs -->
+          <!-- 2.4 GHz WiFi Card -->
           <div class="card" style="display:flex;flex-direction:column;gap:14px;">
-            ${!wifiForm.dualBandSync ? `<div><span class="band-badge band-24">📶 ${t("band24Title")}</span></div>` : ""}
+            <div><span class="band-badge band-24">📶 ${t("band24Title")}</span></div>
             <div>
-              <label class="field-lbl ${isUr ? "rtl-text" : ""}">${t("wifiName")}</label>
+              <label class="field-lbl ${isUr ? "rtl-text" : ""}">2.4 GHz ${t("wifiName")}</label>
               <input id="wfSsid24" class="input-ctrl" value="${esc(wifiForm.ssid24)}" maxlength="32" required oninput="CAPP.onSsid24Input(this.value)" placeholder="e.g. Home_Fiber" />
             </div>
             <div>
-              <label class="field-lbl ${isUr ? "rtl-text" : ""}">${t("wifiPass")}</label>
+              <label class="field-lbl ${isUr ? "rtl-text" : ""}">2.4 GHz ${t("wifiPass")}</label>
               <div class="input-wrap">
                 <input id="wfPass24" type="password" class="input-ctrl" style="padding-right:44px;" value="${esc(wifiForm.pass24)}" minlength="8" maxlength="63" required oninput="CAPP.onPass24Input(this.value)" placeholder="••••••••" />
                 <button type="button" class="eye-btn" onclick="CAPP.toggleVis('wfPass24')">👁</button>
@@ -881,24 +856,22 @@ declare(strict_types=1);
             </div>
           </div>
 
-          <!-- Separate 5 GHz Card (only shown when Dual-Band Sync is OFF) -->
-          ${!wifiForm.dualBandSync ? `
-            <div class="card" style="display:flex;flex-direction:column;gap:14px;">
-              <div><span class="band-badge band-5">⚡ ${t("band5Title")}</span></div>
-              <div>
-                <label class="field-lbl ${isUr ? "rtl-text" : ""}">5 GHz ${t("wifiName")}</label>
-                <input id="wfSsid5" class="input-ctrl" value="${esc(wifiForm.ssid5)}" maxlength="32" required oninput="CAPP.onSsid5Input(this.value)" placeholder="e.g. Home_Fiber_5G" />
-              </div>
-              <div>
-                <label class="field-lbl ${isUr ? "rtl-text" : ""}">5 GHz ${t("wifiPass")}</label>
-                <div class="input-wrap">
-                  <input id="wfPass5" type="password" class="input-ctrl" style="padding-right:44px;" value="${esc(wifiForm.pass5)}" minlength="8" maxlength="63" required oninput="CAPP.onPass5Input(this.value)" placeholder="••••••••" />
-                  <button type="button" class="eye-btn" onclick="CAPP.toggleVis('wfPass5')">👁</button>
-                </div>
-                <div id="wfStr5">${passStrengthHtml(wifiForm.pass5)}</div>
-              </div>
+          <!-- 5 GHz WiFi Card -->
+          <div class="card" style="display:flex;flex-direction:column;gap:14px;">
+            <div><span class="band-badge band-5">⚡ ${t("band5Title")}</span></div>
+            <div>
+              <label class="field-lbl ${isUr ? "rtl-text" : ""}">5 GHz ${t("wifiName")}</label>
+              <input id="wfSsid5" class="input-ctrl" value="${esc(wifiForm.ssid5)}" maxlength="32" required oninput="CAPP.onSsid5Input(this.value)" placeholder="e.g. Home_Fiber_5G" />
             </div>
-          ` : ""}
+            <div>
+              <label class="field-lbl ${isUr ? "rtl-text" : ""}">5 GHz ${t("wifiPass")}</label>
+              <div class="input-wrap">
+                <input id="wfPass5" type="password" class="input-ctrl" style="padding-right:44px;" value="${esc(wifiForm.pass5)}" minlength="8" maxlength="63" required oninput="CAPP.onPass5Input(this.value)" placeholder="••••••••" />
+                <button type="button" class="eye-btn" onclick="CAPP.toggleVis('wfPass5')">👁</button>
+              </div>
+              <div id="wfStr5">${passStrengthHtml(wifiForm.pass5)}</div>
+            </div>
+          </div>
 
           <div class="info-banner ${isUr ? "rtl-text" : ""}">
             <div style="font-size:20px;flex-shrink:0;">📡</div>
