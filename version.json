@@ -1,9 +1,10 @@
 {
-  "version": "2.7.5",
-  "build": "2027-01-01.50",
+  "version": "2.7.6",
+  "build": "2027-01-02.51",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "Clean Homepage (Desktop & Mobile): Homepage ke upar se 'Welcome to AirNova ISP Portal / WhatsApp' notice banner mukammal hata diya gaya hai taake PC aur Mobile dono ka homepage bilkul saada nazar aaye"
+    "Instant Auto-Update Enabled (Admin Portal + Customer Android APK): index.php aur customer-app/index.php par Cache-Control no-store headers laga diye gaye hain taake har nayi update PC, Mobile aur installed Android APK par foran auto-update ho jaye",
+    "Clean Homepage & Customer App Live: Welcome banner removed, Helpline 03009058945, Dual-Band 2.4GHz + 5GHz cards side-by-side"
   ]
 }
