@@ -91,8 +91,8 @@ if [[ -n "${WA_CHANGED}" ]] && [[ -d "${APP_DIR}/whatsapp-gateway" ]]; then
   systemctl restart airnova-whatsapp || true
 fi
 
-# Self-healing FreeRADIUS SQL + MikroTik NAS repair (runs once for v2.8.3 or if freeradius is down)
-if [[ -x "${APP_DIR}/ubuntu/fix_freeradius.sh" ]] && ( [[ ! -f /var/lib/airnova/freeradius_v283.ok ]] || ! systemctl is-active --quiet freeradius 2>/dev/null ); then
+# Self-healing FreeRADIUS SQL + radacct schema + MikroTik NAS repair (runs once for v2.8.4 or if freeradius is down)
+if [[ -x "${APP_DIR}/ubuntu/fix_freeradius.sh" ]] && ( [[ ! -f /var/lib/airnova/freeradius_v284.ok ]] || ! systemctl is-active --quiet freeradius 2>/dev/null ); then
   bash "${APP_DIR}/ubuntu/fix_freeradius.sh" >> "${LOG_FILE}" 2>&1 || true
 elif [[ -f "${APP_DIR}/api/portal_state.php" ]]; then
   php "${APP_DIR}/api/portal_state.php" --sync-radius >> "${LOG_FILE}" 2>&1 || true

@@ -103,7 +103,28 @@ if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi "Status: 
   ufw allow 3799/udp >/dev/null 2>&1 || true
 fi
 
-echo "=== [5/6] Syncing Portal Customers, Packages & MikroTik NAS (192.168.16.1) to MySQL ==="
+echo "=== [5/6] Upgrading radacct/radpostauth schema & syncing Portal Customers + NAS to MySQL ==="
+mysql -u root "${DB_NAME}" <<'SQL'
+ALTER TABLE radacct
+  ADD COLUMN IF NOT EXISTS groupname VARCHAR(64) NOT NULL DEFAULT '' AFTER username,
+  ADD COLUMN IF NOT EXISTS realm VARCHAR(64) DEFAULT '' AFTER groupname,
+  ADD COLUMN IF NOT EXISTS nasportid VARCHAR(32) DEFAULT NULL AFTER nasipaddress,
+  ADD COLUMN IF NOT EXISTS nasporttype VARCHAR(32) DEFAULT NULL AFTER nasportid,
+  ADD COLUMN IF NOT EXISTS acctinterval INT(12) DEFAULT NULL AFTER acctstoptime,
+  ADD COLUMN IF NOT EXISTS acctauthentic VARCHAR(32) DEFAULT NULL AFTER acctsessiontime,
+  ADD COLUMN IF NOT EXISTS connectinfo_start VARCHAR(128) DEFAULT NULL AFTER acctauthentic,
+  ADD COLUMN IF NOT EXISTS connectinfo_stop VARCHAR(128) DEFAULT NULL AFTER connectinfo_start,
+  ADD COLUMN IF NOT EXISTS servicetype VARCHAR(32) DEFAULT NULL AFTER acctterminatecause,
+  ADD COLUMN IF NOT EXISTS framedprotocol VARCHAR(32) DEFAULT NULL AFTER servicetype,
+  ADD COLUMN IF NOT EXISTS framedipv6address VARCHAR(45) NOT NULL DEFAULT '' AFTER framedipaddress,
+  ADD COLUMN IF NOT EXISTS framedipv6prefix VARCHAR(45) NOT NULL DEFAULT '' AFTER framedipv6address,
+  ADD COLUMN IF NOT EXISTS framedinterfaceid VARCHAR(44) NOT NULL DEFAULT '' AFTER framedipv6prefix,
+  ADD COLUMN IF NOT EXISTS delegatedipv6prefix VARCHAR(45) NOT NULL DEFAULT '' AFTER framedinterfaceid,
+  ADD COLUMN IF NOT EXISTS class VARCHAR(64) DEFAULT NULL AFTER delegatedipv6prefix;
+ALTER TABLE radpostauth
+  ADD COLUMN IF NOT EXISTS class VARCHAR(64) DEFAULT NULL AFTER reason;
+SQL
+
 php -r '
   require "'"${APP_DIR}"'/api/bootstrap.php";
   $pdo = db();
@@ -151,5 +172,5 @@ else
 fi
 
 mkdir -p /var/lib/airnova
-touch /var/lib/airnova/freeradius_v283.ok
-echo "=== DONE! FreeRADIUS + MariaDB + MikroTik NAS (192.168.16.1) is LIVE ==="
+touch /var/lib/airnova/freeradius_v283.ok /var/lib/airnova/freeradius_v284.ok
+echo "=== DONE! FreeRADIUS + MariaDB radacct Accounting + MikroTik NAS (192.168.16.1) is LIVE ==="

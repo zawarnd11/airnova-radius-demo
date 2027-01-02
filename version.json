@@ -1,9 +1,9 @@
 {
-  "version": "2.8.3",
-  "build": "2027-01-02.58",
+  "version": "2.8.4",
+  "build": "2027-01-02.59",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "CRITICAL FIX — FreeRADIUS 3 Auto-Repair (ubuntu/fix_freeradius.sh): Fixed '(0) No reply from server' in radtest by writing a clean /etc/freeradius/3.0/mods-available/sql linked to /etc/airnova/env.php MariaDB credentials, removing duplicate clients.conf entry, opening UDP 1812/1813/3799, and auto-restarting FreeRADIUS on live sync"
+    "CRITICAL FIX — Live Online Status (FreeRADIUS radacct Accounting): Added all missing FreeRADIUS 3.2 columns (realm, nasportid, nasporttype, acctinterval, acctauthentic, connectinfo_start/stop, servicetype, framedprotocol, IPv6 & class) to MariaDB radacct & radpostauth tables so MikroTik PPPoE Online sessions immediately appear Online in the portal"
   ]
 }
