@@ -1,10 +1,10 @@
 {
-  "version": "2.7.7",
-  "build": "2027-01-02.52",
+  "version": "2.7.8",
+  "build": "2027-01-02.53",
   "title": "What's New in AirNova ISP Portal",
   "released_at": "02 Jan 2027",
   "changes": [
-    "10 New Postpaid Packages & IPTV Bundles Added: Starter 10 (10M), Basic 12 (12M), Standard 15 (15M), Home Plus 20 (20M), Family Pack 25 (25M), Most Popular 30 (30M), Pro Gamer 40 (40M), Ultra Fast 50 (50M), Extreme 70 (70M), Corporate Giga 100 (100M)",
-    "Postpaid Badge & Edit/Delete Support: Tamam packages RADIUS Packages & IPTV Bundles me Postpaid tag ke saath live sync ho jayenge — aap kisi bhi package ka rate ya IPTV plan Edit kar sakte hain"
+    "Fixed Packages Auto-Install Bug: Server sync ke waqt purane 5 demo packages naye 10 Postpaid packages ko overwrite kar rahe the — ab Starter 10 se Corporate Giga 100 tak saare 10 Postpaid packages foran panel me show aur MySQL me save ho jayenge",
+    "Hard Cache-Clear on Update Now: Bell menu me 'Update Now' click karne par browser cache clear ho kar nayi update 100% live install hogi"
   ]
 }

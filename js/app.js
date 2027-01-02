@@ -236,13 +236,21 @@
       });
       state._demoPurgedV1 = false;
       const purgedServer = purgeDemoData(state);
-      const pkgsMigrated = !data.state._pkgsPostpaidV1 && migratePostpaidPackages(state);
+      let pkgsMigrated = false;
+      const hasOldDemoPkgs = Array.isArray(state.packages) && state.packages.some(p => OLD_DEMO_PKG_CODES.has(String(p.code || "")));
+      if (!data.state._pkgsPostpaidV1 || hasOldDemoPkgs) {
+        state._pkgsPostpaidV1 = false;
+        pkgsMigrated = migratePostpaidPackages(state);
+      }
+      if (Array.isArray(state.publicNotes)) {
+        state.publicNotes = state.publicNotes.filter(n => n.id !== "NOTE-1" && !/Welcome to AirNova ISP Portal/i.test(String(n.title || "")));
+      }
       if (typeof enforceRealOnlineStatus === "function") enforceRealOnlineStatus();
       _suppressServerPush = true;
       saveState();
       _suppressServerPush = false;
       if (purgedServer || pkgsMigrated) {
-        scheduleServerStatePush();
+        await pushPortalStateToServer();
       }
       renderHeader();
       renderSidebar();
@@ -7515,7 +7523,7 @@
       else b.classList.remove("has-update");
     },
     async checkForPortalUpdates(manual) {
-      const CURRENT_BUILD = "2027-01-02.52";
+      const CURRENT_BUILD = "2027-01-02.53";
       try {
         const res = await fetch(`version.json?t=${Date.now()}`, { cache: "no-store" });
         if (!res.ok) {
@@ -7635,7 +7643,7 @@
       this._setUpdateBadge(0);
       this.renderNotifBellMenu();
     },
-    applyPortalUpdate() {
+    async applyPortalUpdate() {
       const build = (this._latestVersionInfo && this._latestVersionInfo.build) ? this._latestVersionInfo.build : "";
       if (build) {
         localStorage.setItem("airnova_seen_build", build);
@@ -7646,8 +7654,14 @@
       this.closeNotifBell();
       const loader = document.getElementById("anPageLoader");
       if (loader) loader.classList.remove("hidden");
+      try {
+        if ("caches" in window) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.delete(k)));
+        }
+      } catch (_) {}
       const base = window.location.pathname || "index.php";
-      window.location.href = `${base}?v=${encodeURIComponent(build || "latest")}&u=${Date.now()}`;
+      window.location.replace(`${base}?v=${encodeURIComponent(build || "latest")}&u=${Date.now()}`);
     },
     // Internal hooks used by js/accounts_db.js (PHP mode DB persistence)
     _getState() { return state; },
